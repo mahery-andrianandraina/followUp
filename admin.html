@@ -905,6 +905,29 @@
         firebase.initializeApp(firebaseConfig);
         const auth = firebase.auth();
         const db = firebase.firestore();
+        // Réseaux d'entreprise / proxy : bascule auto en « long polling » si la connexion temps réel est bloquée
+        // (sinon les lectures Firestore peuvent rester bloquées sur « Chargement… » sans erreur)
+        try { db.settings({ experimentalAutoDetectLongPolling: true, merge: true }); } catch (e) { console.warn(e); }
+
+        // Lecture Firestore avec délai max : jamais de chargement infini
+        function withTimeout(promise, ms) {
+            return Promise.race([promise, new Promise((_, rej) =>
+                setTimeout(() => rej(Object.assign(new Error("Délai dépassé"), { code: "timeout" })), ms))]);
+        }
+        // Message d'erreur clair selon la cause
+        function loadErrorHTML(err, retry) {
+            const code = (err && err.code) || "";
+            const why = code === "permission-denied"
+                ? "Firestore refuse la lecture : les règles de sécurité ne donnent pas l'accès à ce compte admin (ou elles ont expiré). Vérifie l'onglet <b>Règles</b> de Firestore dans la console Firebase."
+                : code === "timeout" || code === "unavailable" || code === "deadline-exceeded"
+                ? "Le serveur Firestore ne répond pas. Vérifie la connexion internet, désactive un éventuel bloqueur de publicité pour cette page, ou essaie un autre réseau (le réseau de l'entreprise peut bloquer Firestore)."
+                : code === "failed-precondition"
+                ? "Un index Firestore est nécessaire. Ouvre la console du navigateur (F12) : le lien pour le créer y est affiché."
+                : "Erreur inattendue : " + ((err && err.message) || err);
+            return `<div class="empty" style="text-align:left;line-height:1.6">
+                <b style="color:var(--red)">// erreur de chargement${code ? " (" + code + ")" : ""}</b><br>${why}<br>
+                <button class="btn-approve" style="margin-top:.6rem" onclick="${retry}()">↻ Réessayer</button></div>`;
+        }
         const provider = new firebase.auth.GoogleAuthProvider();
         provider.setCustomParameters({ prompt: "select_account" });
 
@@ -995,11 +1018,22 @@
             document.getElementById("last-refresh").textContent =
                 "Actualisé à " + new Date().toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
 
-            const snapshot = await db.collection("access_requests")
-                .orderBy("requestedAt", "desc")
-                .get();
+            const list = document.getElementById("requests-list");
+            let snapshot;
+            try {
+                // Pas d'orderBy côté serveur : les demandes sans date ne disparaissent plus, tri fait ici
+                snapshot = await withTimeout(db.collection("access_requests").get(), 15000);
+            } catch (err) {
+                console.error("[Admin] Chargement des demandes :", err);
+                ["stat-pending", "stat-approved", "stat-total"].forEach(id => {
+                    const el = document.getElementById(id); if (el) el.textContent = "—";
+                });
+                if (list) list.innerHTML = loadErrorHTML(err, "loadData");
+                return;
+            }
 
-            allRequests = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+            allRequests = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }))
+                .sort((a, b) => ((b.requestedAt && b.requestedAt.seconds) || 0) - ((a.requestedAt && a.requestedAt.seconds) || 0));
 
             // Stats
             const pending = allRequests.filter(r => r.status === "pending").length;
@@ -1155,7 +1189,7 @@
             list.innerHTML = `<div class="loading-row"><div class="spinner"></div> Chargement…</div>`;
 
             try {
-                const snapshot = await db.collection("whitelist").get();
+                const snapshot = await withTimeout(db.collection("whitelist").get(), 15000);
                 const users = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }))
                     .filter(u => u.status === "approved");
 
@@ -1196,8 +1230,8 @@
                 }).join("");
 
             } catch (err) {
-                console.error(err);
-                list.innerHTML = `<div class="empty">// erreur de chargement</div>`;
+                console.error("[Admin] Chargement des utilisateurs :", err);
+                list.innerHTML = loadErrorHTML(err, "loadUsers");
             }
         }
 
