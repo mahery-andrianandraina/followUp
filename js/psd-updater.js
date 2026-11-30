@@ -436,12 +436,14 @@
                         const iPPSSend = findCol(/^pps\s*send/, 15);                         // repli P
                         const iA4Appr  = findCol(/^a4\s*approv/, 20);                        // repli U
                         const iLeadPrd = findCol(/^lead\s*-?\s*time\s*prod/, 29);            // repli AD
+                        // COMMENTS : colonne Y (position prioritaire, il peut y avoir d'autres « comments » dans le fichier)
+                        const iComment = /comment/.test(H[24] || "") ? 24 : findCol(/^comments?$/, 24);
 
                         console.log("[PSD] Colonnes → CTL:", iRef,
                             "| PSD:", iPSD, "| SRS:", iSRS,
                             "| Sewing:", iSewing, "| Packing:", iPacking,
                             "| PPS Approval:", iPPSAppr, "| PPS Sending:", iPPSSend,
-                            "| A4 Approval:", iA4Appr, "| Leadtime Prod:", iLeadPrd);
+                            "| A4 Approval:", iA4Appr, "| Leadtime Prod:", iLeadPrd, "| Comments:", iComment);
 
                         // Construire le lookup map (insensible à la casse)
                         // On garde les cellules BRUTES classées ; la valeur finale
@@ -461,15 +463,16 @@
                             const ppsSend = classifyValue(row[iPPSSend]);
                             const a4Appr  = classifyValue(row[iA4Appr]);
                             const leadPrd = classifyValue(row[iLeadPrd]);
+                            const comments = classifyValue(row[iComment]);
 
-                            if (![psd, srs, sewing, packing, exfty, ppsAppr, ppsSend, a4Appr, leadPrd].some(c => c.kind !== "empty")) continue;
+                            if (![psd, srs, sewing, packing, exfty, ppsAppr, ppsSend, a4Appr, leadPrd, comments].some(c => c.kind !== "empty")) continue;
 
                             const key = normalizeRef(ref);
                             if (!lookup[key]) {
                                 lookup[key] = {
-                                    originalRef: ref, psd, srs, sewing, packing, exfty, ppsAppr, ppsSend, a4Appr, leadPrd,
+                                    originalRef: ref, psd, srs, sewing, packing, exfty, ppsAppr, ppsSend, a4Appr, leadPrd, comments,
                                     cols: { psd: iPSD, srs: iSRS, sewing: iSewing, packing: iPacking, exfty: iExFty,
-                                            ppsAppr: iPPSAppr, ppsSend: iPPSSend, a4Appr: iA4Appr, leadPrd: iLeadPrd }
+                                            ppsAppr: iPPSAppr, ppsSend: iPPSSend, a4Appr: iA4Appr, leadPrd: iLeadPrd, comments: iComment }
                                 };
                             }
                         }
@@ -494,7 +497,8 @@
                             { champ: "PPS Approval",  colonne: colToLetter(iPPSAppr), entete: hdr[iPPSAppr] },
                             { champ: "PPS Sending",   colonne: colToLetter(iPPSSend), entete: hdr[iPPSSend] },
                             { champ: "A4 Approval",   colonne: colToLetter(iA4Appr),  entete: hdr[iA4Appr] },
-                            { champ: "Leadtime Prod", colonne: colToLetter(iLeadPrd), entete: hdr[iLeadPrd] }
+                            { champ: "Leadtime Prod", colonne: colToLetter(iLeadPrd), entete: hdr[iLeadPrd] },
+                            { champ: "Comments",      colonne: colToLetter(iComment), entete: hdr[iComment] }
                         ]);
                         console.table(Object.values(lookup).slice(0, 15).map(v => ({
                             ref: v.originalRef,
@@ -524,7 +528,7 @@
         document.getElementById("psd-val-modal")?.remove();
 
         // Pour chaque champ : ancienne valeur, nouvelle valeur à écrire, type, changement ?
-        // Ordre des commitments = ordre des colonnes dans l'Excel (N, P, Q, S, T, U, AD)
+        // Ordre des commitments = ordre des colonnes dans l'Excel (N, P, Q, S, T, U, Y, AD)
         const FIELDS = [
             { id: "PSD",     col: "PSD",                 label: "PSD" },
             { id: "PPSAppr", col: "PPS_Approval",        label: "PPS Approval" },
@@ -533,11 +537,13 @@
             { id: "Sewing",  col: "Sewing_Trims",        label: "Sewing Trims" },
             { id: "Packing", col: "Packing_Trims",       label: "Packing Trims" },
             { id: "A4Appr",  col: "A4_Approval",         label: "A4 Approval" },
+            { id: "Comments", col: "PSD_Comments",       label: "Comments" },
             { id: "LeadPrd", col: "Leadtime_Production", label: "Leadtime Prod." },
             { id: "ExFty",   col: "Possible etd",        label: "Ex-Fty" }
         ];
         const SRC_KEY = { PSD: "psd", SRS: "srs", Sewing: "sewing", Packing: "packing", ExFty: "exfty",
-                          PPSAppr: "ppsAppr", PPSSend: "ppsSend", A4Appr: "a4Appr", LeadPrd: "leadPrd" };
+                          PPSAppr: "ppsAppr", PPSSend: "ppsSend", A4Appr: "a4Appr", LeadPrd: "leadPrd",
+                          Comments: "comments" };
 
         const enriched = items.map(item => {
             const detRow = item.detRow;
