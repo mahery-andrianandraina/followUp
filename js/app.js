@@ -494,6 +494,9 @@ async function fetchAllData() {
         state.data.ordering = computeSheetCalculations(fixRows(json.data.ordering?.rows), SHEET_CONFIG.ordering);
         _setProgress(66); // Ordering chargé
         state.data.style = fixRows(json.data.style?.rows);
+        // Feuille « Pre Shipment » (PSS Received / PSS Sending) — utilisée par Statistiques › En attente de PSS
+        const _psEntry = Object.entries(json.data || {}).find(([k]) => k.replace(/[\s_\-]/g, "").toLowerCase() === "preshipment");
+        state.data.preShipment = fixRows(_psEntry ? _psEntry[1]?.rows : []);
         _setProgress(72); // Styles chargés
 
         // ── Charger les menus custom depuis GAS (priorité sur localStorage)
