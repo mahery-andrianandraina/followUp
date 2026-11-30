@@ -432,10 +432,16 @@
                         const iSewing  = findCol(/^sewing\s*trim/, 18);  // repli S
                         const iPacking = findCol(/^packing\s*trim/, 19); // repli T
                         const iExFty   = findCol(/^ex[\s\-]*f(ac)?to?ry?$|^ex[\s\-]*fty/, 27); // repli AB
+                        const iPPSAppr = findCol(/^pps\s*approv/, 13);                       // repli N
+                        const iPPSSend = findCol(/^pps\s*send/, 15);                         // repli P
+                        const iA4Appr  = findCol(/^a4\s*approv/, 20);                        // repli U
+                        const iLeadPrd = findCol(/^lead\s*-?\s*time\s*prod/, 29);            // repli AD
 
                         console.log("[PSD] Colonnes → CTL:", iRef,
                             "| PSD:", iPSD, "| SRS:", iSRS,
-                            "| Sewing:", iSewing, "| Packing:", iPacking);
+                            "| Sewing:", iSewing, "| Packing:", iPacking,
+                            "| PPS Approval:", iPPSAppr, "| PPS Sending:", iPPSSend,
+                            "| A4 Approval:", iA4Appr, "| Leadtime Prod:", iLeadPrd);
 
                         // Construire le lookup map (insensible à la casse)
                         // On garde les cellules BRUTES classées ; la valeur finale
@@ -451,14 +457,19 @@
                             const sewing  = classifyValue(row[iSewing]);
                             const packing = classifyValue(row[iPacking]);
                             const exfty   = classifyValue(row[iExFty]);
+                            const ppsAppr = classifyValue(row[iPPSAppr]);
+                            const ppsSend = classifyValue(row[iPPSSend]);
+                            const a4Appr  = classifyValue(row[iA4Appr]);
+                            const leadPrd = classifyValue(row[iLeadPrd]);
 
-                            if (![psd, srs, sewing, packing, exfty].some(c => c.kind !== "empty")) continue;
+                            if (![psd, srs, sewing, packing, exfty, ppsAppr, ppsSend, a4Appr, leadPrd].some(c => c.kind !== "empty")) continue;
 
                             const key = normalizeRef(ref);
                             if (!lookup[key]) {
                                 lookup[key] = {
-                                    originalRef: ref, psd, srs, sewing, packing, exfty,
-                                    cols: { psd: iPSD, srs: iSRS, sewing: iSewing, packing: iPacking, exfty: iExFty }
+                                    originalRef: ref, psd, srs, sewing, packing, exfty, ppsAppr, ppsSend, a4Appr, leadPrd,
+                                    cols: { psd: iPSD, srs: iSRS, sewing: iSewing, packing: iPacking, exfty: iExFty,
+                                            ppsAppr: iPPSAppr, ppsSend: iPPSSend, a4Appr: iA4Appr, leadPrd: iLeadPrd }
                                 };
                             }
                         }
@@ -479,7 +490,11 @@
                             { champ: "SRS Launching", colonne: colToLetter(iSRS),     entete: hdr[iSRS] },
                             { champ: "Sewing Trims",  colonne: colToLetter(iSewing),  entete: hdr[iSewing] },
                             { champ: "Packing Trims", colonne: colToLetter(iPacking), entete: hdr[iPacking] },
-                            { champ: "Ex-Fty",        colonne: colToLetter(iExFty),   entete: hdr[iExFty] }
+                            { champ: "Ex-Fty",        colonne: colToLetter(iExFty),   entete: hdr[iExFty] },
+                            { champ: "PPS Approval",  colonne: colToLetter(iPPSAppr), entete: hdr[iPPSAppr] },
+                            { champ: "PPS Sending",   colonne: colToLetter(iPPSSend), entete: hdr[iPPSSend] },
+                            { champ: "A4 Approval",   colonne: colToLetter(iA4Appr),  entete: hdr[iA4Appr] },
+                            { champ: "Leadtime Prod", colonne: colToLetter(iLeadPrd), entete: hdr[iLeadPrd] }
                         ]);
                         console.table(Object.values(lookup).slice(0, 15).map(v => ({
                             ref: v.originalRef,
@@ -509,14 +524,20 @@
         document.getElementById("psd-val-modal")?.remove();
 
         // Pour chaque champ : ancienne valeur, nouvelle valeur à écrire, type, changement ?
+        // Ordre des commitments = ordre des colonnes dans l'Excel (N, P, Q, S, T, U, AD)
         const FIELDS = [
-            { id: "PSD",     col: "PSD",           label: "PSD" },
-            { id: "SRS",     col: "SRS_Launching", label: "SRS Launching" },
-            { id: "Sewing",  col: "Sewing_Trims",  label: "Sewing Trims" },
-            { id: "Packing", col: "Packing_Trims", label: "Packing Trims" },
-            { id: "ExFty",   col: "Possible etd",  label: "Ex-Fty" }
+            { id: "PSD",     col: "PSD",                 label: "PSD" },
+            { id: "PPSAppr", col: "PPS_Approval",        label: "PPS Approval" },
+            { id: "PPSSend", col: "PPS_Sending",         label: "PPS Sending" },
+            { id: "SRS",     col: "SRS_Launching",       label: "SRS Launching" },
+            { id: "Sewing",  col: "Sewing_Trims",        label: "Sewing Trims" },
+            { id: "Packing", col: "Packing_Trims",       label: "Packing Trims" },
+            { id: "A4Appr",  col: "A4_Approval",         label: "A4 Approval" },
+            { id: "LeadPrd", col: "Leadtime_Production", label: "Leadtime Prod." },
+            { id: "ExFty",   col: "Possible etd",        label: "Ex-Fty" }
         ];
-        const SRC_KEY = { PSD: "psd", SRS: "srs", Sewing: "sewing", Packing: "packing", ExFty: "exfty" };
+        const SRC_KEY = { PSD: "psd", SRS: "srs", Sewing: "sewing", Packing: "packing", ExFty: "exfty",
+                          PPSAppr: "ppsAppr", PPSSend: "ppsSend", A4Appr: "a4Appr", LeadPrd: "leadPrd" };
 
         const enriched = items.map(item => {
             const detRow = item.detRow;
@@ -596,7 +617,7 @@
         modal.id = "psd-val-modal";
         modal.className = "modal-overlay";
         modal.innerHTML = `
-        <div class="modal" style="max-width:1100px;width:97vw;">
+        <div class="modal" style="max-width:1500px;width:98vw;">
             <div class="modal-header">
                 <div>
                     <div class="modal-title">
@@ -648,16 +669,12 @@
                 </div>
 
                 <!-- Tableau -->
-                <div style="max-height:420px;overflow-y:auto;">
+                <div style="max-height:420px;overflow:auto;">
                     <table class="psd-val-table">
                         <thead><tr>
-                            <th style="width:17%;">Style</th>
-                            <th style="width:15%;">PSD</th>
-                            <th style="width:14%;">SRS Launching</th>
-                            <th style="width:14%;">Sewing Trims</th>
-                            <th style="width:14%;">Packing Trims</th>
-                            <th style="width:14%;">Ex-Fty</th>
-                            <th style="width:8%;text-align:center;">Appliquer</th>
+                            <th style="width:12%;">Style</th>
+                            ${FIELDS.map(f => `<th>${f.label}</th>`).join("")}
+                            <th style="width:6%;text-align:center;">Appliquer</th>
                         </tr></thead>
                         <tbody>${rowsHTML}</tbody>
                     </table>
