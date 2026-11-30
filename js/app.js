@@ -4730,29 +4730,151 @@ document.addEventListener("DOMContentLoaded", () => {
     showAppSpinner();
 });
 
-// ─── Spinner d'attente Firebase ───────────────────────────────
+// ─── Vérification de la session (attente Firebase) ───────────
+// Écran style Google : photo de profil entourée d'un anneau 4 couleurs qui tourne,
+// puis badge bleu ✓ quand la session est vérifiée, avant le chargement des données.
+// La photo du dernier compte connecté est gardée dans le navigateur pour s'afficher
+// tout de suite (avant même la réponse de Firebase).
+const ORC_LAST_USER_KEY = "orc_last_user";
+
+function _orcLastUser() {
+    try { return JSON.parse(localStorage.getItem(ORC_LAST_USER_KEY) || "null"); } catch (_) { return null; }
+}
+function _orcSaveUser(u) {
+    try {
+        localStorage.setItem(ORC_LAST_USER_KEY, JSON.stringify({
+            name: u.displayName || "", email: u.email || "", photo: u.photoURL || ""
+        }));
+    } catch (_) {}
+}
+function _orcInitials(name, email) {
+    return String(name || email || "?").trim().split(/\s+/).filter(Boolean)
+        .map(p => p[0].toUpperCase()).slice(0, 2).join("") || "?";
+}
+function _orcEsc(s) {
+    return String(s || "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+}
+function _orcAvatarHTML(name, email, photo) {
+    const ini = _orcEsc(_orcInitials(name, email));
+    if (photo) {
+        return `<img class="orc-v-photo" src="${_orcEsc(photo)}" alt="" referrerpolicy="no-referrer"
+                    onerror="this.replaceWith(Object.assign(document.createElement('div'),{className:'orc-v-ini',textContent:'${ini}'}))"/>`;
+    }
+    if (name || email) return `<div class="orc-v-ini">${ini}</div>`;
+    // Aucun compte connu : silhouette générique
+    return `<div class="orc-v-ini orc-v-anon"><svg viewBox="0 0 24 24" width="40" height="40" fill="currentColor" aria-hidden="true">
+        <path d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zm0 2c-4 0-8 2-8 5v1h16v-1c0-3-4-5-8-5z"/></svg></div>`;
+}
+
+function _orcVerifyCSS() {
+    if (document.getElementById("orc-verify-css")) return;
+    const st = document.createElement("style");
+    st.id = "orc-verify-css";
+    st.textContent = `
+    #app-auth-spinner .orc-v {
+        position: fixed; inset: 0; z-index: 100000; background: #fff;
+        display: flex; align-items: center; justify-content: center;
+        font-family: "Google Sans", Roboto, "Segoe UI", Arial, sans-serif; transition: opacity .35s ease;
+    }
+    [data-theme="dark"] #app-auth-spinner .orc-v { background: #1f1f1f; }
+    #app-auth-spinner.out .orc-v { opacity: 0; pointer-events: none; }
+    #app-auth-spinner .orc-v-box { display: flex; flex-direction: column; align-items: center; text-align: center; }
+    #app-auth-spinner .orc-v-brand { display: flex; align-items: center; gap: 8px; margin-bottom: 36px;
+        font-size: 15px; font-weight: 500; letter-spacing: 1.5px; color: #1f1f1f; }
+    [data-theme="dark"] #app-auth-spinner .orc-v-brand { color: #e3e3e3; }
+    #app-auth-spinner .orc-v-brand svg { color: #1f1f1f; }
+    [data-theme="dark"] #app-auth-spinner .orc-v-brand svg { color: #e3e3e3; }
+
+    /* Avatar + anneau */
+    #app-auth-spinner .orc-v-av { position: relative; width: 104px; height: 104px; }
+    #app-auth-spinner .orc-v-photo, #app-auth-spinner .orc-v-ini {
+        position: absolute; inset: 12px; width: 80px; height: 80px; border-radius: 50%; object-fit: cover;
+    }
+    #app-auth-spinner .orc-v-ini { display: flex; align-items: center; justify-content: center;
+        background: #1a73e8; color: #fff; font-size: 30px; font-weight: 500; }
+    #app-auth-spinner .orc-v-anon { background: #e8eaed; color: #9aa0a6; }
+    #app-auth-spinner .orc-v-ring { position: absolute; inset: 0; width: 104px; height: 104px; display: block;
+        animation: gl-rot 1.4s linear infinite; transition: opacity .3s ease; }
+    #app-auth-spinner .orc-v-ring circle { fill: none; stroke-width: 2.6; stroke-linecap: round; stroke-dasharray: 1, 200;
+        animation: gl-dash 1.4s ease-in-out infinite, gl-col 5.6s ease-in-out infinite; }
+
+    /* Badge bleu « vérifié » */
+    #app-auth-spinner .orc-v-badge {
+        position: absolute; right: 10px; bottom: 10px; width: 28px; height: 28px; border-radius: 50%;
+        background: #1a73e8; border: 3px solid #fff; display: flex; align-items: center; justify-content: center;
+        transform: scale(0); opacity: 0; transition: transform .35s cubic-bezier(.34,1.56,.64,1), opacity .2s ease;
+        box-shadow: 0 1px 3px rgba(60,64,67,.3);
+    }
+    [data-theme="dark"] #app-auth-spinner .orc-v-badge { border-color: #1f1f1f; }
+    #app-auth-spinner.ok .orc-v-badge { transform: scale(1); opacity: 1; }
+    #app-auth-spinner.ok .orc-v-ring { opacity: 0; }
+
+    #app-auth-spinner .orc-v-name { margin-top: 18px; font-size: 22px; font-weight: 400; color: #1f1f1f; min-height: 28px; }
+    [data-theme="dark"] #app-auth-spinner .orc-v-name { color: #e3e3e3; }
+    #app-auth-spinner .orc-v-mail { margin-top: 4px; font-size: 14px; color: #5f6368; min-height: 18px; }
+    #app-auth-spinner .aas-label { margin-top: 22px; font-size: 14px; color: #5f6368; min-height: 20px; transition: color .2s; }
+    #app-auth-spinner.ok .aas-label { color: #1a73e8; font-weight: 500; }
+    `;
+    document.head.appendChild(st);
+}
+
 function showAppSpinner() {
-    let s = document.getElementById("app-auth-spinner");
-    if (s) return;
-    s = document.createElement("div");
+    if (document.getElementById("app-auth-spinner")) return;
+    if (typeof _injectLoaderCSS === "function") _injectLoaderCSS();   // animations gl-rot / gl-dash / gl-col
+    _orcVerifyCSS();
+    const last = _orcLastUser() || {};
+    const s = document.createElement("div");
     s.id = "app-auth-spinner";
+    s.dataset.photo = last.photo || "";
     s.innerHTML = `
-    <div class="aas-backdrop">
-        <div class="aas-card">
-            <div class="aas-logo">AW</div>
-            <div class="aas-spinner">
-                <div class="aas-dot"></div>
-                <div class="aas-dot"></div>
-                <div class="aas-dot"></div>
+    <div class="orc-v" role="status" aria-live="polite">
+        <div class="orc-v-box">
+            <div class="orc-v-brand">
+                <svg width="26" height="26" viewBox="0 0 48 48" aria-hidden="true"><g fill="none" stroke-width="6" stroke-linecap="round">
+                    <path d="M24 6 A18 18 0 0 1 42 24" stroke="#4285F4"/><path d="M42 24 A18 18 0 0 1 24 42" stroke="#EA4335"/>
+                    <path d="M24 42 A18 18 0 0 1 6 24" stroke="#FBBC05"/><path d="M6 24 A18 18 0 0 1 24 6" stroke="#34A853"/></g>
+                    <path d="M17 31 L31 17" stroke="currentColor" stroke-width="3" stroke-linecap="round"/><circle cx="31.5" cy="16.5" r="2.6" fill="currentColor"/></svg>
+                ORCHESTRA
             </div>
+            <div class="orc-v-av">
+                <span class="orc-v-pic">${_orcAvatarHTML(last.name, last.email, last.photo)}</span>
+                <svg class="orc-v-ring aas-spinner" viewBox="0 0 104 104" aria-hidden="true"><circle cx="52" cy="52" r="49"></circle></svg>
+                <span class="orc-v-badge" title="Session vérifiée">
+                    <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M5 12.5l4.2 4.2L19 7" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                </span>
+            </div>
+            <div class="orc-v-name">${_orcEsc(last.name || "")}</div>
+            <div class="orc-v-mail">${_orcEsc(last.email || "")}</div>
             <div class="aas-label">Vérification de la session…</div>
         </div>
     </div>`;
     document.body.appendChild(s);
 }
+
+// Session vérifiée : vraie photo + badge bleu ✓, puis l'écran s'efface
+// (l'écran de chargement des données apparaît dessous).
 function hideAppSpinner() {
     const s = document.getElementById("app-auth-spinner");
-    if (s) s.remove();
+    if (!s || s.dataset.closing) return;
+    const u = window.currentUser;
+    if (!u) { s.remove(); return; }
+    s.dataset.closing = "1";
+    _orcSaveUser(u);
+
+    // Afficher la vraie photo du compte si elle diffère de celle gardée en mémoire
+    const pic = s.querySelector(".orc-v-pic");
+    if (pic && (u.photoURL || "") !== (s.dataset.photo || "")) {
+        pic.innerHTML = _orcAvatarHTML(u.displayName, u.email, u.photoURL);
+    }
+    const nm = s.querySelector(".orc-v-name"); if (nm) nm.textContent = u.displayName || "";
+    const ml = s.querySelector(".orc-v-mail"); if (ml) ml.textContent = u.email || "";
+    const lb = s.querySelector(".aas-label"); if (lb) lb.textContent = "Session vérifiée";
+
+    s.classList.add("ok");
+    setTimeout(() => {
+        s.classList.add("out");
+        setTimeout(() => s.remove(), 400);
+    }, 900);
 }
 
 // ─── Badge utilisateur dans le header ────────────────────────
