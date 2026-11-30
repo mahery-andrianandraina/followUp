@@ -14,7 +14,7 @@
 //    « All OK » dans PSD = PSD pas encore commencée (pas une date) → jamais en attente de PSS.
 //  • Menu fixe « PSD Commitment » (sous Statistiques) : styles dont la PSD n'est pas encore passée,
 //    avec leurs commitments : PPS Approval (N), PPS Sending (P), SRS Launching (Q),
-//    Sewing (S), Packing (T), A4 Approval (U), Leadtime Production (AD)
+//    Sewing (S), Packing (T), A4 Approval (U), Comments (Y), Leadtime Production (AD)
 //  • Filtre par saison (Details › Full Season) appliqué à toute la page
 //  • Le dashboard ne garde que le grand titre et les filtres
 // ============================================================
@@ -198,6 +198,8 @@
         .os-scroll { max-height: 420px; overflow-y: auto; }
         .os-scroll thead th { z-index: 2; }
         .os-prep { max-height: 480px; }
+        .os-cmt { max-width: 240px; min-width: 140px; font-size: 12px; color: #444746; line-height: 1.35;
+                  display: table-cell; overflow: hidden; text-overflow: ellipsis; white-space: normal; }
         #stats-screen.prep-view .os-prep { max-height: none; }
         .os-search { border: 1px solid #c4c7c5; border-radius: 18px; padding: 7px 14px; font: inherit; font-size: 13px; min-width: 240px; background: #fff; color: #1f1f1f; }
         .os-search:focus { outline: 2px solid #0b57d0; outline-offset: -1px; border-color: transparent; }
@@ -418,6 +420,7 @@
             { key: "Sewing_Trims",        label: "Sewing",         xl: "S" },
             { key: "Packing_Trims",       label: "Packing",        xl: "T" },
             { key: "A4_Approval",         label: "A4 Approval",    xl: "U" },
+            { key: "PSD_Comments",        label: "Comments",       xl: "Y", text: true },
             { key: "Leadtime_Production", label: "Leadtime Prod.", xl: "AD" }
         ];
         // PSD à venir : date du jour ou future, « All OK » (prête, pas encore commencée) ou pas encore de date.
@@ -446,13 +449,15 @@
             [x.r["Cust Style Ref"], x.r.Style, x.r.CTLStyleRef, x.r.Client, x.r.Coll].some(v => norm(v).includes(q)));
         const prepHTML = prepShown.length ? `
             <div class="os-tw os-scroll os-prep"><table class="os-t">
-                <thead><tr><th>Style</th><th>PSD</th>${PREP_COMMITS.map(c => `<th class="c" title="Colonne ${c.xl} de l'Excel commitment">${c.label}</th>`).join("")}</tr></thead>
+                <thead><tr><th>Style</th><th>PSD</th>${PREP_COMMITS.map(c => `<th class="${c.text ? "" : "c"}" title="Colonne ${c.xl} de l'Excel commitment">${c.label}</th>`).join("")}</tr></thead>
                 <tbody>${prepShown.map(x => {
                     const st = x.r["Cust Style Ref"] || x.r.Style || "—";
                     return `<tr class="click" data-os="row" data-row="${x.r._rowIndex}" data-tip="Ouvrir ${esc(st)} dans Details">
                         <td><b style="font-weight:500">${esc(st)}</b><span class="sub">${esc([x.r.CTLStyleRef, x.r.Client || x.r.Coll].filter(Boolean).join(" · "))}</span></td>
                         <td>${psdCell(x)}</td>
-                        ${PREP_COMMITS.map(c => `<td class="c">${c.srs ? srsCell(x.r[c.key]) : commit(x.r[c.key])}</td>`).join("")}</tr>`;
+                        ${PREP_COMMITS.map(c => c.text
+                            ? `<td class="os-cmt" title="${esc(x.r[c.key] || "")}">${esc(x.r[c.key] || "") || `<span class="os-cm none">—</span>`}</td>`
+                            : `<td class="c">${c.srs ? srsCell(x.r[c.key]) : commit(x.r[c.key])}</td>`).join("")}</tr>`;
                 }).join("")}</tbody></table></div>
             <div class="os-help"><span><span class="os-cm ok">✓</span>In House / All OK</span><span><span class="os-cm late">date</span>Commitment dépassé</span><span><span class="os-cm soon">date</span>≤ 7 j</span><span><span class="os-cm none">—</span>Non renseigné</span></div>`
             : `<div class="os-empty">${q ? "Aucun style ne correspond à la recherche." : "Tous les styles ont déjà eu leur PSD."}</div>`;
@@ -529,7 +534,7 @@
             sc.innerHTML = topHTML + `
             <div class="os-box" style="margin-bottom:12px">
                 <div class="os-bt">PSD Commitment</div>
-                <div class="os-bs">${prepShown.length}${q ? ` sur ${prepRows.length}` : ""} style${prepShown.length > 1 ? "s" : ""} sans PSD passée · commitments dans l'ordre de l'Excel (PPS Approval → Leadtime Prod.) · trié par PSD la plus proche · clic sur une ligne pour ouvrir le style</div>
+                <div class="os-bs">${prepShown.length}${q ? ` sur ${prepRows.length}` : ""} style${prepShown.length > 1 ? "s" : ""} sans PSD passée · commitments dans l'ordre de l'Excel (PPS Approval → Comments → Leadtime Prod.) · trié par PSD la plus proche · clic sur une ligne pour ouvrir le style</div>
                 ${prepHTML}
             </div>`;
             return;
