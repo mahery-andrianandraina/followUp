@@ -1,5 +1,5 @@
 // ============================================================
-//  AW27 CHECKERS — Activity Log Module
+//  ORCHESTRA — Activity Log Module
 //  Stocke l'historique des actions dans un onglet caché
 //  _activity_log du Google Sheet (persistant, multi-utilisateur)
 // ============================================================
@@ -124,6 +124,11 @@
     .log-entry-info { flex: 1; min-width: 0; }
     .log-entry-action { font-size: 12.5px; font-weight: 500; color: var(--text-primary, #111827); display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
     .log-entry-detail { font-size: 11px; color: var(--text-secondary, #6b7280); margin-top: 3px; line-height: 1.4; }
+    .log-chg { display: flex; align-items: baseline; gap: 8px; font-size: 12.5px; margin-top: 5px; line-height: 1.35; }
+    .log-chg-f { color: var(--text-secondary, #5f6368); min-width: 92px; flex-shrink: 0; }
+    .log-chg-o { color: var(--text-muted, #80868b); }
+    .log-chg-a { color: var(--text-muted, #9aa0a6); }
+    .log-chg-n { color: var(--text-primary, #1f1f1f); font-weight: 500; }
     .log-entry-time { font-size: 10px; color: var(--text-muted, #9ca3af); flex-shrink: 0; white-space: nowrap; margin-top: 4px; }
     .log-badge {
         display: inline-flex; padding: 1px 7px; border-radius: 4px;
@@ -348,6 +353,77 @@
     };
 
     // ═══════════════════════════════════════════════════════
+    //  FORMAT SIMPLE DES CHANGEMENTS
+    // ═══════════════════════════════════════════════════════
+    var _MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    var _LABELS = {
+        'possible etd': 'Ex-Fty', 'possible vsl date': 'Vessel', 'cust style ref': 'Style',
+        'srs_launching': 'SRS Launching', 'sewing_trims': 'Sewing', 'packing_trims': 'Packing',
+        'pps_approval': 'PPS Approval', 'pps_sending': 'PPS Sending', 'a4_approval': 'A4 Approval',
+        'leadtime_production': 'Leadtime Prod.'
+    };
+    function _fieldLabel(f) {
+        var k = String(f || '').trim();
+        return _LABELS[k.toLowerCase()] || k.replace(/_/g, ' ');
+    }
+    // Dates → « 27-Nov » ; le reste tel quel
+    function _fmtVal(v) {
+        if (v === null || v === undefined) return '';
+        if (v instanceof Date) return isNaN(v) ? '' : v.getDate() + '-' + _MONTHS[v.getMonth()];
+        var s = String(v).trim();
+        var m = s.match(/^(\d{4})-(\d{2})-(\d{2})(T.*)?$/);
+        if (m) {
+            if (m[4]) { var d = new Date(s); if (!isNaN(d)) return d.getDate() + '-' + _MONTHS[d.getMonth()]; }
+            return (+m[3]) + '-' + _MONTHS[+m[2] - 1];
+        }
+        return s;
+    }
+    // Lit le détail d'un log → liste de changements { f, o, n }
+    //  • nouveau format : « Ex-Fty : 27-Nov → 5-Dec | PSD : 03-Dec → 10-Dec »
+    //  • ancien format  : « … · A devient B, C devient D » (les champs inchangés sont retirés)
+    function _parseChanges(l) {
+        var d = String(l.detail || '');
+        if (d.indexOf('→') !== -1) {
+            return d.split(' | ').map(function (p) {
+                var m = p.match(/^(.*?)\s:\s(.*?)\s→\s(.*)$/);
+                return m ? { f: m[1], o: m[2], n: m[3] } : null;
+            }).filter(Boolean);
+        }
+        if (d.indexOf(' devient ') !== -1) {
+            var tail = d.split(' · ').pop();
+            var fields = String(l.field || '').split(',').map(function (x) { return x.trim(); });
+            return tail.split(/,\s(?=[^,]*\sdevient\s)/).map(function (p, i) {
+                var m = p.split(' devient ');
+                if (m.length !== 2) return null;
+                var o = _fmtVal(m[0]), n = _fmtVal(m[1]);
+                if (o === n) return null;
+                return { f: fields.length > i ? _fieldLabel(fields[i]) : '', o: o, n: n };
+            }).filter(Boolean);
+        }
+        return [];
+    }
+
+    // ═══════════════════════════════════════════════════════
+    //  HOOK INTO quickUpdate
+    //  quickUpdate modifie la ligne en mémoire AVANT d'envoyer : on mémorise
+    //  l'ancienne valeur ici pour que le log affiche « ancien → nouveau ».
+    // ═══════════════════════════════════════════════════════
+    var _pendingOld = {};   // "sheet|row|champ" → ancienne valeur
+    function hookQuickUpdate() {
+        if (typeof window.quickUpdate !== 'function' || window._quickUpdateLogHooked) return;
+        var orig = window.quickUpdate;
+        window.quickUpdate = function (rowIndex, field, value, sheet) {
+            try {
+                var row = (window.state && window.state.data && window.state.data[sheet] || [])
+                    .find(function (r) { return String(r._rowIndex) === String(rowIndex); });
+                if (row) _pendingOld[sheet + '|' + rowIndex + '|' + field] = row[field];
+            } catch (e) { /* ignore */ }
+            return orig.apply(this, arguments);
+        };
+        window._quickUpdateLogHooked = true;
+    }
+
+    // ═══════════════════════════════════════════════════════
     //  HOOK INTO sendRequest
     // ═══════════════════════════════════════════════════════
     function hookSendRequest() {
@@ -367,46 +443,39 @@
                 let detail = '';
                 let oldValForLog = '';
                 let newValForLog = '';
+                let changedFields = [];
 
                 if (action === 'CREATE') {
-                    detail = 'Nouvelle ligne ajoutée';
-                    if (styleVal) detail += ' · Style ' + styleVal;
+                    detail = 'Nouvelle ligne' + (styleVal ? ' · ' + styleVal : '');
                 } else if (action === 'UPDATE') {
-                    detail = 'Ligne ' + (rowIdx || '?') + ' modifiée';
-                    if (styleVal) detail += ' · Style ' + styleVal;
-                    
-                    let oldValText = '';
-                    const fields = data ? Object.keys(data).filter(function(k) { return k !== '_rowIndex'; }) : [];
-                    
-                    if (window.state && window.state.data && window.state.data[sheet] && data) {
-                        const oldRow = window.state.data[sheet].find(function(r) { return String(r._rowIndex) === String(rowIdx); });
-                        if (oldRow && fields.length > 0) {
-                            oldValText = fields.map(function(f) { 
-                                const o = oldRow[f] || 'Vide';
-                                const n = data[f] || 'Vide';
-                                return o + ' devient ' + n; // Simplified "IN TRANSIT devient Delivered"
-                            }).join(', ');
-                            
-                            if (fields.length === 1) {
-                                oldValForLog = oldRow[fields[0]] || 'Vide';
-                                newValForLog = data[fields[0]] || 'Vide';
-                            }
-                        }
-                    }
-                    
-                    if (oldValText) {
-                        detail += ' · ' + oldValText;
-                    } else if (fields.length > 0 && fields.length <= 3) {
-                        detail += ' · ' + fields.join(', ');
-                    }
+                    // Garder uniquement les champs qui ont réellement changé :
+                    // « Ex-Fty : 27-Nov → 5-Dec | PSD : 03-Dec → 10-Dec »
+                    const oldRow = (window.state && window.state.data && window.state.data[sheet] || [])
+                        .find(function (r) { return String(r._rowIndex) === String(rowIdx); });
+                    const fields = data ? Object.keys(data).filter(function (k) { return k !== '_rowIndex'; }) : [];
+                    const parts = [];
+                    fields.forEach(function (f) {
+                        const pk = sheet + '|' + rowIdx + '|' + f;
+                        const hasPending = Object.prototype.hasOwnProperty.call(_pendingOld, pk);
+                        const o = _fmtVal(hasPending ? _pendingOld[pk] : (oldRow ? oldRow[f] : ''));
+                        if (hasPending) delete _pendingOld[pk];
+                        const n = _fmtVal(data[f]);
+                        if (o === n) return;                       // pas de changement → ignoré
+                        changedFields.push(f);
+                        parts.push(_fieldLabel(f) + ' : ' + (o || 'Vide') + ' → ' + (n || 'Vide'));
+                        if (!oldValForLog) { oldValForLog = o || 'Vide'; newValForLog = n || 'Vide'; }
+                    });
+                    if (!parts.length) return result;              // rien n'a changé → pas de log
+                    detail = parts.join(' | ');
                 } else if (action === 'DELETE') {
-                    detail = 'Ligne ' + (rowIdx || '?') + ' supprimée';
+                    detail = 'Ligne supprimée' + (styleVal ? ' · ' + styleVal : '');
                 }
 
                 window.logActivity(action, sheet, detail, {
                     style: styleVal,
                     rowIndex: rowIdx || '',
-                    field: data ? Object.keys(data).filter(function (k) { return k !== '_rowIndex'; }).join(', ') : '',
+                    field: changedFields.length ? changedFields.join(', ')
+                        : (data ? Object.keys(data).filter(function (k) { return k !== '_rowIndex'; }).join(', ') : ''),
                     oldValue: String(oldValForLog),
                     newValue: String(newValForLog)
                 });
@@ -550,18 +619,30 @@
                     } catch (e) { timeStr = ''; }
                 }
 
-                var detailParts = [];
-                if (l.sheet) detailParts.push(l.sheet);
-                if (l.style) detailParts.push('Style ' + l.style);
-                if (l.rowIndex) detailParts.push('ligne ' + l.rowIndex);
-                if (l.user) detailParts.push('par ' + l.user);
-                var detailLine = detailParts.join(' · ');
+                var changes = actionNorm === 'UPDATE' ? _parseChanges(l) : [];
+                var title = l.style ? 'Style ' + l.style : (l.detail || actionNorm);
+                var label = actionNorm === 'UPDATE' ? 'Modifié' : actionNorm === 'CREATE' ? 'Ajouté'
+                    : actionNorm === 'DELETE' ? 'Supprimé' : badgeLabel;
+
+                var changesHTML = changes.map(function (c) {
+                    return '<div class="log-chg">' +
+                        (c.f ? '<span class="log-chg-f">' + _esc(c.f) + '</span>' : '') +
+                        '<span class="log-chg-o">' + _esc(c.o) + '</span>' +
+                        '<span class="log-chg-a">→</span>' +
+                        '<span class="log-chg-n">' + _esc(c.n) + '</span></div>';
+                }).join('');
+                // Pas de changement lisible (upload, création…) → le texte du détail
+                if (!changesHTML && l.style && l.detail && actionNorm !== 'UPDATE') {
+                    changesHTML = '<div class="log-entry-detail">' + _esc(l.detail) + '</div>';
+                }
+                var who = [l.sheet, l.user ? 'par ' + l.user : ''].filter(Boolean).join(' · ');
 
                 html += '<div class="log-entry">' +
                     '<span class="log-entry-dot ' + dotCls + '"></span>' +
                     '<div class="log-entry-info">' +
-                    '<div class="log-entry-action"><span class="log-badge ' + badgeCls + '">' + badgeLabel + '</span> ' + _esc(l.detail || actionNorm) + '</div>' +
-                    (detailLine ? '<div class="log-entry-detail">' + _esc(detailLine) + '</div>' : '') +
+                    '<div class="log-entry-action"><span class="log-badge ' + badgeCls + '">' + _esc(label) + '</span> ' + _esc(title) + '</div>' +
+                    changesHTML +
+                    (who ? '<div class="log-entry-detail">' + _esc(who) + '</div>' : '') +
                     '</div>' +
                     '<span class="log-entry-time">' + timeStr + '</span>' +
                     '</div>';
@@ -604,7 +685,7 @@
         var ws = XLSX.utils.json_to_sheet(rows);
         var wb = XLSX.utils.book_new();
         XLSX.utils.book_append_sheet(wb, ws, 'Journal');
-        XLSX.writeFile(wb, 'AW27_Journal_' + new Date().toISOString().slice(0, 10) + '.xlsx');
+        XLSX.writeFile(wb, 'ORCHESTRA_Journal_' + new Date().toISOString().slice(0, 10) + '.xlsx');
         if (typeof showToast === 'function') showToast('Journal exporté ✓', 'success');
     };
 
@@ -613,6 +694,7 @@
     // ═══════════════════════════════════════════════════════
     function tryHook() {
         hookSendRequest();
+        hookQuickUpdate();
         hookImgOpen();
         hookTpUpload();
         // injectSidebarButton(); // Déplacé dans les paramètres
