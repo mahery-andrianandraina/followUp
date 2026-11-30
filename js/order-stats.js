@@ -12,7 +12,7 @@
 //  • En attente de PSS : PSD passée (vraie date), PSS à envoyer PSD + 4 j.
 //    Dates PSS lues dans la feuille « Pre Shipment » (PSS Received / PSS Sending).
 //    « All OK » dans PSD = PSD pas encore commencée (pas une date) → jamais en attente de PSS.
-//  • Préparation des styles : styles dont la PSD n'est pas encore passée,
+//  • Menu fixe « PSD Commitment » (sous Statistiques) : styles dont la PSD n'est pas encore passée,
 //    avec leurs commitments : PPS Approval (N), PPS Sending (P), SRS Launching (Q),
 //    Sewing (S), Packing (T), A4 Approval (U), Leadtime Production (AD)
 //  • Filtre par saison (Details › Full Season) appliqué à toute la page
@@ -26,6 +26,8 @@
     const PSD_PAST_KEEP   = 7;   // PSD passée : visible encore 7 jours, puis retirée
     const PSS_AFTER_PSD   = 4;   // Le shipment sample (PSS) doit être envoyé 4 jours après la PSD
     let _season = "";        // "" = toutes les saisons
+    let _view = "stats";     // "stats" = Statistiques · "prep" = menu fixe « PSD Commitment »
+    let _prepQ = "";         // recherche dans Préparation des styles
     let _updatedAt = null;
 
     function esc(s) {
@@ -196,6 +198,9 @@
         .os-scroll { max-height: 420px; overflow-y: auto; }
         .os-scroll thead th { z-index: 2; }
         .os-prep { max-height: 480px; }
+        #stats-screen.prep-view .os-prep { max-height: none; }
+        .os-search { border: 1px solid #c4c7c5; border-radius: 18px; padding: 7px 14px; font: inherit; font-size: 13px; min-width: 240px; background: #fff; color: #1f1f1f; }
+        .os-search:focus { outline: 2px solid #0b57d0; outline-offset: -1px; border-color: transparent; }
 
         /* Barres horizontales (Alertes par type) */
         .os-hb { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; font-size: 13px; color: #444746; }
@@ -219,7 +224,8 @@
     //  ONGLET + ÉCRAN
     // ══════════════════════════════════════════════════════════
     function ensureNav() {
-        if (document.getElementById("tab-stats")) return true;
+        if (document.getElementById("tab-stats") && document.getElementById("tab-prep")) return true;
+        if (document.getElementById("tab-stats")) document.getElementById("tab-stats").remove();
         const dash = document.getElementById("tab-dashboard");
         if (!dash) return false;
         const b = document.createElement("button");
@@ -227,8 +233,17 @@
         b.setAttribute("role", "tab"); b.setAttribute("aria-selected", "false");
         b.innerHTML = `<span class="nav-icon"><i class="ti ti-chart-bar" style="font-size:18px" aria-hidden="true"></i></span>
                        <span class="nav-label">Statistiques</span>`;
-        b.addEventListener("click", openStats);
+        b.addEventListener("click", () => openStats("stats"));
         dash.insertAdjacentElement("afterend", b);
+
+        // Menu fixe « PSD Commitment », juste sous Statistiques
+        const p = document.createElement("button");
+        p.className = "nav-item"; p.id = "tab-prep";
+        p.setAttribute("role", "tab"); p.setAttribute("aria-selected", "false");
+        p.innerHTML = `<span class="nav-icon"><i class="ti ti-list-check" style="font-size:18px" aria-hidden="true"></i></span>
+                       <span class="nav-label">PSD Commitment</span>`;
+        p.addEventListener("click", () => openStats("prep"));
+        b.insertAdjacentElement("afterend", p);
         return true;
     }
 
@@ -244,6 +259,14 @@
         sc.addEventListener("change", e => {
             if (e.target.classList.contains("os-season")) { _season = e.target.value; render(); }
         });
+        sc.addEventListener("input", e => {
+            if (!e.target.classList.contains("os-search")) return;
+            _prepQ = e.target.value;
+            const pos = e.target.selectionStart;
+            render();
+            const f = sc.querySelector(".os-search");
+            if (f) { f.focus(); try { f.setSelectionRange(pos, pos); } catch (_) {} }
+        });
         sc.addEventListener("click", e => {
             const k = e.target.closest("[data-os]");
             if (!k) return;
@@ -256,21 +279,22 @@
         return sc;
     }
 
-    function openStats() {
+    function openStats(view) {
         if (!window.state) return;
-        window.state.activeView = "stats";
+        _view = view === "prep" ? "prep" : "stats";
+        window.state.activeView = _view === "prep" ? "prep" : "stats";
         document.querySelectorAll(".nav-item").forEach(x => { x.classList.remove("active"); x.setAttribute("aria-selected", "false"); });
-        const tab = document.getElementById("tab-stats");
-        tab.classList.add("active"); tab.setAttribute("aria-selected", "true");
+        const tab = document.getElementById(_view === "prep" ? "tab-prep" : "tab-stats");
+        if (tab) { tab.classList.add("active"); tab.setAttribute("aria-selected", "true"); }
 
         ["dashboard-screen", "kpi-grid", "table-card-wrap", "db-filter-bar", "sample-alerts-panel"].forEach(id => {
             const el = document.getElementById(id); if (el) el.style.display = "none";
         });
         const t = document.getElementById("header-sheet-title");
-        if (t) t.textContent = "Statistiques de commande";
+        if (t) t.textContent = _view === "prep" ? "PSD Commitment" : "Statistiques de commande";
 
         const sc = ensureScreen();
-        if (sc) { sc.classList.add("show"); render(); fitHeight(); }
+        if (sc) { sc.classList.add("show"); sc.classList.toggle("prep-view", _view === "prep"); sc.scrollTop = 0; render(); fitHeight(); }
     }
 
     // L'écran Statistiques défile lui-même : hauteur = espace visible restant sous le header
@@ -286,6 +310,7 @@
         const sc = document.getElementById("stats-screen");
         if (sc) { sc.classList.remove("show"); sc.style.height = ""; }
         document.getElementById("tab-stats")?.classList.remove("active");
+        document.getElementById("tab-prep")?.classList.remove("active");
     }
 
     // ══════════════════════════════════════════════════════════
@@ -416,10 +441,13 @@
             const ap = rank(a), bp = rank(b);
             return ap - bp;
         });
-        const prepHTML = prepRows.length ? `
+        const q = norm(_prepQ);
+        const prepShown = !q ? prepRows : prepRows.filter(x =>
+            [x.r["Cust Style Ref"], x.r.Style, x.r.CTLStyleRef, x.r.Client, x.r.Coll].some(v => norm(v).includes(q)));
+        const prepHTML = prepShown.length ? `
             <div class="os-tw os-scroll os-prep"><table class="os-t">
                 <thead><tr><th>Style</th><th>PSD</th>${PREP_COMMITS.map(c => `<th class="c" title="Colonne ${c.xl} de l'Excel commitment">${c.label}</th>`).join("")}</tr></thead>
-                <tbody>${prepRows.map(x => {
+                <tbody>${prepShown.map(x => {
                     const st = x.r["Cust Style Ref"] || x.r.Style || "—";
                     return `<tr class="click" data-os="row" data-row="${x.r._rowIndex}" data-tip="Ouvrir ${esc(st)} dans Details">
                         <td><b style="font-weight:500">${esc(st)}</b><span class="sub">${esc([x.r.CTLStyleRef, x.r.Client || x.r.Coll].filter(Boolean).join(" · "))}</span></td>
@@ -427,7 +455,7 @@
                         ${PREP_COMMITS.map(c => `<td class="c">${c.srs ? srsCell(x.r[c.key]) : commit(x.r[c.key])}</td>`).join("")}</tr>`;
                 }).join("")}</tbody></table></div>
             <div class="os-help"><span><span class="os-cm ok">✓</span>In House / All OK</span><span><span class="os-cm late">date</span>Commitment dépassé</span><span><span class="os-cm soon">date</span>≤ 7 j</span><span><span class="os-cm none">—</span>Non renseigné</span></div>`
-            : `<div class="os-empty">Tous les styles ont déjà eu leur PSD.</div>`;
+            : `<div class="os-empty">${q ? "Aucun style ne correspond à la recherche." : "Tous les styles ont déjà eu leur PSD."}</div>`;
 
         // ── En attente de PSS : PSD passée, shipment sample pas encore envoyé ──
         // Règles :
@@ -484,14 +512,31 @@
             <div class="os-help"><span>Règle : PSS à envoyer ${PSS_AFTER_PSD} jours après la PSD</span><span><span class="os-cm late">date</span>Délai dépassé</span><span>Dates PSS : feuille « Pre Shipment » · le style sort de la liste dès que « PSS Sending » est rempli</span><span>« All OK » = PSD pas encore commencée</span></div>`
             : `<div class="os-empty">Aucun style en attente de PSS.</div>`;
 
-        sc.innerHTML = `
+        const topHTML = `
             <div class="os-top">
                 <span class="os-upd">Mis à jour à ${_updatedAt.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })}${_season ? ` · ${esc(_season)}` : ""}</span>
-                <select class="os-season ${_season ? "on" : ""}" aria-label="Filtrer par saison">
-                    <option value="">Toutes les saisons</option>
-                    ${seasons.map(x => `<option value="${esc(x)}" ${x === _season ? "selected" : ""}>${esc(x)}</option>`).join("")}
-                </select>
-            </div>
+                <span style="display:flex;gap:8px;align-items:center">
+                    ${_view === "prep" ? `<input class="os-search" type="search" placeholder="Rechercher un style, CTL ref…" value="${esc(_prepQ)}" aria-label="Rechercher un style">` : ""}
+                    <select class="os-season ${_season ? "on" : ""}" aria-label="Filtrer par saison">
+                        <option value="">Toutes les saisons</option>
+                        ${seasons.map(x => `<option value="${esc(x)}" ${x === _season ? "selected" : ""}>${esc(x)}</option>`).join("")}
+                    </select>
+                </span>
+            </div>`;
+
+        // ── Menu fixe « PSD Commitment » ──
+        if (_view === "prep") {
+            sc.innerHTML = topHTML + `
+            <div class="os-box" style="margin-bottom:12px">
+                <div class="os-bt">PSD Commitment</div>
+                <div class="os-bs">${prepShown.length}${q ? ` sur ${prepRows.length}` : ""} style${prepShown.length > 1 ? "s" : ""} sans PSD passée · commitments dans l'ordre de l'Excel (PPS Approval → Leadtime Prod.) · trié par PSD la plus proche · clic sur une ligne pour ouvrir le style</div>
+                ${prepHTML}
+            </div>`;
+            return;
+        }
+
+        // ── Statistiques ──
+        sc.innerHTML = topHTML + `
             <div class="os-grid2">
                 <div class="os-box">
                     <div class="os-bt">Calendrier Ex-Fty</div>
@@ -508,11 +553,6 @@
                 <div class="os-bt">En attente de PSS</div>
                 <div class="os-bs">Styles dont la PSD est passée et dont le shipment sample n'est pas encore envoyé · trié par urgence · clic sur une ligne pour ouvrir le style</div>
                 ${pssHTML}
-            </div>
-            <div class="os-box" style="margin-bottom:12px">
-                <div class="os-bt">Préparation des styles</div>
-                <div class="os-bs">${prepRows.length} style${prepRows.length > 1 ? "s" : ""} sans PSD passée · commitments dans l'ordre de l'Excel (PPS Approval → Leadtime Prod.) · trié par PSD la plus proche · clic sur une ligne pour ouvrir le style</div>
-                ${prepHTML}
             </div>`;
     }
 
@@ -529,14 +569,15 @@
         // Tout autre onglet du menu ferme la page Statistiques
         document.addEventListener("click", e => {
             const nav = e.target.closest(".nav-item, .hg-new");
-            if (nav && nav.id !== "tab-stats" && nav.id !== "hg-settings") closeStats();
+            if (nav && nav.id !== "tab-stats" && nav.id !== "tab-prep" && nav.id !== "hg-settings") closeStats();
         }, true);
 
         // Rafraîchir quand les données ou les alertes changent
         document.addEventListener("sa:updated", render);
         setInterval(render, 60000);
 
-        window.openOrderStats = openStats;
+        window.openOrderStats = () => openStats("stats");
+        window.openStylePrep = () => openStats("prep");
     }
 
     if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init);
