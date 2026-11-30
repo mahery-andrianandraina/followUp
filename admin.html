@@ -471,6 +471,19 @@
             white-space: nowrap;
         }
 
+        .preapprove {
+            display: flex; align-items: center; justify-content: space-between; gap: 1rem; flex-wrap: wrap;
+            margin: 0.9rem 0 1rem; padding: 0.9rem 1rem; border: 1px dashed var(--border-light); border-radius: 10px;
+        }
+        .preapprove-text { display: flex; flex-direction: column; gap: 0.2rem; font-size: 0.8rem; color: var(--text); max-width: 460px; }
+        .preapprove-text span { color: var(--text-muted, #8b949e); font-size: 0.75rem; line-height: 1.4; }
+        .preapprove-row { display: flex; gap: 0.5rem; }
+        .preapprove-row input {
+            min-width: 260px; padding: 0.45rem 0.7rem; border-radius: 6px; border: 1px solid var(--border-light);
+            background: transparent; color: var(--text); font: inherit; font-size: 0.8rem;
+        }
+        .preapprove-row input:focus { outline: none; border-color: var(--green); }
+
         .btn-approve {
             background: var(--green-dim);
             border-color: var(--green);
@@ -846,6 +859,17 @@
                     <div class="section-header">
                         <div class="section-title approved">Utilisateurs autorisés</div>
                     </div>
+                    <!-- Autoriser directement un email (sans demande d'accès) -->
+                    <form class="preapprove" onsubmit="preApprove(event)">
+                        <div class="preapprove-text">
+                            <b>Autoriser directement</b>
+                            <span>La personne se connecte avec ce compte Google et entre dans l'app sans passer par la demande d'accès.</span>
+                        </div>
+                        <div class="preapprove-row">
+                            <input id="preapprove-email" type="email" required placeholder="prenom.nom@exemple.com" autocomplete="off" aria-label="Email à autoriser">
+                            <button type="submit" class="btn-approve">✓ Autoriser</button>
+                        </div>
+                    </form>
                     <div id="users-list">
                         <div class="loading-row">
                             <div class="spinner"></div> Chargement…
@@ -1069,6 +1093,31 @@
             } catch (err) {
                 console.error(err);
                 showToast("Erreur lors de l'approbation", "error");
+            }
+        }
+
+        // ── Autoriser directement un email (sans demande d'accès) ─────
+        // Crée l'entrée « approved » dans la whitelist : à sa 1re connexion Google,
+        // la personne entre directement dans l'app (avec l'URL GAS de l'admin).
+        async function preApprove(ev) {
+            ev.preventDefault();
+            const input = document.getElementById("preapprove-email");
+            const email = String(input.value || "").trim().toLowerCase();
+            if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { showToast("Email invalide", "error"); return; }
+            try {
+                const whitelistData = {
+                    status: "approved",
+                    approvedAt: firebase.firestore.FieldValue.serverTimestamp(),
+                    addedDirectly: true
+                };
+                if (adminGasUrl) whitelistData.gasUrl = adminGasUrl;
+                await db.collection("whitelist").doc(email).set(whitelistData, { merge: true });
+                input.value = "";
+                showToast("✓ " + email + " autorisé — il peut se connecter", "success");
+                await loadData();
+            } catch (err) {
+                console.error(err);
+                showToast("Erreur : impossible d'autoriser cet email", "error");
             }
         }
 
