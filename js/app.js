@@ -88,6 +88,7 @@ const SHEET_CONFIG = {
             { key: "DT RECEIVED",                 label: "DT Received",          type: "date" },
             { key: "SPEC RECEIVED",               label: "Spec Received",        type: "date" },
             { key: "BULK FAB",                    label: "Bulk Fab",             type: "text" },
+            { key: "PSD",                         label: "PSD",                  type: "psd" },   // date ou « All OK » / « In House »
             { key: "Possible etd",                label: "Possible ETD",         type: "date" },
             { key: "TP_URL",                      label: "TP",                   type: "text" },
             { key: "Image",                       label: "Image Style",          type: "text" }
@@ -207,11 +208,17 @@ function resolveAndMergeFixedCols(sheetKey, savedCols) {
         }
     });
 
-    // Ajouter à la fin les colonnes par défaut qui ne sont pas présentes (ex: TP_URL, Image si absents de la sauvegarde)
-    defaultCols.forEach(d => {
-        if (!processedDefaultKeys.has(d.key)) {
-            resultCols.push(d);
+    // Colonnes par défaut absentes de la sauvegarde (ex: PSD, TP_URL, Image) :
+    // insérées juste après la colonne qui les précède dans le code, sinon à la fin.
+    defaultCols.forEach((d, i) => {
+        if (processedDefaultKeys.has(d.key)) return;
+        let pos = -1;
+        for (let j = i - 1; j >= 0 && pos === -1; j--) {
+            const prevKey = defaultCols[j].key;
+            pos = resultCols.findIndex(c => c.key === prevKey);
         }
+        if (pos === -1) resultCols.push(d); else resultCols.splice(pos + 1, 0, d);
+        processedDefaultKeys.add(d.key);
     });
 
     return resultCols;
@@ -1577,6 +1584,13 @@ function setupDoubleclickEditing() {
             input.type = "date";
             input.className = "inline-edit-input";
             input.value = toISODateValue(rawVal);
+        } else if (col.type === "psd") {
+            // PSD : soit une date, soit « All OK » / « In House »
+            input = document.createElement("input");
+            input.type = "date";
+            input.className = "inline-edit-input";
+            input.value = toISODateValue(rawVal);
+            input.dataset.psd = "1";
         } else if (col.type === "number") {
             input = document.createElement("input");
             input.type = "number";
@@ -1590,6 +1604,24 @@ function setupDoubleclickEditing() {
         }
 
         td.appendChild(input);
+        if (input.dataset.psd) {
+            // Raccourcis texte pour la PSD (mousedown : avant que la date perde le focus)
+            const bar = document.createElement("div");
+            bar.style.cssText = "display:flex;gap:4px;margin-top:4px";
+            ["All OK", "In House", "Effacer"].forEach(t => {
+                const b = document.createElement("button");
+                b.type = "button";
+                b.textContent = t;
+                b.style.cssText = "font:500 11px inherit;padding:2px 8px;border-radius:10px;border:1px solid #dadce0;background:#fff;color:#1f1f1f;cursor:pointer";
+                b.addEventListener("mousedown", ev => {
+                    ev.preventDefault();
+                    input.dataset.override = t === "Effacer" ? "" : t;
+                    input.blur();
+                });
+                bar.appendChild(b);
+            });
+            td.appendChild(bar);
+        }
         input.focus();
         if (typeof input.select === "function" && col.type !== "select") {
             input.select();
@@ -1601,10 +1633,10 @@ function setupDoubleclickEditing() {
             if (isFinished) return;
             isFinished = true;
 
-            const newVal = input.value;
+            const newVal = input.dataset.override !== undefined ? input.dataset.override : input.value;
             td.classList.remove("editing-cell");
 
-            if (save && newVal !== rawVal) {
+            if (save && newVal !== rawVal && !(col.type === "psd" && newVal && newVal === toISODateValue(rawVal))) {
                 // If saving size or special fields, format like GAS needs
                 let valToSave = newVal;
                 if (col.key === "Size" && valToSave) {
@@ -1873,6 +1905,22 @@ function renderTable() {
                     </div></td>`;
                 }
 
+                // PSD : date (avec nombre de jours) ou texte « All OK » / « In House »
+                if (c.type === "psd" && val) {
+                    const iso = toISODateValue(val);
+                    if (iso) {
+                        const [yy, mm, dd0] = iso.split("-").map(Number);
+                        const dd = new Date(yy, mm - 1, dd0);
+                        const diff = Math.round((dd - new Date().setHours(0, 0, 0, 0)) / 86400000);
+                        const lbl = dd.toLocaleDateString("fr-FR", { day: "2-digit", month: "short" });
+                        // PSD passée = neutre (pas un retard) · à venir ≤ 14 j = orange
+                        const bst = diff < 0 ? "background:#f1f3f4;color:#5f6368"
+                            : diff <= 14 ? "background:#fef7e0;color:#b06000" : "background:#e8f0fe;color:#0b57d0";
+                        const btxt = diff < 0 ? `il y a ${-diff} j` : diff === 0 ? "auj." : `${diff} j`;
+                        return `<td class="${sticky}" title="${esc(String(val))}"><span>${lbl}</span> <span style="font-size:10px;padding:1px 5px;margin-left:4px;border-radius:8px;${bst}">${btxt}</span></td>`;
+                    }
+                    return `<td class="${sticky}" title="${esc(String(val))}"><span style="font-size:11.5px;font-weight:500;padding:2px 8px;border-radius:10px;background:#e8f0fe;color:#0b57d0;white-space:nowrap">${esc(String(val))}</span></td>`;
+                }
                 if (c.type === "date" && val) {
                     try {
                         const dd = new Date(val);
@@ -2159,9 +2207,13 @@ function toISODateValue(val) {
     // Already in YYYY-MM-DD format
     if (/^\d{4}-\d{2}-\d{2}$/.test(String(val).trim())) return String(val).trim();
     // Try parsing as a date (handles "07 mars 2026", "07/03/2026", etc.)
+    // JJ/MM/AAAA
+    const fr = String(val).trim().match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+    if (fr && +fr[1] > 12) return `${fr[3]}-${fr[2].padStart(2, "0")}-${fr[1].padStart(2, "0")}`;
     try {
         const d = new Date(val);
-        if (!isNaN(d.getTime())) return d.toISOString().slice(0, 10);
+        // Date locale (et non UTC) : "2026-12-16T21:00:00.000Z" = 17 déc. à Madagascar
+        if (!isNaN(d.getTime())) return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
     } catch (e) { }
     return "";
 }
@@ -2178,6 +2230,19 @@ function buildForm(cols, data) {
         else if (col.type === "select") {
             const opts = col.options.map(o => `<option value="${esc(o)}" ${o === rawVal ? "selected" : ""}>${esc(o) || "— Sélectionner —"}</option>`).join("");
             input = `<select class="form-select" id="field-${sanitizeId(col.key)}" ${isReadonly ? "disabled" : ""}>${opts}</select>`;
+        }
+        else if (col.type === "psd") {
+            const dateVal = toISODateValue(rawVal);
+            const txt = dateVal ? "" : String(rawVal || "").trim();
+            const opt = v => `<option value="${v}" ${txt.toLowerCase() === v.toLowerCase() ? "selected" : ""}>${v || "Date"}</option>`;
+            input = `<div style="display:flex;gap:6px;align-items:center">
+                <input type="hidden" id="field-${sanitizeId(col.key)}" value="${esc(dateVal || txt)}">
+                <input class="form-input" type="date" value="${esc(dateVal)}" ${readonlyAttr} style="flex:1"
+                    oninput="const w=this.parentNode;w.querySelector('input[type=hidden]').value=this.value;w.querySelector('select').value=''">
+                <select class="form-input" style="max-width:120px" ${readonlyAttr}
+                    onchange="const w=this.parentNode,d=w.querySelector('input[type=date]');w.querySelector('input[type=hidden]').value=this.value||d.value;if(this.value)d.value=''">
+                    ${opt("")}${opt("All OK")}${opt("In House")}</select>
+            </div>`;
         }
         else if (col.type === "date") { const dateVal = toISODateValue(rawVal); input = `<input class="form-input" id="field-${sanitizeId(col.key)}" type="date" value="${esc(dateVal)}" placeholder="${col.label}" ${col.required ? "required" : ""} ${readonlyAttr}>`; }
         else input = `<input class="form-input" id="field-${sanitizeId(col.key)}" type="text" value="${esc(String(rawVal))}" placeholder="${col.label}" ${col.required ? "required" : ""} ${readonlyAttr}>`;
