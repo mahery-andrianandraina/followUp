@@ -187,6 +187,8 @@ const firebaseConfig = {
 };
 firebase.initializeApp(firebaseConfig);
 const db = firebase.firestore();
+// Réseaux d'entreprise / proxy : bascule auto en « long polling » si la connexion temps réel est bloquée
+try { db.settings({ experimentalAutoDetectLongPolling: true, merge: true }); } catch (e) { console.warn(e); }
 
 // ─── Paramètres de l'URL (envoyés par auth.js) ─────────────────
 const params = new URLSearchParams(window.location.search);
