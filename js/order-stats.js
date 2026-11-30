@@ -198,13 +198,18 @@
         .os-scroll { max-height: 420px; overflow-y: auto; }
         .os-scroll thead th { z-index: 2; }
         .os-prep { max-height: 480px; }
-        .os-note { max-width: 240px; min-width: 150px; font-size: 12px; color: #1f1f1f; line-height: 1.35; cursor: text;
-                   border-left: 1px dashed #dadce0; white-space: pre-wrap; }
-        .os-note:hover { background: #f1f4f9 !important; }
-        .os-note .ph { color: #80868b; font-style: italic; }
-        .os-note textarea { width: 100%; min-height: 56px; box-sizing: border-box; font: inherit; font-size: 12px; padding: 6px 8px;
-                            border: 2px solid #0b57d0; border-radius: 8px; resize: vertical; background: #fff; color: #1f1f1f; }
-        .os-note .hint { font-size: 10.5px; color: #80868b; margin-top: 3px; }
+        /* PSD Commitment : familles de colonnes, cellules légères, Style figé */
+        .os-pc tr.fam th { border-bottom: none; padding-bottom: 0; font-size: 11px; color: #5f6368; letter-spacing: .4px; text-transform: uppercase; position: static; }
+        .os-pc tr.fam th span { display: block; border-bottom: 2px solid #e8eaed; padding-bottom: 4px; margin: 0 4px; }
+        .os-pc tr.fam th[rowspan] { text-transform: none; letter-spacing: 0; font-size: 12.5px; color: #444746; vertical-align: bottom; border-bottom: 1px solid #e3e3e3; padding-bottom: 8px; }
+        .os-pc thead tr:last-child th { position: static; }
+        html body #stats-screen .os-pc .stk { position: sticky; left: 0; z-index: 2; background: #fff; box-shadow: 1px 0 0 #e8eaed; min-width: 150px; }
+        html body #stats-screen .os-pc tr.click:hover td.stk { background: #f8fafd; }
+        .pc { font-size: 12.5px; color: #1f1f1f; white-space: nowrap; }
+        .pc.late { color: #c5221f; font-weight: 500; } .pc.soon { color: #b06000; font-weight: 500; }
+        .pc.ok { color: #137333; } .pc.na { color: #c4c7c5; } .pc.tx { color: #5f6368; }
+        .pc-psd { font-weight: 500; white-space: nowrap; } .pc-psd.soon { color: #b06000; }
+        .pc-psd .sub { display: block; font-weight: 400; font-size: 11.5px; color: #5f6368; }
         .os-cmt { max-width: 240px; min-width: 140px; font-size: 12px; color: #444746; line-height: 1.35;
                   display: table-cell; overflow: hidden; text-overflow: ellipsis; white-space: normal; }
         #stats-screen.prep-view .os-prep { max-height: none; }
@@ -277,8 +282,6 @@
             if (f) { f.focus(); try { f.setSelectionRange(pos, pos); } catch (_) {} }
         });
         sc.addEventListener("click", e => {
-            const nt = e.target.closest(".os-note");
-            if (nt) { e.stopPropagation(); openNoteEditor(nt); return; }
             const k = e.target.closest("[data-os]");
             if (!k) return;
             if (k.dataset.os === "alerts" && window.openHGNotifications) window.openHGNotifications("smart");
@@ -288,36 +291,6 @@
             }
         });
         return sc;
-    }
-
-    // ── Édition de « Mes notes » (Details › COMMENT) ──
-    function openNoteEditor(td) {
-        if (td.querySelector("textarea")) return;
-        const rowIdx = +td.dataset.noteRow;
-        const row = (window.state?.data?.details || []).find(r => r._rowIndex === rowIdx);
-        if (!row) return;
-        const old = String(row.COMMENT || "");
-        td.innerHTML = `<textarea aria-label="Mes notes"></textarea><div class="hint">Entrée = enregistrer · Maj+Entrée = retour ligne · Échap = annuler</div>`;
-        const ta = td.querySelector("textarea");
-        ta.value = old;
-        ta.focus();
-        ta.setSelectionRange(ta.value.length, ta.value.length);
-        let done = false;
-        const finish = async save => {
-            if (done) return; done = true;
-            const val = ta.value.trim();
-            if (save && val !== old.trim() && typeof window.quickUpdate === "function") {
-                td.innerHTML = `<span class="ph">Enregistrement…</span>`;
-                try { await window.quickUpdate(rowIdx, "COMMENT", val, "details"); } catch (_) {}
-            }
-            render();
-        };
-        ta.addEventListener("keydown", ev => {
-            if (ev.key === "Enter" && !ev.shiftKey) { ev.preventDefault(); finish(true); }
-            else if (ev.key === "Escape") { ev.preventDefault(); finish(false); }
-        });
-        ta.addEventListener("blur", () => finish(true));
-        ta.addEventListener("click", ev => ev.stopPropagation());
     }
 
     function openStats(view) {
@@ -360,7 +333,6 @@
     function render() {
         const sc = document.getElementById("stats-screen");
         if (!sc || !sc.classList.contains("show")) return;
-        if (sc.querySelector(".os-note textarea")) return;   // une note est en cours d'édition
         const { details, ordering, alerts, seasons, preShip } = data();
         _updatedAt = new Date();
 
@@ -433,49 +405,45 @@
         });
 
         // ── Préparation des styles : styles sans PSD passée + commitments (Details) ──
-        const commit = v => {
-            const raw = String(v == null ? "" : v).trim();
-            if (!raw || /invalid/i.test(raw)) return `<span class="os-cm none">—</span>`;
-            if (/^(in\s*house|all\s*ok)/i.test(raw)) return `<span class="os-cm ok">✓ ${esc(raw.replace(/\s*-\s*\d.*$/, ""))}</span>`;
-            const d = parseD(raw);
-            if (!d) return `<span class="os-cm txt" title="${esc(raw)}">${esc(raw.length > 14 ? raw.slice(0, 13) + "…" : raw)}</span>`;
-            const n = dayDiff(d);
-            return `<span class="os-cm ${n < 0 ? "late" : n <= 7 ? "soon" : "date"}">${fmtShort(d)}${n < 0 ? ` · ${-n} j` : ""}</span>`;
-        };
-        // SRS Launching : date passée = « Lancé il y a N j » (neutre), date à venir = « Dans N j »
-        const srsCell = v => {
-            const raw = String(v == null ? "" : v).trim();
-            const d = parseD(raw);
-            if (!d) return commit(v);
-            const n = dayDiff(d);
-            if (n < 0) return `<span class="os-cm date">${fmtShort(d)} · Lancé il y a ${-n} j</span>`;
-            const when = n === 0 ? "Aujourd'hui" : n === 1 ? "Demain" : `Dans ${n} j`;
-            return `<span class="os-cm ${n <= 7 ? "soon" : "date"}">${fmtShort(d)} · ${when}</span>`;
-        };
         // Commitments affichés, dans l'ordre des colonnes de l'Excel commitment (N, P, Q, S, T, U, AD)
         const PREP_COMMITS = [
-            { key: "PPS_Approval",        label: "PPS Approval",   xl: "N" },
-            { key: "PPS_Sending",         label: "PPS Sending",    xl: "P" },
-            { key: "SRS_Launching",       label: "SRS Launching",  xl: "Q", srs: true },
-            { key: "Sewing_Trims",        label: "Sewing",         xl: "S" },
-            { key: "Packing_Trims",       label: "Packing",        xl: "T" },
-            { key: "A4_Approval",         label: "A4 Approval",    xl: "U" },
-            { key: "PSD_Comments",        label: "Comments",       xl: "Y", text: true },
-            { key: "Leadtime_Production", label: "Leadtime Prod.", xl: "AD" }
+            { key: "PPS_Approval",        label: "PPS Approval",   xl: "N",  fam: "Échantillons" },
+            { key: "PPS_Sending",         label: "PPS Sending",    xl: "P",  fam: "Échantillons" },
+            { key: "SRS_Launching",       label: "SRS Launching",  xl: "Q",  fam: "Échantillons", srs: true },
+            { key: "Sewing_Trims",        label: "Sewing",         xl: "S",  fam: "Accessoires" },
+            { key: "Packing_Trims",       label: "Packing",        xl: "T",  fam: "Accessoires" },
+            { key: "A4_Approval",         label: "A4 Approval",    xl: "U",  fam: "Validation & production" },
+            { key: "PSD_Comments",        label: "Comments",       xl: "Y",  fam: "Validation & production", text: true },
+            { key: "Leadtime_Production", label: "Leadtime Prod.", xl: "AD", fam: "Validation & production" }
         ];
+        // Familles consécutives → ligne de titres au-dessus des colonnes
+        const FAMS = PREP_COMMITS.reduce((acc, c) => {
+            const last = acc[acc.length - 1];
+            if (last && last.name === c.fam) last.n++; else acc.push({ name: c.fam, n: 1 });
+            return acc;
+        }, []);
+
+        // Cellules légères (5) : texte coloré, sans pastille · détail au survol
+        //  rouge = dépassé · orange = ≤ 7 j · noir = plus tard · vert = ✓ In House / All OK / Lancé
+        const lc = (v, isSrs) => {
+            const raw = String(v == null ? "" : v).trim();
+            if (!raw || /invalid/i.test(raw)) return `<span class="pc na">—</span>`;
+            if (/^(in\s*house|all\s*ok)/i.test(raw)) return `<span class="pc ok" title="${esc(raw)}">✓ ${esc(raw.replace(/\s*-\s*\d.*$/, ""))}</span>`;
+            const d = parseD(raw);
+            if (!d) return `<span class="pc tx" title="${esc(raw)}">${esc(raw.length > 16 ? raw.slice(0, 15) + "…" : raw)}</span>`;
+            const n = dayDiff(d);
+            if (isSrs && n < 0) return `<span class="pc ok" title="Lancé le ${fmtShort(d)} (il y a ${-n} j)">✓ Lancé</span>`;
+            const tip = n < 0 ? `Dépassé de ${-n} j` : n === 0 ? "Aujourd'hui" : `Dans ${n} j`;
+            return `<span class="pc ${n < 0 ? "late" : n <= 7 ? "soon" : ""}" title="${fmtShort(d)} · ${tip}">${fmtShort(d)}</span>`;
+        };
         // PSD à venir : date du jour ou future, « All OK » (prête, pas encore commencée) ou pas encore de date.
         // Exclues : PSD passée ou « In House ».
         const psdCell = x => {
-            if (!x.psd && isAllOk(x.r.PSD)) return `<span class="os-cm date">All OK · pas commencée</span>`;
-            if (!x.psd) return commit(x.r.PSD);
+            if (!x.psd && isAllOk(x.r.PSD)) return `<span class="pc-psd">All OK<span class="sub">pas encore commencée</span></span>`;
+            if (!x.psd) return String(x.r.PSD || "").trim() ? `<span class="pc tx">${esc(x.r.PSD)}</span>` : `<span class="pc na">—</span>`;
             const n = x.psdN;
-            const when = n === 0 ? "Aujourd'hui" : n === 1 ? "Demain" : `Dans ${n} j`;
-            return `<span class="os-cm ${n <= 7 ? "soon" : "date"}">${fmtShort(x.psd)} · ${when}</span>`;
-        };
-        // « Mes notes » = colonne COMMENT de Details (modifiable ici, jamais touchée par la mise à jour PSD)
-        const noteCell = r => {
-            const v = String(r.COMMENT || "").trim();
-            return `<td class="os-note" data-note-row="${r._rowIndex}" title="${v ? esc(v) + " — " : ""}Clic pour modifier">${v ? esc(v) : `<span class="ph">+ Ajouter une note</span>`}</td>`;
+            const when = n === 0 ? "aujourd'hui" : n === 1 ? "demain" : `dans ${n} j`;
+            return `<span class="pc-psd ${n <= 7 ? "soon" : ""}">${fmtShort(x.psd)}<span class="sub">${when}</span></span>`;
         };
         const prepRows = details.map(r => {
             if (isDoneText(r.PSD) && !isAllOk(r.PSD)) return null;
@@ -493,19 +461,21 @@
         const prepShown = !q ? prepRows : prepRows.filter(x =>
             [x.r["Cust Style Ref"], x.r.Style, x.r.CTLStyleRef, x.r.Client, x.r.Coll].some(v => norm(v).includes(q)));
         const prepHTML = prepShown.length ? `
-            <div class="os-tw os-scroll os-prep"><table class="os-t">
-                <thead><tr><th>Style</th><th>PSD</th>${PREP_COMMITS.map(c => `<th class="${c.text ? "" : "c"}" title="Colonne ${c.xl} de l'Excel commitment">${c.label}</th>${c.key === "PSD_Comments" ? `<th title="Colonne COMMENT de Details — modifiable, jamais écrasée par la mise à jour PSD">Mes notes ✎</th>` : ""}`).join("")}</tr></thead>
+            <div class="os-tw os-scroll os-prep"><table class="os-t os-pc">
+                <thead>
+                    <tr class="fam"><th class="stk" rowspan="2">Style</th><th rowspan="2">PSD</th>${FAMS.map(f => `<th colspan="${f.n}" class="c"><span>${esc(f.name)}</span></th>`).join("")}</tr>
+                    <tr>${PREP_COMMITS.map(c => `<th class="${c.text ? "" : "c"}" title="Colonne ${c.xl} de l'Excel commitment">${c.label}</th>`).join("")}</tr>
+                </thead>
                 <tbody>${prepShown.map(x => {
                     const st = x.r["Cust Style Ref"] || x.r.Style || "—";
                     return `<tr class="click" data-os="row" data-row="${x.r._rowIndex}" data-tip="Ouvrir ${esc(st)} dans Details">
-                        <td><b style="font-weight:500">${esc(st)}</b><span class="sub">${esc([x.r.CTLStyleRef, x.r.Client || x.r.Coll].filter(Boolean).join(" · "))}</span></td>
+                        <td class="stk"><b style="font-weight:500">${esc(st)}</b><span class="sub">${esc([x.r.CTLStyleRef, x.r.Client || x.r.Coll].filter(Boolean).join(" · "))}</span></td>
                         <td>${psdCell(x)}</td>
-                        ${PREP_COMMITS.map(c => (c.text
-                            ? `<td class="os-cmt" title="${esc(x.r[c.key] || "")}">${esc(x.r[c.key] || "") || `<span class="os-cm none">—</span>`}</td>`
-                            : `<td class="c">${c.srs ? srsCell(x.r[c.key]) : commit(x.r[c.key])}</td>`)
-                          + (c.key === "PSD_Comments" ? noteCell(x.r) : "")).join("")}</tr>`;
+                        ${PREP_COMMITS.map(c => c.text
+                            ? `<td class="os-cmt" title="${esc(x.r[c.key] || "")}">${esc(x.r[c.key] || "") || `<span class="pc na">—</span>`}</td>`
+                            : `<td class="c">${lc(x.r[c.key], c.srs)}</td>`).join("")}</tr>`;
                 }).join("")}</tbody></table></div>
-            <div class="os-help"><span><span class="os-cm ok">✓</span>In House / All OK</span><span><span class="os-cm late">date</span>Commitment dépassé</span><span><span class="os-cm soon">date</span>≤ 7 j</span><span><span class="os-cm none">—</span>Non renseigné</span></div>`
+            <div class="os-help"><span><span class="pc ok">✓</span>In House / All OK / SRS lancé</span><span><span class="pc late">date</span>Dépassé</span><span><span class="pc soon">date</span>≤ 7 j</span><span><span class="pc">date</span>Plus tard</span><span>Survoler une date pour le détail</span></div>`
             : `<div class="os-empty">${q ? "Aucun style ne correspond à la recherche." : "Tous les styles ont déjà eu leur PSD."}</div>`;
 
         // ── En attente de PSS : PSD passée, shipment sample pas encore envoyé ──
