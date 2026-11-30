@@ -296,6 +296,7 @@ async function initApp() {
         // Tenter de cacher le spinner pour ne pas bloquer l'utilisateur
         try {
             if (typeof hideAppSpinner === "function") hideAppSpinner();
+            if (typeof _orcCloseVerify === "function") _orcCloseVerify(0);   // ne jamais rester bloqué sur l'écran d'ouverture
         } catch (_) {}
         // Afficher l'erreur à l'utilisateur
         if (typeof showToast === "function") {
@@ -633,6 +634,7 @@ function _setProgress(pct, statusText) {
     if (fill) fill.style.width = pct + '%';
     if (label) label.textContent = Math.round(pct) + '%';
     if (stepLabel) stepLabel.textContent = statusText;
+    if (typeof _orcSteps === "function") _orcSteps(pct);
 }
 
 // ─── Écran de chargement (ouverture de l'app, style Google) ───
@@ -687,6 +689,16 @@ function _injectLoaderCSS() {
 
 function showDashboardLoading() {
     _injectLoaderCSS();
+    // Écran unique : si l'écran « Vérification de la session » est affiché,
+    // le chargement des données continue dessus (photo + checklist + barre).
+    const v = document.getElementById("app-auth-spinner");
+    if (v && !v.classList.contains("out")) {
+        v.dataset.loading = "1";
+        v.classList.add("loading");
+        _setProgress(0);
+        _startNetworkTimer();
+        return;
+    }
     let el = document.getElementById("dashboard-progress");
     if (!el) {
         el = document.createElement("div");
@@ -713,6 +725,8 @@ function showDashboardLoading() {
 
 function hideDashboardLoading() {
     _stopProgress();
+    const v = document.getElementById("app-auth-spinner");
+    if (v && v.dataset.loading) { _orcCloseVerify(450); return; }
     const el = document.getElementById("dashboard-progress");
     if (!el) return;
     setTimeout(() => {
@@ -4730,9 +4744,10 @@ document.addEventListener("DOMContentLoaded", () => {
     showAppSpinner();
 });
 
-// ─── Vérification de la session (attente Firebase) ───────────
-// Écran style Google : photo de profil entourée d'un anneau 4 couleurs qui tourne,
-// puis badge bleu ✓ quand la session est vérifiée, avant le chargement des données.
+// ─── Écran d'ouverture unique : vérification de la session + chargement ───
+// Style Google : photo de profil entourée d'un anneau 4 couleurs qui tourne,
+// badge bleu ✓ quand la session est vérifiée, puis checklist + barre 4 couleurs
+// pendant le chargement des données. L'écran reste le même du début à la fin.
 // La photo du dernier compte connecté est gardée dans le navigateur pour s'afficher
 // tout de suite (avant même la réponse de Firebase).
 const ORC_LAST_USER_KEY = "orc_last_user";
@@ -4779,7 +4794,7 @@ function _orcVerifyCSS() {
     [data-theme="dark"] #app-auth-spinner .orc-v { background: #1f1f1f; }
     #app-auth-spinner.out .orc-v { opacity: 0; pointer-events: none; }
     #app-auth-spinner .orc-v-box { display: flex; flex-direction: column; align-items: center; text-align: center; }
-    #app-auth-spinner .orc-v-brand { display: flex; align-items: center; gap: 8px; margin-bottom: 36px;
+    #app-auth-spinner .orc-v-brand { display: flex; align-items: center; gap: 8px; margin-bottom: 30px;
         font-size: 15px; font-weight: 500; letter-spacing: 1.5px; color: #1f1f1f; }
     [data-theme="dark"] #app-auth-spinner .orc-v-brand { color: #e3e3e3; }
     #app-auth-spinner .orc-v-brand svg { color: #1f1f1f; }
@@ -4812,8 +4827,32 @@ function _orcVerifyCSS() {
     #app-auth-spinner .orc-v-name { margin-top: 18px; font-size: 22px; font-weight: 400; color: #1f1f1f; min-height: 28px; }
     [data-theme="dark"] #app-auth-spinner .orc-v-name { color: #e3e3e3; }
     #app-auth-spinner .orc-v-mail { margin-top: 4px; font-size: 14px; color: #5f6368; min-height: 18px; }
-    #app-auth-spinner .aas-label { margin-top: 22px; font-size: 14px; color: #5f6368; min-height: 20px; transition: color .2s; }
-    #app-auth-spinner.ok .aas-label { color: #1a73e8; font-weight: 500; }
+    #app-auth-spinner .aas-label { font-size: inherit; color: inherit; }
+
+    /* Checklist des étapes */
+    #app-auth-spinner .orc-v-steps { margin-top: 28px; width: 300px; display: flex; flex-direction: column; gap: 10px; text-align: left; }
+    #app-auth-spinner .orc-v-st { display: flex; align-items: flex-start; gap: 10px; font-size: 14px; color: #9aa0a6; transition: color .2s; }
+    #app-auth-spinner .orc-v-st .ic { width: 20px; height: 20px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; }
+    #app-auth-spinner .orc-v-st .ic svg { display: none; }
+    #app-auth-spinner .orc-v-st .ic .i-wait { display: block; }
+    #app-auth-spinner .orc-v-st.cur { color: #1a73e8; font-weight: 500; }
+    #app-auth-spinner .orc-v-st.cur .ic .i-wait { display: none; }
+    #app-auth-spinner .orc-v-st.cur .ic .i-cur { display: block; animation: gl-rot 1s linear infinite; }
+    #app-auth-spinner .orc-v-st.ok { color: #1f1f1f; }
+    [data-theme="dark"] #app-auth-spinner .orc-v-st.ok { color: #e3e3e3; }
+    #app-auth-spinner .orc-v-st.ok .ic .i-wait { display: none; }
+    #app-auth-spinner .orc-v-st.ok .ic .i-ok { display: block; }
+    #app-auth-spinner .orc-v-st .sub { display: block; font-size: 12px; font-weight: 400; color: #80868b; margin-top: 2px; }
+    #app-auth-spinner .orc-v-st:not(.cur) .sub { display: none; }
+
+    /* Barre de chargement : visible seulement pendant le chargement des données */
+    #app-auth-spinner .orc-v-load { margin-top: 24px; width: 300px; opacity: 0; transition: opacity .25s ease; }
+    #app-auth-spinner.loading .orc-v-load { opacity: 1; }
+    #app-auth-spinner .orc-v-bar { height: 4px; border-radius: 2px; background: #e8eaed; overflow: hidden; }
+    [data-theme="dark"] #app-auth-spinner .orc-v-bar { background: #3c4043; }
+    #app-auth-spinner #gl-fill { height: 100%; width: 0; transition: width .3s ease;
+        background: linear-gradient(90deg, #4285F4 0 25%, #EA4335 25% 50%, #FBBC05 50% 75%, #34A853 75% 100%) 0 0 / 300px 100% no-repeat; }
+    #app-auth-spinner .orc-v-pct { margin-top: 8px; font-size: 12px; color: #80868b; text-align: center; }
     `;
     document.head.appendChild(st);
 }
@@ -4845,38 +4884,80 @@ function showAppSpinner() {
             </div>
             <div class="orc-v-name">${_orcEsc(last.name || "")}</div>
             <div class="orc-v-mail">${_orcEsc(last.email || "")}</div>
-            <div class="aas-label">Vérification de la session…</div>
+            <div class="orc-v-steps">
+                <div class="orc-v-st cur" data-step="1"><span class="ic">
+                            <svg class="i-wait" viewBox="0 0 24 24" width="18" height="18"><circle cx="12" cy="12" r="9" fill="none" stroke="#dadce0" stroke-width="2"/></svg>
+                            <svg class="i-cur" viewBox="0 0 24 24" width="18" height="18"><circle cx="12" cy="12" r="9" fill="none" stroke="#d3e3fd" stroke-width="2.4"/><path d="M12 3a9 9 0 0 1 9 9" fill="none" stroke="#1a73e8" stroke-width="2.4" stroke-linecap="round"/></svg>
+                            <svg class="i-ok" viewBox="0 0 24 24" width="18" height="18"><circle cx="12" cy="12" r="10" fill="#1a73e8"/><path d="M7 12.5l3.2 3.2L17 9" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                        </span><span class="aas-label">Vérification de la session…</span></div>
+                <div class="orc-v-st" data-step="2"><span class="ic">
+                            <svg class="i-wait" viewBox="0 0 24 24" width="18" height="18"><circle cx="12" cy="12" r="9" fill="none" stroke="#dadce0" stroke-width="2"/></svg>
+                            <svg class="i-cur" viewBox="0 0 24 24" width="18" height="18"><circle cx="12" cy="12" r="9" fill="none" stroke="#d3e3fd" stroke-width="2.4"/><path d="M12 3a9 9 0 0 1 9 9" fill="none" stroke="#1a73e8" stroke-width="2.4" stroke-linecap="round"/></svg>
+                            <svg class="i-ok" viewBox="0 0 24 24" width="18" height="18"><circle cx="12" cy="12" r="10" fill="#1a73e8"/><path d="M7 12.5l3.2 3.2L17 9" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                        </span><span>Chargement des styles et commandes<span class="sub" id="progress-step-text"></span></span></div>
+                <div class="orc-v-st" data-step="3"><span class="ic">
+                            <svg class="i-wait" viewBox="0 0 24 24" width="18" height="18"><circle cx="12" cy="12" r="9" fill="none" stroke="#dadce0" stroke-width="2"/></svg>
+                            <svg class="i-cur" viewBox="0 0 24 24" width="18" height="18"><circle cx="12" cy="12" r="9" fill="none" stroke="#d3e3fd" stroke-width="2.4"/><path d="M12 3a9 9 0 0 1 9 9" fill="none" stroke="#1a73e8" stroke-width="2.4" stroke-linecap="round"/></svg>
+                            <svg class="i-ok" viewBox="0 0 24 24" width="18" height="18"><circle cx="12" cy="12" r="10" fill="#1a73e8"/><path d="M7 12.5l3.2 3.2L17 9" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                        </span><span>Préparation du tableau de bord</span></div>
+            </div>
+            <div class="orc-v-load">
+                <div class="orc-v-bar"><div id="gl-fill"></div></div>
+                <div class="orc-v-pct" id="progress-percentage">0%</div>
+            </div>
         </div>
     </div>`;
     document.body.appendChild(s);
 }
 
-// Session vérifiée : vraie photo + badge bleu ✓, puis l'écran s'efface
-// (l'écran de chargement des données apparaît dessous).
+// Étapes de la checklist : 1 = session, 2 = données, 3 = tableau de bord
+function _orcSetStep(n) {
+    const s = document.getElementById("app-auth-spinner");
+    if (!s) return;
+    s.querySelectorAll(".orc-v-st").forEach(el => {
+        const k = +el.dataset.step;
+        el.classList.toggle("ok", k < n);
+        el.classList.toggle("cur", k === n);
+    });
+}
+function _orcSteps(pct) {
+    const s = document.getElementById("app-auth-spinner");
+    if (!s || !s.dataset.loading) return;
+    _orcSetStep(pct >= 100 ? 4 : pct >= 85 ? 3 : 2);
+}
+function _orcCloseVerify(delay) {
+    const s = document.getElementById("app-auth-spinner");
+    if (!s || s.classList.contains("out")) return;
+    setTimeout(() => {
+        s.classList.add("out");
+        setTimeout(() => s.remove(), 400);
+    }, delay || 0);
+}
+
+// Session vérifiée : vraie photo + badge bleu ✓, étape 1 cochée.
+// L'écran reste affiché pour le chargement des données (showDashboardLoading).
+// Si aucun chargement ne suit (ex. configuration à faire, erreur), il se ferme seul.
 function hideAppSpinner() {
     const s = document.getElementById("app-auth-spinner");
-    if (!s || s.dataset.closing) return;
+    if (!s || s.dataset.verified) return;
     const u = window.currentUser;
     if (!u) { s.remove(); return; }
-    s.dataset.closing = "1";
-    _orcSaveUser(u);
+    s.dataset.verified = "1";
 
     // Afficher la vraie photo du compte si elle diffère de celle gardée en mémoire
     const pic = s.querySelector(".orc-v-pic");
     if (pic && (u.photoURL || "") !== (s.dataset.photo || "")) {
         pic.innerHTML = _orcAvatarHTML(u.displayName, u.email, u.photoURL);
     }
+    _orcSaveUser(u);
     const nm = s.querySelector(".orc-v-name"); if (nm) nm.textContent = u.displayName || "";
     const ml = s.querySelector(".orc-v-mail"); if (ml) ml.textContent = u.email || "";
     const lb = s.querySelector(".aas-label"); if (lb) lb.textContent = "Session vérifiée";
 
     s.classList.add("ok");
-    setTimeout(() => {
-        s.classList.add("out");
-        setTimeout(() => s.remove(), 400);
-    }, 900);
+    _orcSetStep(2);
+    setTimeout(() => { if (!s.dataset.loading) _orcCloseVerify(0); }, 1500);
 }
-
 // ─── Badge utilisateur dans le header ────────────────────────
 function renderUserBadge() {
     hideAppSpinner();
