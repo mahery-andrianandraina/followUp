@@ -198,6 +198,13 @@
         .os-scroll { max-height: 420px; overflow-y: auto; }
         .os-scroll thead th { z-index: 2; }
         .os-prep { max-height: 480px; }
+        .os-note { max-width: 240px; min-width: 150px; font-size: 12px; color: #1f1f1f; line-height: 1.35; cursor: text;
+                   border-left: 1px dashed #dadce0; white-space: pre-wrap; }
+        .os-note:hover { background: #f1f4f9 !important; }
+        .os-note .ph { color: #80868b; font-style: italic; }
+        .os-note textarea { width: 100%; min-height: 56px; box-sizing: border-box; font: inherit; font-size: 12px; padding: 6px 8px;
+                            border: 2px solid #0b57d0; border-radius: 8px; resize: vertical; background: #fff; color: #1f1f1f; }
+        .os-note .hint { font-size: 10.5px; color: #80868b; margin-top: 3px; }
         .os-cmt { max-width: 240px; min-width: 140px; font-size: 12px; color: #444746; line-height: 1.35;
                   display: table-cell; overflow: hidden; text-overflow: ellipsis; white-space: normal; }
         #stats-screen.prep-view .os-prep { max-height: none; }
@@ -270,6 +277,8 @@
             if (f) { f.focus(); try { f.setSelectionRange(pos, pos); } catch (_) {} }
         });
         sc.addEventListener("click", e => {
+            const nt = e.target.closest(".os-note");
+            if (nt) { e.stopPropagation(); openNoteEditor(nt); return; }
             const k = e.target.closest("[data-os]");
             if (!k) return;
             if (k.dataset.os === "alerts" && window.openHGNotifications) window.openHGNotifications("smart");
@@ -279,6 +288,36 @@
             }
         });
         return sc;
+    }
+
+    // ── Édition de « Mes notes » (Details › COMMENT) ──
+    function openNoteEditor(td) {
+        if (td.querySelector("textarea")) return;
+        const rowIdx = +td.dataset.noteRow;
+        const row = (window.state?.data?.details || []).find(r => r._rowIndex === rowIdx);
+        if (!row) return;
+        const old = String(row.COMMENT || "");
+        td.innerHTML = `<textarea aria-label="Mes notes"></textarea><div class="hint">Entrée = enregistrer · Maj+Entrée = retour ligne · Échap = annuler</div>`;
+        const ta = td.querySelector("textarea");
+        ta.value = old;
+        ta.focus();
+        ta.setSelectionRange(ta.value.length, ta.value.length);
+        let done = false;
+        const finish = async save => {
+            if (done) return; done = true;
+            const val = ta.value.trim();
+            if (save && val !== old.trim() && typeof window.quickUpdate === "function") {
+                td.innerHTML = `<span class="ph">Enregistrement…</span>`;
+                try { await window.quickUpdate(rowIdx, "COMMENT", val, "details"); } catch (_) {}
+            }
+            render();
+        };
+        ta.addEventListener("keydown", ev => {
+            if (ev.key === "Enter" && !ev.shiftKey) { ev.preventDefault(); finish(true); }
+            else if (ev.key === "Escape") { ev.preventDefault(); finish(false); }
+        });
+        ta.addEventListener("blur", () => finish(true));
+        ta.addEventListener("click", ev => ev.stopPropagation());
     }
 
     function openStats(view) {
@@ -321,6 +360,7 @@
     function render() {
         const sc = document.getElementById("stats-screen");
         if (!sc || !sc.classList.contains("show")) return;
+        if (sc.querySelector(".os-note textarea")) return;   // une note est en cours d'édition
         const { details, ordering, alerts, seasons, preShip } = data();
         _updatedAt = new Date();
 
@@ -432,6 +472,11 @@
             const when = n === 0 ? "Aujourd'hui" : n === 1 ? "Demain" : `Dans ${n} j`;
             return `<span class="os-cm ${n <= 7 ? "soon" : "date"}">${fmtShort(x.psd)} · ${when}</span>`;
         };
+        // « Mes notes » = colonne COMMENT de Details (modifiable ici, jamais touchée par la mise à jour PSD)
+        const noteCell = r => {
+            const v = String(r.COMMENT || "").trim();
+            return `<td class="os-note" data-note-row="${r._rowIndex}" title="${v ? esc(v) + " — " : ""}Clic pour modifier">${v ? esc(v) : `<span class="ph">+ Ajouter une note</span>`}</td>`;
+        };
         const prepRows = details.map(r => {
             if (isDoneText(r.PSD) && !isAllOk(r.PSD)) return null;
             const psd = parseD(r.PSD);
@@ -449,15 +494,16 @@
             [x.r["Cust Style Ref"], x.r.Style, x.r.CTLStyleRef, x.r.Client, x.r.Coll].some(v => norm(v).includes(q)));
         const prepHTML = prepShown.length ? `
             <div class="os-tw os-scroll os-prep"><table class="os-t">
-                <thead><tr><th>Style</th><th>PSD</th>${PREP_COMMITS.map(c => `<th class="${c.text ? "" : "c"}" title="Colonne ${c.xl} de l'Excel commitment">${c.label}</th>`).join("")}</tr></thead>
+                <thead><tr><th>Style</th><th>PSD</th>${PREP_COMMITS.map(c => `<th class="${c.text ? "" : "c"}" title="Colonne ${c.xl} de l'Excel commitment">${c.label}</th>${c.key === "PSD_Comments" ? `<th title="Colonne COMMENT de Details — modifiable, jamais écrasée par la mise à jour PSD">Mes notes ✎</th>` : ""}`).join("")}</tr></thead>
                 <tbody>${prepShown.map(x => {
                     const st = x.r["Cust Style Ref"] || x.r.Style || "—";
                     return `<tr class="click" data-os="row" data-row="${x.r._rowIndex}" data-tip="Ouvrir ${esc(st)} dans Details">
                         <td><b style="font-weight:500">${esc(st)}</b><span class="sub">${esc([x.r.CTLStyleRef, x.r.Client || x.r.Coll].filter(Boolean).join(" · "))}</span></td>
                         <td>${psdCell(x)}</td>
-                        ${PREP_COMMITS.map(c => c.text
+                        ${PREP_COMMITS.map(c => (c.text
                             ? `<td class="os-cmt" title="${esc(x.r[c.key] || "")}">${esc(x.r[c.key] || "") || `<span class="os-cm none">—</span>`}</td>`
-                            : `<td class="c">${c.srs ? srsCell(x.r[c.key]) : commit(x.r[c.key])}</td>`).join("")}</tr>`;
+                            : `<td class="c">${c.srs ? srsCell(x.r[c.key]) : commit(x.r[c.key])}</td>`)
+                          + (c.key === "PSD_Comments" ? noteCell(x.r) : "")).join("")}</tr>`;
                 }).join("")}</tbody></table></div>
             <div class="os-help"><span><span class="os-cm ok">✓</span>In House / All OK</span><span><span class="os-cm late">date</span>Commitment dépassé</span><span><span class="os-cm soon">date</span>≤ 7 j</span><span><span class="os-cm none">—</span>Non renseigné</span></div>`
             : `<div class="os-empty">${q ? "Aucun style ne correspond à la recherche." : "Tous les styles ont déjà eu leur PSD."}</div>`;
