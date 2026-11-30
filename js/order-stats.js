@@ -9,7 +9,9 @@
 //      - Calendrier Ex-Fty    (Details › Possible etd)
 //      - Calendrier PSD       (Details › PSD) — PSD proches mises en avant,
 //        PSD passées affichées « Il y a N j » puis retirées après 7 jours
-//  • En attente de PSS : PSD passée, shipment sample à envoyer PSD + 4 j
+//  • En attente de PSS : PSD passée (vraie date), PSS à envoyer PSD + 4 j.
+//    Dates PSS lues dans la feuille « Pre Shipment » (PSS Received / PSS Sending).
+//    « All OK » dans PSD = PSD pas encore commencée (pas une date) → jamais en attente de PSS.
 //  • Préparation des styles : styles dont la PSD n'est pas encore passée,
 //    avec leurs commitments : PPS Approval (N), PPS Sending (P), SRS Launching (Q),
 //    Sewing (S), Packing (T), A4 Approval (U), Leadtime Production (AD)
@@ -23,7 +25,6 @@
     const PSD_SOON_DAYS   = 14;
     const PSD_PAST_KEEP   = 7;   // PSD passée : visible encore 7 jours, puis retirée
     const PSS_AFTER_PSD   = 4;   // Le shipment sample (PSS) doit être envoyé 4 jours après la PSD
-    const PSS_TYPE_RE     = /\b(pss|shipment|shipping)\b/i;   // Type de sample considéré comme PSS
     let _season = "";        // "" = toutes les saisons
     let _updatedAt = null;
 
@@ -82,8 +83,10 @@
             .filter(a => !_season || [a.style].concat(a.styles || []).some(inSeason));
 
         const seasons = [...new Set(allDetails.map(seasonOf).filter(Boolean))].sort();
-        const samples = st.sample || [];
-        return { details, ordering, alerts, seasons, samples };
+        // Feuille « Pre Shipment » (PSS Received / PSS Sending / Approval)
+        const psKey = Object.keys(st).find(k => k.replace(/[\s_\-]/g, "").toLowerCase() === "preshipment");
+        const preShip = psKey ? (st[psKey] || []) : [];
+        return { details, ordering, alerts, seasons, preShip };
     }
 
     // ══════════════════════════════════════════════════════════
@@ -185,6 +188,8 @@
         .os-pss-kpi.late { background: #fce8e6; } .os-pss-kpi.late b { color: #c5221f; }
         .os-pss-kpi.today { background: #fef7e0; } .os-pss-kpi.today b { color: #b06000; }
         .os-pss-kpi.ok { background: #e8f0fe; } .os-pss-kpi.ok b { color: #0b57d0; }
+        .os-pss-tag { display: inline-block; white-space: nowrap; font-size: 11.5px; font-weight: 500; padding: 2px 8px; border-radius: 10px; background: #fef7e0; color: #b06000; }
+        .os-pss-tag.late { background: #fce8e6; color: #c5221f; }
         .os-help { font-size: 12px; color: #5f6368; margin-top: 10px; display: flex; gap: 14px; flex-wrap: wrap; }
         .os-help span { display: inline-flex; align-items: center; gap: 6px; }
         .os-help i { width: 10px; height: 10px; border-radius: 3px; display: inline-block; }
@@ -289,7 +294,7 @@
     function render() {
         const sc = document.getElementById("stats-screen");
         if (!sc || !sc.classList.contains("show")) return;
-        const { details, ordering, alerts, seasons, samples } = data();
+        const { details, ordering, alerts, seasons, preShip } = data();
         _updatedAt = new Date();
 
         const exfty = r => parseD(r["Possible etd"] || r["Possible Vsl date"]);
@@ -297,6 +302,7 @@
         // ── Calendriers en liste : chaque style avec sa date ──
         const psdOf = r => parseD(r.PSD);
         const isDoneText = v => /^(all\s*ok|in\s*house)/i.test(String(v || "").trim());
+        const isAllOk = v => /^all\s*ok/i.test(String(v || "").trim());   // PSD « All OK » = prête, pas encore commencée
         const endOfWeek = (() => { const e = mondayOf(today0()); e.setDate(e.getDate() + 6); return e; })();
         const endNextWeek = (() => { const e = new Date(endOfWeek); e.setDate(e.getDate() + 7); return e; })();
 
@@ -334,12 +340,12 @@
             let html = groups.filter(g => g.list.length).map(g =>
                 `<div class="os-gh ${g.key === "late" && !pastMode ? "late" : ""}">${g.title}<span class="c">· ${g.list.length}</span></div>${g.list.map(row).join("")}`).join("");
             if (done.length) {
-                html += `<div class="os-gh">Terminé<span class="c">· ${done.length}</span></div>` + done.map(r => {
+                html += `<div class="os-gh">${opts.doneTitle || "Terminé"}<span class="c">· ${done.length}</span></div>` + done.map(r => {
                     const st = r["Cust Style Ref"] || r.Style || "—";
                     return `<div class="os-row" data-os="row" data-row="${r._rowIndex}" role="button" tabindex="0">
-                        <div class="os-date"><div class="d" style="color:#137333">✓</div><div class="m">ok</div></div>
+                        <div class="os-date">${opts.doneIcon || `<div class="d" style="color:#137333">✓</div><div class="m">ok</div>`}</div>
                         <div class="os-st"><div class="n">${esc(st)}</div><div class="s">${esc([r.CTLStyleRef, r.Client].filter(Boolean).join(" · "))}</div></div>
-                        <span class="os-cd done">${esc(String(opts.raw(r)).trim())}</span></div>`;
+                        <span class="os-cd ${opts.doneCls || "done"}">${esc(String(opts.raw(r)).trim())}</span></div>`;
                 }).join("");
             }
             if (!html) html = `<div class="os-empty">${opts.empty}</div>`;
@@ -354,7 +360,8 @@
             empty: "Aucune date Ex-Fty.", sub: r => r.PSD && parseD(r.PSD) ? `PSD ${fmtShort(parseD(r.PSD))}` : ""
         });
         const calPsd = calendar(psdOf, PSD_SOON_DAYS, {
-            raw: r => r.PSD, doneText: true, lateTitle: `PSD passées (${PSD_PAST_KEEP} derniers jours)`, pastKeep: PSD_PAST_KEEP,
+            raw: r => r.PSD, doneText: true, doneTitle: "All OK · PSD pas encore commencée", doneCls: "far",
+            doneIcon: `<div class="d" style="color:#5f6368;font-size:15px">—</div><div class="m">à venir</div>`, lateTitle: `PSD passées (${PSD_PAST_KEEP} derniers jours)`, pastKeep: PSD_PAST_KEEP,
             empty: "Aucune PSD renseignée.", sub: r => exfty(r) ? `Ex-Fty ${fmtShort(exfty(r))}` : ""
         });
 
@@ -388,22 +395,25 @@
             { key: "A4_Approval",         label: "A4 Approval",    xl: "U" },
             { key: "Leadtime_Production", label: "Leadtime Prod.", xl: "AD" }
         ];
-        // PSD à venir : date du jour ou future, ou pas encore de date. Exclues : PSD passée ou « In House / All OK ».
+        // PSD à venir : date du jour ou future, « All OK » (prête, pas encore commencée) ou pas encore de date.
+        // Exclues : PSD passée ou « In House ».
         const psdCell = x => {
+            if (!x.psd && isAllOk(x.r.PSD)) return `<span class="os-cm date">All OK · pas commencée</span>`;
             if (!x.psd) return commit(x.r.PSD);
             const n = x.psdN;
             const when = n === 0 ? "Aujourd'hui" : n === 1 ? "Demain" : `Dans ${n} j`;
             return `<span class="os-cm ${n <= 7 ? "soon" : "date"}">${fmtShort(x.psd)} · ${when}</span>`;
         };
         const prepRows = details.map(r => {
-            if (isDoneText(r.PSD)) return null;
+            if (isDoneText(r.PSD) && !isAllOk(r.PSD)) return null;
             const psd = parseD(r.PSD);
             const psdN = psd ? dayDiff(psd) : null;
             if (psdN != null && psdN < 0) return null;
             return { r, psd, psdN };
         }).filter(Boolean).sort((a, b) => {
-            // PSD la plus proche d'abord, styles sans date à la fin
-            const ap = a.psdN == null ? 9999 : a.psdN, bp = b.psdN == null ? 9999 : b.psdN;
+            // PSD la plus proche d'abord, puis « All OK », puis styles sans date
+            const rank = x => x.psdN != null ? x.psdN : isAllOk(x.r.PSD) ? 9000 : 9999;
+            const ap = rank(a), bp = rank(b);
             return ap - bp;
         });
         const prepHTML = prepRows.length ? `
@@ -420,26 +430,28 @@
             : `<div class="os-empty">Tous les styles ont déjà eu leur PSD.</div>`;
 
         // ── En attente de PSS : PSD passée, shipment sample pas encore envoyé ──
-        // Règle : le PSS doit partir PSS_AFTER_PSD (4) jours après la PSD.
-        // Une ligne Sample de type PSS / Shipment avec une Sending Date = PSS envoyé → le style sort de la liste.
+        // Règles :
+        //  1. Seules les PSD avec une vraie date passée (ou aujourd'hui) comptent. « All OK » n'est pas une date
+        //     et veut dire que la PSD n'a pas encore commencé → jamais dans cette liste.
+        //  2. Le PSS doit partir PSS_AFTER_PSD (4) jours calendaires après la PSD.
+        //  3. Dates PSS : feuille « Pre Shipment » (colonnes PSS Received / PSS Sending), reliée par
+        //     Style = CTLStyleRef (ou Cust Style Ref). Dès qu'une PSS Sending est saisie → le style sort de la liste.
         const pssOf = r => {
-            const st = norm(r["Cust Style Ref"] || r.Style), cl = norm(r.Client || r.Coll);
-            return samples.filter(x => PSS_TYPE_RE.test(String(x.Type || "")) && norm(x.Style) === st
-                && (!cl || !norm(x.Client) || norm(x.Client) === cl));
+            const keys = [r.CTLStyleRef, r["CTL Style Ref"], r["Cust Style Ref"]].filter(Boolean).map(norm);
+            return preShip.filter(x => keys.includes(norm(x.Style)));
         };
         const pssRows = details.map(r => {
-            if (isDoneText(r.PSD)) return null;
+            if (isDoneText(r.PSD)) return null;            // « All OK » / « In House » : pas une date de PSD
             const psd = parseD(r.PSD);
             if (!psd) return null;
             const since = -dayDiff(psd);                   // jours depuis la PSD
             if (since < 0) return null;                    // PSD pas encore passée
             const pss = pssOf(r);
-            if (pss.some(x => String(x["Sending Date"] || "").trim())) return null;   // PSS déjà envoyé
+            if (pss.some(x => String(x["PSS Sending"] || "").trim())) return null;   // PSS déjà envoyé
             const due = new Date(psd); due.setDate(due.getDate() + PSS_AFTER_PSD);
             const left = dayDiff(due);                     // > 0 : reste N j · 0 : aujourd'hui · < 0 : retard
-            const last = pss[pss.length - 1];
-            const sampleState = !last ? "none" : String(last["Received Date"] || "").trim() ? "received" : "pending";
-            return { r, psd, since, due, left, sampleState };
+            const recv = pss.map(x => parseOrd(x["PSS Received"]) || parseD(x["PSS Received"])).filter(Boolean).sort((p, q) => q - p)[0] || null;
+            return { r, psd, since, due, left, recv };
         }).filter(Boolean).sort((a, b) => a.left - b.left);
         const pssLate = pssRows.filter(x => x.left < 0).length;
         const pssToday = pssRows.filter(x => x.left === 0).length;
@@ -448,9 +460,8 @@
             ? `<span class="os-cm late">${fmtShort(x.due)} · retard ${-x.left} j</span>`
             : x.left === 0 ? `<span class="os-cm soon">Aujourd'hui</span>`
             : `<span class="os-cm ${x.left <= 1 ? "soon" : "date"}">${fmtShort(x.due)} · dans ${x.left} j</span>`;
-        const pssSample = x => x.sampleState === "received" ? `<span class="os-cm soon">Reçu · à envoyer</span>`
-            : x.sampleState === "pending" ? `<span class="os-cm txt">Pas encore reçu</span>`
-            : `<span class="os-cm none">Aucune ligne PSS</span>`;
+        const pssSample = x => x.recv ? `<span class="os-cm soon">Reçu le ${fmtShort(x.recv)} · à envoyer</span>`
+            : `<span class="os-cm txt">Pas encore reçu</span>`;
         const pssHTML = pssRows.length ? `
             <div class="os-pss-kpis">
                 <span class="os-pss-kpi"><b>${pssRows.length}</b>en attente de PSS</span>
@@ -459,17 +470,18 @@
                 ${pssOk ? `<span class="os-pss-kpi ok"><b>${pssOk}</b>dans les délais</span>` : ""}
             </div>
             <div class="os-tw os-scroll"><table class="os-t">
-                <thead><tr><th>Style</th><th>PSD</th><th class="c">Depuis la PSD</th><th class="c">PSS à envoyer le</th><th class="c">Sample PSS</th></tr></thead>
+                <thead><tr><th>Style</th><th>Statut</th><th>PSD</th><th class="c">Depuis la PSD</th><th class="c">PSS à envoyer le</th><th class="c">PSS reçu</th></tr></thead>
                 <tbody>${pssRows.map(x => {
                     const st = x.r["Cust Style Ref"] || x.r.Style || "—";
                     return `<tr class="click" data-os="row" data-row="${x.r._rowIndex}" data-tip="Ouvrir ${esc(st)} dans Details">
                         <td><b style="font-weight:500">${esc(st)}</b><span class="sub">${esc([x.r.CTLStyleRef, x.r.Client || x.r.Coll].filter(Boolean).join(" · "))}</span></td>
+                        <td><span class="os-pss-tag ${x.left < 0 ? "late" : ""}">🔔 En attente PSS</span></td>
                         <td>${fmtShort(x.psd)}</td>
                         <td class="c">${x.since === 0 ? "Aujourd'hui" : `${x.since} j`}</td>
                         <td class="c">${pssDue(x)}</td>
                         <td class="c">${pssSample(x)}</td></tr>`;
                 }).join("")}</tbody></table></div>
-            <div class="os-help"><span>Règle : PSS à envoyer ${PSS_AFTER_PSD} jours après la PSD</span><span><span class="os-cm late">date</span>Délai dépassé</span><span>Le style sort de la liste dès qu'une Sending Date est saisie sur sa sample PSS</span></div>`
+            <div class="os-help"><span>Règle : PSS à envoyer ${PSS_AFTER_PSD} jours après la PSD</span><span><span class="os-cm late">date</span>Délai dépassé</span><span>Dates PSS : feuille « Pre Shipment » · le style sort de la liste dès que « PSS Sending » est rempli</span><span>« All OK » = PSD pas encore commencée</span></div>`
             : `<div class="os-empty">Aucun style en attente de PSS.</div>`;
 
         sc.innerHTML = `
