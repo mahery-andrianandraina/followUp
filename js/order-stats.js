@@ -11,7 +11,8 @@
 //        PSD passées affichées « Il y a N j » puis retirées après 7 jours
 //  • En attente de PSS : PSD passée, shipment sample à envoyer PSD + 4 j
 //  • Préparation des styles : styles dont la PSD n'est pas encore passée,
-//    avec leurs commitments SRS Launching, Sewing et Packing 
+//    avec leurs commitments : PPS Approval (N), PPS Sending (P), SRS Launching (Q),
+//    Sewing (S), Packing (T), A4 Approval (U), Leadtime Production (AD)
 //  • Filtre par saison (Details › Full Season) appliqué à toute la page
 //  • Le dashboard ne garde que le grand titre et les filtres
 // ============================================================
@@ -377,6 +378,16 @@
             const when = n === 0 ? "Aujourd'hui" : n === 1 ? "Demain" : `Dans ${n} j`;
             return `<span class="os-cm ${n <= 7 ? "soon" : "date"}">${fmtShort(d)} · ${when}</span>`;
         };
+        // Commitments affichés, dans l'ordre des colonnes de l'Excel commitment (N, P, Q, S, T, U, AD)
+        const PREP_COMMITS = [
+            { key: "PPS_Approval",        label: "PPS Approval",   xl: "N" },
+            { key: "PPS_Sending",         label: "PPS Sending",    xl: "P" },
+            { key: "SRS_Launching",       label: "SRS Launching",  xl: "Q", srs: true },
+            { key: "Sewing_Trims",        label: "Sewing",         xl: "S" },
+            { key: "Packing_Trims",       label: "Packing",        xl: "T" },
+            { key: "A4_Approval",         label: "A4 Approval",    xl: "U" },
+            { key: "Leadtime_Production", label: "Leadtime Prod.", xl: "AD" }
+        ];
         // PSD à venir : date du jour ou future, ou pas encore de date. Exclues : PSD passée ou « In House / All OK ».
         const psdCell = x => {
             if (!x.psd) return commit(x.r.PSD);
@@ -397,17 +408,15 @@
         });
         const prepHTML = prepRows.length ? `
             <div class="os-tw os-scroll os-prep"><table class="os-t">
-                <thead><tr><th>Style</th><th>PSD</th><th class="c">SRS Launching</th><th class="c">Sewing</th><th class="c">Packing</th></tr></thead>
+                <thead><tr><th>Style</th><th>PSD</th>${PREP_COMMITS.map(c => `<th class="c" title="Colonne ${c.xl} de l'Excel commitment">${c.label}</th>`).join("")}</tr></thead>
                 <tbody>${prepRows.map(x => {
                     const st = x.r["Cust Style Ref"] || x.r.Style || "—";
                     return `<tr class="click" data-os="row" data-row="${x.r._rowIndex}" data-tip="Ouvrir ${esc(st)} dans Details">
                         <td><b style="font-weight:500">${esc(st)}</b><span class="sub">${esc([x.r.CTLStyleRef, x.r.Client || x.r.Coll].filter(Boolean).join(" · "))}</span></td>
                         <td>${psdCell(x)}</td>
-                        <td class="c">${srsCell(x.r.SRS_Launching)}</td>
-                        <td class="c">${commit(x.r.Sewing_Trims)}</td>
-                        <td class="c">${commit(x.r.Packing_Trims)}</td></tr>`;
+                        ${PREP_COMMITS.map(c => `<td class="c">${c.srs ? srsCell(x.r[c.key]) : commit(x.r[c.key])}</td>`).join("")}</tr>`;
                 }).join("")}</tbody></table></div>
-            <div class="os-help"><span><span class="os-cm ok">✓</span>In House / All OK</span><span><span class="os-cm late">date</span>Sewing / Packing dépassé</span><span><span class="os-cm soon">date</span>≤ 7 j</span><span><span class="os-cm none">—</span>Non renseigné</span></div>`
+            <div class="os-help"><span><span class="os-cm ok">✓</span>In House / All OK</span><span><span class="os-cm late">date</span>Commitment dépassé</span><span><span class="os-cm soon">date</span>≤ 7 j</span><span><span class="os-cm none">—</span>Non renseigné</span></div>`
             : `<div class="os-empty">Tous les styles ont déjà eu leur PSD.</div>`;
 
         // ── En attente de PSS : PSD passée, shipment sample pas encore envoyé ──
@@ -490,7 +499,7 @@
             </div>
             <div class="os-box" style="margin-bottom:12px">
                 <div class="os-bt">Préparation des styles</div>
-                <div class="os-bs">${prepRows.length} style${prepRows.length > 1 ? "s" : ""} sans PSD passée · commitments SRS Launching, Sewing et Packing · trié par PSD la plus proche · clic sur une ligne pour ouvrir le style</div>
+                <div class="os-bs">${prepRows.length} style${prepRows.length > 1 ? "s" : ""} sans PSD passée · commitments dans l'ordre de l'Excel (PPS Approval → Leadtime Prod.) · trié par PSD la plus proche · clic sur une ligne pour ouvrir le style</div>
                 ${prepHTML}
             </div>`;
     }
