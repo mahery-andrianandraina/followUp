@@ -63,6 +63,8 @@ async function signInWithGoogle() {
 
 // ─── Déconnexion ──────────────────────────────────────────────
 async function signOut() {
+    // Oublier la photo / le nom affichés sur l'écran « Vérification de la session »
+    try { localStorage.removeItem("orc_last_user"); } catch (_) {}
     await auth.signOut();
     window.currentUser = null;
     window.location.href = "login.html";
@@ -250,7 +252,7 @@ async function handleUser(firebaseUser) {
         try {
             const label = document.querySelector("#app-auth-spinner .aas-label");
             if (label) {
-                label.innerHTML = `<span style="color:#ef4444; font-weight: 600; display:block; margin-bottom:8px;">Erreur de connexion</span><span style="font-size:11.5px; color:#cbd5e1; display:block; line-height:1.4;">${err.message}</span><br><button onclick="window.location.reload()" style="background:#0284c7; color:white; border:none; padding:7px 14px; border-radius:6px; cursor:pointer; font-size:11.5px; font-weight:600; font-family:inherit; transition: background .15s;" onmouseover="this.style.background='#0369a1'" onmouseout="this.style.background='#0284c7'">Actualiser la page</button>`;
+                label.innerHTML = `<span style="color:#ef4444; font-weight: 600; display:block; margin-bottom:8px;">Erreur de connexion</span><span style="font-size:11.5px; color:#5f6368; display:block; line-height:1.4;">${err.message}</span><br><button onclick="window.location.reload()" style="background:#0284c7; color:white; border:none; padding:7px 14px; border-radius:6px; cursor:pointer; font-size:11.5px; font-weight:600; font-family:inherit; transition: background .15s;" onmouseover="this.style.background='#0369a1'" onmouseout="this.style.background='#0284c7'">Actualiser la page</button>`;
                 const dots = document.querySelector("#app-auth-spinner .aas-spinner");
                 if (dots) dots.style.display = "none";
             } else {
