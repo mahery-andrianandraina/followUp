@@ -207,7 +207,9 @@
         html body #stats-screen .os-pc tr.click:hover td.stk { background: #f8fafd; }
         .pc { font-size: 12.5px; color: #1f1f1f; white-space: nowrap; }
         .pc.late { color: #c5221f; font-weight: 500; } .pc.soon { color: #b06000; font-weight: 500; }
-        .pc.ok { color: #137333; } .pc.na { color: #c4c7c5; } .pc.tx { color: #5f6368; }
+        .pc.ok { color: #137333; }
+        .pc-2l { display: inline-block; line-height: 1.15; }
+        .pc-2l small { display: block; font-size: 11px; color: #5f6368; font-weight: 400; } .pc.na { color: #c4c7c5; } .pc.tx { color: #5f6368; }
         .pc-psd { font-weight: 500; white-space: nowrap; } .pc-psd.soon { color: #b06000; }
         .pc-psd .sub { display: block; font-weight: 400; font-size: 11.5px; color: #5f6368; }
         .os-cmt { max-width: 240px; min-width: 140px; font-size: 12px; color: #444746; line-height: 1.35;
@@ -432,7 +434,8 @@
             const d = parseD(raw);
             if (!d) return `<span class="pc tx" title="${esc(raw)}">${esc(raw.length > 16 ? raw.slice(0, 15) + "…" : raw)}</span>`;
             const n = dayDiff(d);
-            if (isSrs && n < 0) return `<span class="pc ok" title="Lancé le ${fmtShort(d)} (il y a ${-n} j)">✓ Lancé</span>`;
+            // SRS dont la date (venue de l'upload PSD) est passée = lancé : « ✓ Lancé » + la date en petit dessous
+            if (isSrs && n < 0) return `<span class="pc ok pc-2l" title="Lancé le ${fmtShort(d)} (il y a ${-n} j)">✓ Lancé<small>${fmtShort(d)}</small></span>`;
             const tip = n < 0 ? `Dépassé de ${-n} j` : n === 0 ? "Aujourd'hui" : `Dans ${n} j`;
             return `<span class="pc ${n < 0 ? "late" : n <= 7 ? "soon" : ""}" title="${fmtShort(d)} · ${tip}">${fmtShort(d)}</span>`;
         };
