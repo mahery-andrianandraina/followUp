@@ -7200,7 +7200,7 @@ Rules:
     // ── Fermeture / Reset ─────────────────────────────────────────
     function fuCloseChat() {
         panel.classList.remove("open"); fuBackdrop.classList.remove("open");
-        setTimeout(() => btn.classList.remove("calm"), 400);
+        setTimeout(() => { btn.classList.remove("calm"); if (typeof showTeaser === "function") { teaserIdx++; showTeaser(); } }, 600);
     }
     closeBtn.onclick = (e) => { e.stopPropagation(); fuCloseChat(); };
     fuBackdrop.onclick = fuCloseChat;
@@ -7233,8 +7233,7 @@ Rules:
         () => `PO en retard, samples sans approval, PSS à envoyer… <b>demande-moi</b> !`,
         () => `Joins un fichier Excel ou PDF, <b>je l'analyse</b> pour toi.`
     ];
-    let teaserIdx = 0, teaserTimer = null, teaserDismissed = false;
-    try { teaserDismissed = sessionStorage.getItem("fu_teaser_off") === "1"; } catch (e) { }
+    let teaserIdx = 0, teaserTimer = null, teaserDismissed = false;   // ✕ = masquée jusqu'au rechargement de la page
     function showTeaser() {
         if (teaserDismissed || panel.classList.contains("open")) return;
         teaserText.innerHTML = TEASERS[teaserIdx % TEASERS.length]();
@@ -7248,8 +7247,9 @@ Rules:
     }
     function hideTeaser(forever) {
         teaser.classList.remove("show"); clearInterval(teaserTimer);
-        if (forever) { teaserDismissed = true; try { sessionStorage.setItem("fu_teaser_off", "1"); } catch (e) { } }
+        if (forever) teaserDismissed = true;
     }
+    window.fuShowTeaser = showTeaser;
     document.getElementById("fu-teaser-close").onclick = (e) => { e.stopPropagation(); hideTeaser(true); };
     teaser.onclick = () => { hideTeaser(false); btn.click(); };
     setTimeout(() => { if (!panel.classList.contains("open")) badge.style.display = "block"; }, 2500);
