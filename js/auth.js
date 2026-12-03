@@ -65,6 +65,9 @@ async function signInWithGoogle() {
 async function signOut() {
     // Oublier la photo / le nom affichés sur l'écran « Vérification de la session »
     try { localStorage.removeItem("orc_last_user"); } catch (_) {}
+    // Effacer les conversations de MaherIA : le compte suivant ne doit pas les voir
+    try { if (typeof window.fuClearAllChats === "function") window.fuClearAllChats();
+          Object.keys(sessionStorage).filter(k => k.startsWith("aw27_chat_session")).forEach(k => sessionStorage.removeItem(k)); } catch (_) {}
     await auth.signOut();
     window.currentUser = null;
     window.location.href = "login.html";
