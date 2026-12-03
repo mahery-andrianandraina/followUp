@@ -6208,19 +6208,27 @@ tr.awb-active-row td { background:#fff8ec !important; }
 //CHATBOT WITH FILE UPLOAD
 (function () {
 
-    const API_URL = "https://script.google.com/macros/s/AKfycbxn6SeiQ5OIotOTwZbnMYS67g1guETOPVR6FjkqMkw2b5My6h0XjjwWizVAyPDC86ql/exec";
+    const API_URL = "https://script.google.com/macros/s/AKfycbxyPlc_GAfH0OBhB4qYAR1yWML-C9axIXU9VRe_6Rhce5NVYf-qxA4Ikux7ZcXFo_uU/exec";
     const SESSION_KEY = "aw27_chat_session_v2";
 
     const TOKEN_LIMIT = 128000;
     const WARN_AT = 0.75;
     const CRITICAL_AT = 0.90;
 
-    // Avatar "Mahery AI" : monogramme M sur dégradé Gemini + petite étincelle
+    // Avatar "MaherIA" : monogramme M sur dégradé Gemini + petite étincelle
     let _mavN = 0;
     function MAHERY_AVATAR(size) {
         const id = "fuMav" + (++_mavN);
-        return `<svg width="${size}" height="${size}" viewBox="0 0 40 40" xmlns="http://www.w3.org/2000/svg"><defs><linearGradient id="${id}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#4285f4"/><stop offset=".55" stop-color="#9b72cb"/><stop offset="1" stop-color="#d96570"/></linearGradient></defs><circle cx="20" cy="20" r="20" fill="url(#${id})"/><text x="18.5" y="26.5" text-anchor="middle" font-family="Google Sans,Roboto,Arial,sans-serif" font-size="18" font-weight="600" fill="#fff">M</text><path fill="#fff" d="M31 7c.25 2.45 1.55 3.75 4 4-2.45.25-3.75 1.55-4 4-.25-2.45-1.55-3.75-4-4 2.45-.25 3.75-1.55 4-4z"/></svg>`;
+        return `<svg width="${size}" height="${size}" viewBox="0 0 40 40" xmlns="http://www.w3.org/2000/svg"><defs><linearGradient id="${id}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#4285F4"/><stop offset=".6" stop-color="#9B72CB"/><stop offset="1" stop-color="#D96570"/></linearGradient></defs><circle cx="20" cy="20" r="19.2" fill="#fff"/><g fill="none" stroke-width="3.2"><path d="M20 2.4A17.6 17.6 0 0 1 37.6 20" stroke="#EA4335"/><path d="M37.6 20A17.6 17.6 0 0 1 20 37.6" stroke="#FBBC04"/><path d="M20 37.6A17.6 17.6 0 0 1 2.4 20" stroke="#34A853"/><path d="M2.4 20A17.6 17.6 0 0 1 20 2.4" stroke="#4285F4"/></g><path d="M11.2 27.5V13.2h2.9l5.9 8.1 5.9-8.1h2.9v14.3h-3.2v-9l-5.6 7.6-5.6-7.6v9z" fill="url(#${id})"/><path class="fu-spark" d="M31.5 5.2c.3 2.9 1.8 4.4 4.7 4.7-2.9.3-4.4 1.8-4.7 4.7-.3-2.9-1.8-4.4-4.7-4.7 2.9-.3 4.4-1.8 4.7-4.7z" fill="#4285F4" stroke="#fff" stroke-width="1.2" paint-order="stroke"/></svg>`;
     }
+    // Petite description de la version IA (intro + infobulle)
+    const MAHERY_AI_DESC = "MaherIA — mon jumeau numérique de suivi de commandes : une version interactive de Mahery ANDRIANANDRAINA, propulsée par l'IA, qui connaît ORCHESTRA et ses règles.";
+    const MAHERY_AI_INTRO = {
+        subtitle: "Mon jumeau numérique de suivi de commandes",
+        desc: "Une version numérique interactive de Mahery ANDRIANANDRAINA, propulsée par l'intelligence artificielle et intégrée à ORCHESTRA. Elle reprend ma façon de suivre les commandes, mes règles de travail et mon style de communication : direct, précis, sans rien inventer.",
+        tagline: "Bien plus qu'un assistant : mon regard de merchandiser, disponible à tout moment.",
+        invite: "Posez-lui vos questions sur les PO et Ready Dates, les samples et approbations, les PSD et PSS, les tests labo ou les accessoires — ou joignez un fichier Excel, PDF ou image. Elle analyse les données de votre page et vous dit quoi relancer, quoi envoyer et ce qui est en retard."
+    };
     const GROQ_SVG = MAHERY_AVATAR(26);
     // Service IA qui a réellement répondu (renvoyé par le script : Gemini, Groq ou Mistral)
     let aiProvider = "Gemini";
@@ -6390,6 +6398,10 @@ tr.awb-active-row td { background:#fff8ec !important; }
       font-family: 'Google Sans', Roboto, sans-serif; font-weight: 500; font-size: 16px; color: #1f1f1f;
       display: flex; align-items: center; gap: 6px;
     }
+    .fu-ia-grad { background: linear-gradient(90deg, #4285f4, #9b72cb, #d96570); -webkit-background-clip: text; background-clip: text; color: transparent; font-weight: 600; }
+    .fu-intro-slogan { position: relative; font-family: 'Google Sans', Roboto, sans-serif; font-size: 15px; color: #444746; animation: fu-hello-in .7s 1.15s both; }
+    .fu-intro-slogan i { font-style: normal; font-weight: 600; color: #1a73e8; }
+    .fu-intro-slogan span { font-size: 12px; color: #80868b; }
     .fu-ai-chip {
       font-size: 10.5px; font-weight: 500; padding: 1px 8px; border-radius: 99px;
       background: linear-gradient(90deg, rgba(66,133,244,.12), rgba(155,114,203,.12), rgba(217,101,112,.12));
@@ -6584,6 +6596,47 @@ tr.awb-active-row td { background:#fff8ec !important; }
     #fu-footer-groq span { font-size: 10.5px; color: #80868b; }
     #fu-footer-groq .groq-name { color: #5f6368; font-weight: 500; }
 
+
+    /* ── Intro animée (1re ouverture) façon AI Studio ── */
+    #fu-intro {
+      position: absolute; inset: 0; z-index: 20; background: #fff;
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      gap: 14px; padding: 32px; text-align: center; cursor: pointer;
+    }
+    #fu-intro.hide { animation: fu-intro-out .55s cubic-bezier(.4,0,.2,1) forwards; }
+    @keyframes fu-intro-out { to { opacity: 0; transform: scale(1.04); visibility: hidden; } }
+    #fu-intro::before {
+      content: ""; position: absolute; width: 520px; height: 520px; border-radius: 50%;
+      background: radial-gradient(circle, rgba(66,133,244,.16) 0%, rgba(155,114,203,.12) 35%, rgba(217,101,112,.06) 55%, transparent 70%);
+      animation: fu-bloom 2.8s ease-out both; pointer-events: none;
+    }
+    @keyframes fu-bloom { 0% { transform: scale(.2); opacity: 0; } 40% { opacity: 1; } 100% { transform: scale(1.15); opacity: .8; } }
+    .fu-intro-logo { position: relative; width: 96px; height: 96px; animation: fu-logo-in .9s cubic-bezier(.2,.9,.3,1.2) both; }
+    .fu-intro-logo svg { width: 96px; height: 96px; display: block; filter: drop-shadow(0 8px 24px rgba(66,133,244,.25)); }
+    .fu-intro-logo .fu-spark { transform-origin: 31.5px 9.9px; animation: fu-spark 1.4s .5s ease-in-out both; }
+    @keyframes fu-logo-in { 0% { transform: scale(.3) rotate(-90deg); opacity: 0; } 100% { transform: none; opacity: 1; } }
+    @keyframes fu-spark { 0% { transform: scale(0) rotate(0); } 60% { transform: scale(1.6) rotate(90deg); } 100% { transform: scale(1) rotate(180deg); } }
+    .fu-intro-hello {
+      position: relative; font-family: 'Google Sans', Roboto, sans-serif; font-size: 40px; font-weight: 500; line-height: 1.15;
+      background: linear-gradient(90deg, #4285f4, #9b72cb 30%, #d96570 55%, #4285f4 80%);
+      background-size: 250% 100%; -webkit-background-clip: text; background-clip: text; color: transparent;
+      animation: fu-hello-in .8s .55s cubic-bezier(.2,.9,.3,1) both, fu-hello-flow 3s .55s linear infinite;
+    }
+    @keyframes fu-hello-in { from { opacity: 0; transform: translateY(14px); filter: blur(6px); } to { opacity: 1; transform: none; filter: none; } }
+    @keyframes fu-hello-flow { from { background-position: 0 0; } to { background-position: -250% 0; } }
+    .fu-intro-name { position: relative; font-family: 'Google Sans', Roboto, sans-serif; font-size: 17px; color: #1f1f1f; animation: fu-hello-in .7s 1s both; }
+    .fu-intro-name b { font-weight: 500; }
+    .fu-intro-desc { position: relative; max-width: 460px; font-size: 14px; line-height: 1.6; color: #5f6368; animation: fu-hello-in .7s 1.45s both; }
+    .fu-intro-tag { position: relative; max-width: 480px; font-family: 'Google Sans', Roboto, sans-serif; font-size: 14.5px; font-weight: 500; color: #1f1f1f; animation: fu-hello-in .7s 1.75s both; }
+    .fu-intro-invite { position: relative; max-width: 500px; font-size: 12.5px; line-height: 1.6; color: #80868b; animation: fu-hello-in .7s 2.05s both; }
+    .fu-intro-bar { position: relative; width: 160px; height: 3px; border-radius: 99px; background: #f1f3f4; overflow: hidden; margin-top: 10px; animation: fu-hello-in .5s 2.2s both; }
+    .fu-intro-bar::after {
+      content: ""; position: absolute; inset: 0; transform-origin: left;
+      background: linear-gradient(90deg, #4285f4, #ea4335, #fbbc04, #34a853);
+      animation: fu-load 6.2s 1.8s linear both;
+    }
+    @keyframes fu-load { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+    .fu-intro-skip { position: relative; font-size: 11.5px; color: #80868b; animation: fu-hello-in .5s 2.2s both; }
     @media (max-width: 480px) {
       #fu-chatbot-panel { width: 100vw; height: 100dvh; border-radius: 0; }
     }
@@ -6591,21 +6644,22 @@ tr.awb-active-row td { background:#fff8ec !important; }
     document.head.appendChild(style);
 
     document.body.insertAdjacentHTML("beforeend", `
-    <button id="fu-chatbot-btn" title="Mahery AI — version IA de Mahery ANDRIANANDRAINA">
+    <button id="fu-chatbot-btn" title="MaherIA — l'IA qui a du mahery">
       <div id="fu-notif-badge"></div>
       ${MAHERY_AVATAR(34)}
     </button>
 
     <div id="fu-chat-backdrop"></div>
-    <div id="fu-chatbot-panel" role="dialog" aria-modal="true" aria-label="Mahery AI">
+    <div id="fu-chatbot-panel" role="dialog" aria-modal="true" aria-label="MaherIA">
+      <div id="fu-intro" style="display:none"></div>
       <div id="fu-chat-header">
         <div id="fu-header-avatar">
           ${MAHERY_AVATAR(38)}
           <div id="fu-online-dot-wrap"></div>
         </div>
         <div id="fu-header-info">
-          <div id="fu-header-title">Mahery AI <span class="fu-ai-chip">version IA</span></div>
-          <div id="fu-header-sub">de Mahery ANDRIANANDRAINA · <span id="fu-module-name">…</span></div>
+          <div id="fu-header-title" title="${MAHERY_AI_DESC}"><span>Maher<span class="fu-ia-grad">IA</span></span> <span class="fu-ai-chip">l'IA qui a du mahery</span></div>
+          <div id="fu-header-sub">version IA de Mahery ANDRIANANDRAINA · <span id="fu-module-name">…</span></div>
         </div>
         <button id="fu-reset-btn" title="Nouvelle conversation">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="#444746"><path d="M17.65 6.35A7.96 7.96 0 0 0 12 4a8 8 0 1 0 7.73 10h-2.08A6 6 0 1 1 12 6c1.66 0 3.14.69 4.22 1.78L13 11h7V4l-2.35 2.35z"/></svg>
@@ -6669,13 +6723,13 @@ tr.awb-active-row td { background:#fff8ec !important; }
           </button>
           <input type="file" id="fu-file-input" accept=".xlsx,.xls,.csv,.pdf,.png,.jpg,.jpeg,.gif,.webp">
 
-          <textarea id="fu-chat-input" placeholder="Demandez à Mahery AI…" rows="1"></textarea>
+          <textarea id="fu-chat-input" placeholder="Demandez à MaherIA…" rows="1"></textarea>
           <button id="fu-send-btn" title="Envoyer">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="white"><path d="M4 12l1.41 1.41L11 7.83V20h2V7.83l5.58 5.59L20 12l-8-8-8 8z"/></svg>
           </button>
         </div>
         <div id="fu-footer-groq">
-          <span>Mahery AI est une IA et peut se tromper · propulsé par</span>
+          <span>MaherIA est une IA et peut se tromper · propulsé par</span>
           <span class="groq-name" id="fu-ai-name">Gemini</span>
         </div>
       </div>
@@ -6977,6 +7031,7 @@ tr.awb-active-row td { background:#fff8ec !important; }
         refreshModuleBadge();
         if (!hasOpened) {
             hasOpened = true;
+            playIntro();
             const session = loadSession();
             if (session && session.messages && session.messages.length > 0) {
                 session.messages.forEach(html => {
@@ -6992,6 +7047,36 @@ tr.awb-active-row td { background:#fff8ec !important; }
         }
     };
 
+    // ── Intro animée : seulement à la 1re ouverture du chatbot (par session) ──
+    function playIntro() {
+        const intro = document.getElementById("fu-intro");
+        if (!intro) return;
+        try { if (sessionStorage.getItem("fu_intro_seen")) return; sessionStorage.setItem("fu_intro_seen", "1"); } catch (e) { }
+        const hour = new Date().getHours();
+        const hello = hour < 12 ? "Bonjour" : hour < 18 ? "Bon après-midi" : "Bonsoir";
+        const name = getUserName();
+        intro.innerHTML = `
+          <div class="fu-intro-logo">${MAHERY_AVATAR(96)}</div>
+          <div class="fu-intro-hello">${hello}${name && name !== "vous" ? ", " + name : ""}</div>
+          <div class="fu-intro-name">Je suis <b>Maher<span class="fu-ia-grad">IA</span></b> · ${MAHERY_AI_INTRO.subtitle}</div>
+          <div class="fu-intro-slogan">L'IA qui a du <i>mahery</i> 💪 <span>(« fort » en malgache)</span></div>
+          <div class="fu-intro-desc">${MAHERY_AI_INTRO.desc}</div>
+          <div class="fu-intro-tag">${MAHERY_AI_INTRO.tagline}</div>
+          <div class="fu-intro-invite">${MAHERY_AI_INTRO.invite}</div>
+          <div class="fu-intro-bar"></div>
+          <div class="fu-intro-skip">Cliquer pour commencer</div>`;
+        intro.style.display = "flex";
+        intro.classList.remove("hide");
+        let done = false;
+        const close = () => {
+            if (done) return; done = true;
+            intro.classList.add("hide");
+            setTimeout(() => { intro.style.display = "none"; input.focus(); }, 560);
+        };
+        intro.onclick = close;
+        setTimeout(close, 8000);
+    }
+
     // ── Welcome ───────────────────────────────────────────────────
     function startWelcome() {
         const userName = getUserName();
@@ -7006,7 +7091,7 @@ tr.awb-active-row td { background:#fff8ec !important; }
                 prompt: `You are greeting the user for the first time when they open the chat.
 The user's first name is "${userName}". Use the greeting "${greeting}".
 The user is currently on the module: "${activeModule}".
-You are "Mahery AI", the AI version of Mahery ANDRIANANDRAINA (Assistant Sourcing & Merchandising at Socota Garments, creator of ORCHESTRA). Speak in the first person, like Mahery would.
+You are "MaherIA" (Mahery + IA — "mahery" means "strong" in Malagasy; slogan: "L'IA qui a du mahery"), the AI version of Mahery ANDRIANANDRAINA (Assistant Sourcing & Merchandising at Socota Garments, creator of ORCHESTRA). Speak in the first person, like Mahery would.
 Analyze the page data provided and write a smart, natural welcome message in French that:
 1. Greets them by first name warmly
 2. Explicitly names the active module in bold: **${activeModule}**
