@@ -192,6 +192,9 @@
         .os-pss-kpi.ok { background: #e8f0fe; } .os-pss-kpi.ok b { color: #0b57d0; }
         .os-pss-tag { display: inline-block; white-space: nowrap; font-size: 11.5px; font-weight: 500; padding: 2px 8px; border-radius: 10px; background: #fef7e0; color: #b06000; }
         .os-pss-tag.late { background: #fce8e6; color: #c5221f; }
+        .os-pss-tag.send { background: #e8f0fe; color: #0b57d0; }
+        .os-pss-kpi.appr { background: #e6f4ea; } .os-pss-kpi.appr b { color: #137333; }
+        .os-pss-tag.appr { background: #e6f4ea; color: #137333; }
         .os-help { font-size: 12px; color: #5f6368; margin-top: 10px; display: flex; gap: 14px; flex-wrap: wrap; }
         .os-help span { display: inline-flex; align-items: center; gap: 6px; }
         .os-help i { width: 10px; height: 10px; border-radius: 3px; display: inline-block; }
@@ -480,16 +483,39 @@
             <div class="os-help"><span><span class="pc ok">✓</span>In House / All OK / PPS envoyé / SRS lancé</span><span><span class="pc late">date</span>Dépassé</span><span><span class="pc soon">date</span>≤ 7 j</span><span><span class="pc">date</span>Plus tard</span><span>Survoler une date pour le détail</span></div>`
             : `<div class="os-empty">${q ? "Aucun style ne correspond à la recherche." : "Tous les styles ont déjà eu leur PSD."}</div>`;
 
-        // ── En attente de PSS : PSD passée, shipment sample pas encore envoyé ──
+        // ── Suivi PSS : PSD passée → réception, envoi, puis approval du PSS ──
         // Règles :
         //  1. Seules les PSD avec une vraie date passée (ou aujourd'hui) comptent. « All OK » n'est pas une date
         //     et veut dire que la PSD n'a pas encore commencé → jamais dans cette liste.
         //  2. Le PSS doit partir PSS_AFTER_PSD (4) jours calendaires après la PSD.
-        //  3. Dates PSS : feuille « Pre Shipment » (colonnes PSS Received / PSS Sending), reliée par
-        //     Style = CTLStyleRef (ou Cust Style Ref). Dès qu'une PSS Sending est saisie → le style sort de la liste.
+        //  3. Données PSS : feuille « Pre Shipment » (PSS Received / PSS Sending / Approval), reliée par
+        //     Style = CTLStyleRef (ou Cust Style Ref). Un style peut avoir plusieurs lignes (couleurs, destinations) :
+        //     son statut est celui de la ligne la moins avancée.
+        //  4. Statuts :
+        //     • À recevoir            : PSS Received vide
+        //     • Reçu · à envoyer      : PSS Received rempli, PSS Sending vide
+        //     • Envoyé · attente approval : PSS Sending rempli, Approval vide (ou Pending)
+        //     • Rejeté                : Approval = Rejected → reste dans la liste
+        //     • Approved sur toutes les lignes → le style sort de la liste
         const pssOf = r => {
             const keys = [r.CTLStyleRef, r["CTL Style Ref"], r["Cust Style Ref"]].filter(Boolean).map(norm);
-            return preShip.filter(x => keys.includes(norm(x.Style)));
+            return preShip.filter(x => keys.includes(norm(x.Style)) || keys.includes(norm(x.Description)));
+        };
+        const filled = v => !!String(v == null ? "" : v).trim();
+        const pDate = v => parseOrd(v) || parseD(v);
+        const STAGE = {
+            0: { key: "recv",  label: "À recevoir",                 cls: "" },
+            1: { key: "send",  label: "Reçu · à envoyer",           cls: "send" },
+            2: { key: "appr",  label: "Envoyé · attente approval",  cls: "appr" },
+            9: { key: "rej",   label: "Rejeté",                     cls: "late" }
+        };
+        const lineStage = x => {
+            const ap = String(x.Approval || "").trim().toLowerCase();
+            if (ap.startsWith("reject")) return 9;
+            if (ap.startsWith("approv")) return 3;
+            if (filled(x["PSS Sending"])) return 2;
+            if (filled(x["PSS Received"])) return 1;
+            return 0;
         };
         const pssRows = details.map(r => {
             if (isDoneText(r.PSD)) return null;            // « All OK » / « In House » : pas une date de PSD
@@ -498,27 +524,40 @@
             const since = -dayDiff(psd);                   // jours depuis la PSD
             if (since < 0) return null;                    // PSD pas encore passée
             const pss = pssOf(r);
-            if (pss.some(x => String(x["PSS Sending"] || "").trim())) return null;   // PSS déjà envoyé
+            const stages = pss.length ? pss.map(lineStage) : [0];
+            let stage = stages.includes(9) ? 9 : Math.min(...stages);
+            if (stage === 3) return null;                  // tout est approuvé → terminé
             const due = new Date(psd); due.setDate(due.getDate() + PSS_AFTER_PSD);
             const left = dayDiff(due);                     // > 0 : reste N j · 0 : aujourd'hui · < 0 : retard
-            const recv = pss.map(x => parseOrd(x["PSS Received"]) || parseD(x["PSS Received"])).filter(Boolean).sort((p, q) => q - p)[0] || null;
-            return { r, psd, since, due, left, recv };
-        }).filter(Boolean).sort((a, b) => a.left - b.left);
-        const pssLate = pssRows.filter(x => x.left < 0).length;
-        const pssToday = pssRows.filter(x => x.left === 0).length;
-        const pssOk = pssRows.length - pssLate - pssToday;
-        const pssDue = x => x.left < 0
-            ? `<span class="os-cm late">${fmtShort(x.due)} · retard ${-x.left} j</span>`
+            const latest = k => pss.map(x => pDate(x[k])).filter(Boolean).sort((p, q) => q - p)[0] || null;
+            const recv = latest("PSS Received"), sent = latest("PSS Sending");
+            const nSent = pss.filter(x => filled(x["PSS Sending"])).length;
+            const late = stage <= 1 && left < 0;          // en retard seulement tant que le PSS n'est pas parti
+            return { r, psd, since, due, left, recv, sent, stage, late, nLines: pss.length, nSent };
+        }).filter(Boolean).sort((a, b) => (b.late - a.late) || (a.stage === 9 ? -1 : b.stage === 9 ? 1 : a.stage - b.stage) || (a.left - b.left));
+
+        const cnt = st => pssRows.filter(x => x.stage === st).length;
+        const pssLate = pssRows.filter(x => x.late).length;
+        const pssDue = x => x.stage >= 2
+            ? `<span class="os-cm ok">Envoyé${x.sent ? " le " + fmtShort(x.sent) : ""}</span>`
+            : x.left < 0 ? `<span class="os-cm late">${fmtShort(x.due)} · retard ${-x.left} j</span>`
             : x.left === 0 ? `<span class="os-cm soon">Aujourd'hui</span>`
             : `<span class="os-cm ${x.left <= 1 ? "soon" : "date"}">${fmtShort(x.due)} · dans ${x.left} j</span>`;
-        const pssSample = x => x.recv ? `<span class="os-cm soon">Reçu le ${fmtShort(x.recv)} · à envoyer</span>`
-            : `<span class="os-cm txt">Pas encore reçu</span>`;
+        const pssRecv = x => x.recv ? `<span class="os-cm date">Reçu le ${fmtShort(x.recv)}</span>` : `<span class="os-cm txt">Pas encore reçu</span>`;
+        const pssTag = x => {
+            const s0 = STAGE[x.stage];
+            const icon = x.stage === 0 ? "📦" : x.stage === 1 ? "📤" : x.stage === 2 ? "⏳" : "✖";
+            return `<span class="os-pss-tag ${x.late ? "late" : s0.cls}">${icon} ${s0.label}</span>` +
+                (x.nLines > 1 && x.nSent && x.nSent < x.nLines ? `<span class="sub">${x.nSent}/${x.nLines} lignes envoyées</span>` : "");
+        };
         const pssHTML = pssRows.length ? `
             <div class="os-pss-kpis">
-                <span class="os-pss-kpi"><b>${pssRows.length}</b>en attente de PSS</span>
+                <span class="os-pss-kpi"><b>${pssRows.length}</b>en cours</span>
                 ${pssLate ? `<span class="os-pss-kpi late"><b>${pssLate}</b>en retard</span>` : ""}
-                ${pssToday ? `<span class="os-pss-kpi today"><b>${pssToday}</b>à envoyer aujourd'hui</span>` : ""}
-                ${pssOk ? `<span class="os-pss-kpi ok"><b>${pssOk}</b>dans les délais</span>` : ""}
+                ${cnt(0) ? `<span class="os-pss-kpi"><b>${cnt(0)}</b>à recevoir</span>` : ""}
+                ${cnt(1) ? `<span class="os-pss-kpi ok"><b>${cnt(1)}</b>reçus · à envoyer</span>` : ""}
+                ${cnt(2) ? `<span class="os-pss-kpi appr"><b>${cnt(2)}</b>envoyés · attente approval</span>` : ""}
+                ${cnt(9) ? `<span class="os-pss-kpi late"><b>${cnt(9)}</b>rejetés</span>` : ""}
             </div>
             <div class="os-tw os-scroll"><table class="os-t">
                 <thead><tr><th>Style</th><th>Statut</th><th>PSD</th><th class="c">Depuis la PSD</th><th class="c">PSS à envoyer le</th><th class="c">PSS reçu</th></tr></thead>
@@ -526,14 +565,14 @@
                     const st = x.r["Cust Style Ref"] || x.r.Style || "—";
                     return `<tr data-os="row" data-row="${x.r._rowIndex}">
                         <td><b style="font-weight:500">${esc(st)}</b><span class="sub">${esc([x.r.CTLStyleRef, x.r.Client || x.r.Coll].filter(Boolean).join(" · "))}</span></td>
-                        <td><span class="os-pss-tag ${x.left < 0 ? "late" : ""}">🔔 En attente PSS</span></td>
+                        <td>${pssTag(x)}</td>
                         <td>${fmtShort(x.psd)}</td>
                         <td class="c">${x.since === 0 ? "Aujourd'hui" : `${x.since} j`}</td>
                         <td class="c">${pssDue(x)}</td>
-                        <td class="c">${pssSample(x)}</td></tr>`;
+                        <td class="c">${pssRecv(x)}</td></tr>`;
                 }).join("")}</tbody></table></div>
-            <div class="os-help"><span>Règle : PSS à envoyer ${PSS_AFTER_PSD} jours après la PSD</span><span><span class="os-cm late">date</span>Délai dépassé</span><span>Dates PSS : feuille « Pre Shipment » · le style sort de la liste dès que « PSS Sending » est rempli</span><span>« All OK » = PSD pas encore commencée</span></div>`
-            : `<div class="os-empty">Aucun style en attente de PSS.</div>`;
+            <div class="os-help"><span>Règle : PSS à envoyer ${PSS_AFTER_PSD} jours après la PSD</span><span><span class="os-cm late">date</span>Envoi en retard</span><span>Feuille « Pre Shipment » : PSS Received → PSS Sending → Approval · le style sort de la liste quand toutes ses lignes sont « Approved »</span><span>« All OK » = PSD pas encore commencée</span></div>`
+            : `<div class="os-empty">Aucun PSS en cours.</div>`;
 
         const topHTML = `
             <div class="os-top">
@@ -573,8 +612,8 @@
                 </div>
             </div>
             <div class="os-box" style="margin-bottom:12px">
-                <div class="os-bt">En attente de PSS</div>
-                <div class="os-bs">Styles dont la PSD est passée et dont le shipment sample n'est pas encore envoyé · trié par urgence</div>
+                <div class="os-bt">Suivi des PSS</div>
+                <div class="os-bs">Styles dont la PSD est passée : réception, envoi puis approval du shipment sample · trié par urgence</div>
                 ${pssHTML}
             </div>`;
     }
