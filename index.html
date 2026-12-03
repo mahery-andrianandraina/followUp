@@ -165,7 +165,8 @@
         .db-filter-reset,
         #db-search,
         #db-client-filter,
-        #db-saison-filter {
+        #db-saison-filter,
+        #db-theme-filter {
             color: #0f172a !important;
             background: rgba(255, 255, 255, 0.92) !important;
             border: 1px solid rgba(255, 255, 255, 0.5) !important;
@@ -509,13 +510,16 @@
                                     d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
                             </svg>
                             <input class="db-filter-search" type="search" id="db-search"
-                                placeholder="Rechercher un style, client…" aria-label="Rechercher dans le dashboard" />
+                                placeholder="Rechercher un style, CTL ref, client…" aria-label="Rechercher dans le dashboard" />
                         </div>
                         <select class="db-filter-select" id="db-client-filter" aria-label="Filtrer par client">
                             <option value="">Tous les clients</option>
                         </select>
                         <select class="db-filter-select" id="db-saison-filter" aria-label="Filtrer par saison">
                             <option value="">Toutes les saisons</option>
+                        </select>
+                        <select class="db-filter-select" id="db-theme-filter" aria-label="Filtrer par thème">
+                            <option value="">Tous les thèmes</option>
                         </select>
                         <button class="db-filter-reset" id="db-filter-reset" onclick="resetDashboardFilters()"
                             title="Réinitialiser les filtres">
@@ -729,7 +733,7 @@
     </script>
     <!-- Auth puis App -->
     <script src="js/auth.js?v=20261130_1"></script>
-    <script src="js/app.js?v=20261203_4"></script>
+    <script src="js/app.js?v=20261203_5"></script>
 <script src="js/pss-auto.js?v=20261203_3"></script> 
     <script src="js/artwork.js"></script>
     <script src="js/ordering-ready-alerts.js"></script>
