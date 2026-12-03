@@ -111,15 +111,15 @@
         html body .db-filter-search-wrap svg { color: var(--gt-on-var) !important; width: 20px !important; height: 20px !important; }
         html body .db-filter-search, html body #db-search { background: transparent !important; border: none !important; box-shadow: none !important; color: var(--gt-on) !important; font: 400 15px var(--gt-font) !important; outline: none !important; }
         html body .db-filter-search::placeholder, html body #db-search::placeholder { color: var(--gt-on-var) !important; }
-        html body .db-filter-select, html body #db-client-filter, html body #db-saison-filter, html body .table-card select {
+        html body .db-filter-select, html body #db-client-filter, html body #db-saison-filter, html body #db-theme-filter, html body .table-card select {
             -webkit-appearance: none !important; appearance: none !important; height: 32px !important;
             border-radius: 8px !important; border: 1px solid var(--gt-outline) !important; box-shadow: none !important;
             background: transparent url("${chevron}") no-repeat right 6px center / 20px !important;
             padding: 0 30px 0 12px !important; font: 500 13.5px var(--gt-font) !important; color: var(--gt-on-var) !important;
             cursor: pointer;
         }
-        html body .db-filter-select:hover, html body #db-client-filter:hover, html body #db-saison-filter:hover { background-color: rgba(68,71,70,.06) !important; }
-        html body .db-filter-select.active, html body #db-client-filter.active, html body #db-saison-filter.active {
+        html body .db-filter-select:hover, html body #db-client-filter:hover, html body #db-saison-filter:hover, html body #db-theme-filter:hover { background-color: rgba(68,71,70,.06) !important; }
+        html body .db-filter-select.active, html body #db-client-filter.active, html body #db-saison-filter.active, html body #db-theme-filter.active {
             background: var(--gt-primary-c) url("${chevronOn}") no-repeat right 6px center / 20px !important;
             border-color: var(--gt-primary-c) !important; color: var(--gt-on-primary-c) !important;
         }
@@ -266,10 +266,12 @@
         const s = document.getElementById("db-search");
         const c = document.getElementById("db-client-filter");
         const z = document.getElementById("db-saison-filter");
-        const on = !!((s && s.value.trim()) || (c && c.value) || (z && z.value));
+        const t = document.getElementById("db-theme-filter");
+        const on = !!((s && s.value.trim()) || (c && c.value) || (z && z.value) || (t && t.value));
         r.classList.toggle("gt-on", on);
         if (c) c.classList.toggle("active", !!c.value);
         if (z) z.classList.toggle("active", !!z.value);
+        if (t) t.classList.toggle("active", !!t.value);
     }
 
     // ══════════════════════════════════════════════════════════
@@ -425,7 +427,7 @@
         watch();
         run();
 
-        ["db-search", "db-client-filter", "db-saison-filter"].forEach(id => {
+        ["db-search", "db-client-filter", "db-saison-filter", "db-theme-filter"].forEach(id => {
             const el = document.getElementById(id);
             if (el) { el.addEventListener("input", syncFilterReset); el.addEventListener("change", syncFilterReset); }
         });
