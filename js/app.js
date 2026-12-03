@@ -6208,7 +6208,7 @@ tr.awb-active-row td { background:#fff8ec !important; }
 //CHATBOT WITH FILE UPLOAD
 (function () {
 
-    const API_URL = "https://script.google.com/macros/s/AKfycbytsLltnTWWiXyK3KSrwJPEkffuzShjLEpIO8G2s19gktDuEzqkJCR3Xjhkfxouxvg/exec";
+    const API_URL = "https://script.google.com/macros/s/AKfycbxEXaXV4u0u38-VLroKXWEaNY8Eh5cLdRCjtteUMEG2nkrP21_nh1RGYRTnUPVqm2NO/exec";
     const SESSION_KEY = "aw27_chat_session";
 
     const TOKEN_LIMIT = 128000;
