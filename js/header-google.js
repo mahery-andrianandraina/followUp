@@ -221,7 +221,13 @@
         .hg-tx { flex: 1; min-width: 0; }
         .hg-t1 { font-size: 13.5px; line-height: 18px; color: #1f1f1f; font-weight: 500; }
         .hg-t2 { font-size: 12.5px; line-height: 17px; color: #5f6368; margin-top: 2px; }
-        .hg-t3 { font-size: 11.5px; color: #747775; margin-top: 3px; }
+        .hg-t3 { font-size: 12px; color: #444746; margin-top: 4px; display: flex; gap: 4px; align-items: baseline; }
+        .hg-t3 .ti { font-size: 12px; color: #747775; }
+        .hg-when { flex-shrink: 0; align-self: flex-start; margin-top: 1px; font: 500 11px Roboto, Arial, sans-serif; padding: 3px 8px; border-radius: 10px; white-space: nowrap; }
+        .hg-when.hg-red { background: #fce8e6; color: #c5221f; } .hg-when.hg-amb { background: #fef7e0; color: #b06000; } .hg-when.hg-blu { background: #e8f0fe; color: #0b57d0; }
+        .hg-legend { display: flex; gap: 14px; flex-wrap: wrap; padding: 6px 12px 2px; font-size: 11.5px; color: #5f6368; }
+        .hg-legend span { display: flex; align-items: center; gap: 5px; }
+        .hg-lgd { width: 8px; height: 8px; border-radius: 50%; display: inline-block; flex-shrink: 0; }
         .hg-ok { width: 34px; height: 34px; border-radius: 50%; border: none; background: none; color: #444746; cursor: pointer; font-size: 18px; display: flex; align-items: center; justify-content: center; opacity: 0; flex-shrink: 0; transition: opacity .12s; }
         .hg-it:hover .hg-ok, .hg-ok:focus-visible { opacity: 1; }
         .hg-ok:hover { background: #e6f4ea; color: #137333; }
@@ -495,12 +501,13 @@
     }
 
     function smartGroup(type) {
-        if (/^ord_/.test(type)) return "Ordering";
+        if (/^ord_/.test(type)) return "Commandes d'accessoires (Ordering)";
         if (type === "sc_due_date") return "Style Components";
-        return "PSD & Commitments";
+        if (type === "psd_alert" || type === "pss_wait") return "PSD & PSS";
+        return "SRS & accessoires (commitments)";
     }
     const SMART_ICON = {
-        psd_alert: "ti-calendar-event", srs_alert: "ti-rocket", sewing_alert: "ti-needle-thread", packing_alert: "ti-package",
+        psd_alert: "ti-calendar-event", pss_wait: "ti-truck-delivery", srs_alert: "ti-rocket", sewing_alert: "ti-needle-thread", packing_alert: "ti-package",
         sc_due_date: "ti-components", ord_partial: "ti-package", ord_not_confirmed: "ti-file-alert",
         ord_no_po: "ti-file-alert", ord_no_ready: "ti-calendar-question", ord_ready_late: "ti-clock-exclamation",
         ord_ready_soon: "ti-clock", ord_transit_long: "ti-truck", ord_psd_risk: "ti-calendar-exclamation", ord_artwork: "ti-palette"
@@ -587,11 +594,11 @@
         if (_tab === "smart") {
             const counts = { danger: 0, warn: 0, info: 0 };
             smart.forEach(a => { counts[a.severity] = (counts[a.severity] || 0) + 1; });
-            const LBL = { all: "Toutes", danger: "Critiques", warn: "Attention", info: "À clôturer" };
+            const LBL = { all: "Toutes", danger: "En retard", warn: "Bientôt", info: "À confirmer" };
             chips = Object.keys(LBL).filter(k => k === "all" || counts[k])
                 .map(k => `<button class="hg-chip ${_flt === k ? "on" : ""}" data-flt="${k}">${LBL[k]}${k === "all" ? "" : " · " + counts[k]}</button>`).join("");
             const shown = smart.filter(a => _flt === "all" || a.severity === _flt);
-            const order = ["PSD & Commitments", "Style Components", "Ordering"];
+            const order = ["PSD & PSS", "SRS & accessoires (commitments)", "Commandes d'accessoires (Ordering)", "Style Components"];
             order.forEach(gname => {
                 const items = shown.filter(a => smartGroup(a.type) === gname);
                 if (!items.length) return;
@@ -604,15 +611,17 @@
                     <div class="hg-it" data-row="${i}" role="button" tabindex="0">
                         <div class="hg-ic ${cls}"><i class="ti ${SMART_ICON[a.type] || "ti-alert-triangle"}" aria-hidden="true"></i></div>
                         <div class="hg-tx">
-                            <div class="hg-t1">${esc(a.title)}</div>
-                            <div class="hg-t2">${esc(a.action)}</div>
-                            <div class="hg-t3">${esc(typeLbl)}${a.client ? " · " + esc(a.client) : ""}</div>
+                            <div class="hg-t1">${esc(a.headline || a.title)}</div>
+                            <div class="hg-t2">${esc(a.sub || [a.style, a.client].filter(Boolean).join(" · "))}</div>
+                            <div class="hg-t3"><i class="ti ti-arrow-right" aria-hidden="true"></i> ${esc(a.action)}</div>
                         </div>
+                        ${a.when ? `<span class="hg-when ${cls}">${esc(a.when)}</span>` : ""}
                         <button class="hg-ok" data-done="${i}" data-tip="Marquer comme traitée" aria-label="Marquer comme traitée"><i class="ti ti-check" aria-hidden="true"></i></button>
                     </div>`;
                 });
             });
             if (!shown.length) list = `<div class="hg-empty"><i class="ti ti-circle-check" aria-hidden="true"></i>Tout est à jour</div>`;
+            else list = `<div class="hg-legend"><span><b class="hg-lgd" style="background:#d93025"></b>En retard</span><span><b class="hg-lgd" style="background:#f9ab00"></b>Bientôt</span><span><b class="hg-lgd" style="background:#1a73e8"></b>Arrivé, à confirmer</span></div>` + list;
             foot = `<span>${smart.length} alerte${smart.length > 1 ? "s" : ""} active${smart.length > 1 ? "s" : ""}</span>
                     <button class="hg-ob" data-act="table">Ouvrir le tableau</button>`;
         } else {
