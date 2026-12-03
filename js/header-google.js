@@ -514,7 +514,7 @@
     };
 
     function updateCounts() {
-        const s = smartAlerts().length;
+        const s = SHOW_SMART ? smartAlerts().length : 0;
         const g = globalGroups().reduce((n, x) => n + x.items.length, 0);
         const total = s + g;
         const b = document.getElementById("hg-bell-count");
@@ -527,7 +527,7 @@
         const np = document.getElementById("hg-np");
         if (np && np.classList.contains("open")) {
             if (_tab === "smart") renderPanel();
-            else {   // « Par menu » : on met juste à jour les compteurs des onglets
+            else if (SHOW_SMART) {   // « Par menu » : on met juste à jour les compteurs des onglets
                 const ems = np.querySelectorAll(".hg-tab em");
                 if (ems[0]) ems[0].textContent = s;
                 if (ems[1]) ems[1].textContent = g;
@@ -539,7 +539,11 @@
     // ══════════════════════════════════════════════════════════
     //  PANNEAU NOTIFICATIONS
     // ══════════════════════════════════════════════════════════
-    let _tab = "smart", _flt = "all";
+    // Notifications « Intelligentes » désactivées : la cloche n'affiche que les notifications « Par menu ».
+    // (Les alertes intelligentes restent calculées pour Statistiques et le tableau des alertes.)
+    // Mettre à true pour les réafficher.
+    const SHOW_SMART = false;
+    let _tab = SHOW_SMART ? "smart" : "global", _flt = "all";
 
     function ensurePanel() {
         if (document.getElementById("hg-np")) return;
@@ -568,6 +572,7 @@
         closeLauncher();
         ensurePanel();
         if (tab) { _tab = tab; _flt = "all"; }
+        if (!SHOW_SMART) _tab = "global";
         positionPanel();
         renderPanel();
         document.getElementById("hg-np").classList.add("open");
@@ -585,7 +590,7 @@
     function renderPanel() {
         const p = document.getElementById("hg-np");
         if (!p) return;
-        const smart = smartAlerts();
+        const smart = SHOW_SMART ? smartAlerts() : [];
         const groups = globalGroups();
         const gCount = groups.reduce((n, x) => n + x.items.length, 0);
         _rows = [];
@@ -638,10 +643,10 @@
                 ${_tab === "smart" && smart.length ? `<button class="hg-tbtn" data-act="all">Tout marquer traité</button>` : ""}
                 <button class="hg-x" data-act="close" aria-label="Fermer"><i class="ti ti-x" aria-hidden="true"></i></button>
             </div>
-            <div class="hg-tabs" role="tablist">
+            ${SHOW_SMART ? `<div class="hg-tabs" role="tablist">
                 <button class="hg-tab ${_tab === "smart" ? "on" : ""}" data-tab="smart" role="tab">Intelligentes<em>${smart.length}</em></button>
                 <button class="hg-tab ${_tab === "global" ? "on" : ""}" data-tab="global" role="tab">Par menu<em>${gCount}</em></button>
-            </div>
+            </div>` : ""}
             ${chips ? `<div class="hg-chips">${chips}</div>` : ""}
             ${list === "__GND__" ? `<div class="hg-list gnd-body" id="gnd-body"></div>` : `<div class="hg-list">${list}</div>`}
             <div class="hg-np-f">${foot}</div>`;
@@ -675,7 +680,7 @@
         if (e.target.closest(".gnd-row-clickable")) { setTimeout(closePanel, 0); return; }
         const t = e.target.closest("[data-tab],[data-flt],[data-done],[data-act],[data-row]");
         if (!t) return;
-        if (t.dataset.tab) { _tab = t.dataset.tab; _flt = "all"; renderPanel(); return; }
+        if (t.dataset.tab) { _tab = SHOW_SMART ? t.dataset.tab : "global"; _flt = "all"; renderPanel(); return; }
         if (t.dataset.flt) { _flt = t.dataset.flt; renderPanel(); return; }
         if (t.dataset.done !== undefined) {
             e.stopPropagation();
