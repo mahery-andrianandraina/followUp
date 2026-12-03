@@ -1293,6 +1293,8 @@ function renderDashboard() {
 
                     return '<div class="dbs-sc dbs-sc-v2" style="animation-delay:' + delay + 'ms"' +
                         ' data-style="' + esc((r["Cust Style Ref"] || "").toLowerCase()) + '"' +
+                        ' data-ctl="' + esc((r.CTLStyleRef || r["CTL Style Ref"] || "").toLowerCase()) + '"' +
+                        ' data-theme="' + esc(String(r["Theme"] || "").trim().toLowerCase()) + '"' +
                         ' data-desc="' + esc((r["Theme"] || r["Style Type"] || "").toLowerCase()) + '"' +
                         ' data-fabric="' + esc((r["FABRIC"] || "").toLowerCase()) + '"' +
                         ' data-client="' + esc((r.Client || r["Coll"] || "").toLowerCase()) + '"' +
@@ -5747,7 +5749,7 @@ function _refreshDashboardIntelligence() {
 }
 
 // ─── Dashboard Filters ────────────────────────────────────────
-let _dbFilterState = { search: "", client: "", saison: "" };
+let _dbFilterState = { search: "", client: "", saison: "", theme: "" };
 
 function populateDashboardFilters() {
     const details = state.data.details || [];
@@ -5757,6 +5759,15 @@ function populateDashboardFilters() {
     const clientSel = document.getElementById("db-client-filter");
     const saisonSel = document.getElementById("db-saison-filter");
     if (!clientSel || !saisonSel) return;
+
+    // Filtre THEME (colonne Theme de Details)
+    const themeSel = document.getElementById("db-theme-filter");
+    if (themeSel) {
+        const themes = [...new Set(details.map(r => String(r["Theme"] || "").trim()).filter(Boolean))].sort();
+        const prevTheme = themeSel.value;
+        themeSel.innerHTML = '<option value="">Tous les thèmes</option>' +
+            themes.map(t => `<option value="${esc(t)}" ${t === prevTheme ? "selected" : ""}>${esc(t)}</option>`).join("");
+    }
 
     const prevClient = clientSel.value;
     const prevSaison = saisonSel.value;
@@ -5787,10 +5798,18 @@ function setupDashboardFilters() {
         saisonEl.classList.toggle("active", !!saisonEl.value);
         applyDashboardFilters();
     });
+    const themeEl = document.getElementById("db-theme-filter");
+    if (themeEl) themeEl.addEventListener("change", () => {
+        _dbFilterState.theme = themeEl.value.trim().toLowerCase();
+        themeEl.classList.toggle("active", !!themeEl.value);
+        applyDashboardFilters();
+    });
 }
 
 function resetDashboardFilters() {
-    _dbFilterState = { search: "", client: "", saison: "" };
+    _dbFilterState = { search: "", client: "", saison: "", theme: "" };
+    const themeEl = document.getElementById("db-theme-filter");
+    if (themeEl) { themeEl.value = ""; themeEl.classList.remove("active"); }
     const searchEl = document.getElementById("db-search");
     const clientEl = document.getElementById("db-client-filter");
     const saisonEl = document.getElementById("db-saison-filter");
@@ -5801,7 +5820,10 @@ function resetDashboardFilters() {
 }
 
 function applyDashboardFilters() {
-    const { search, client, saison } = _dbFilterState;
+    const { search, client, saison, theme } = _dbFilterState;
+    // Recherche aussi par code CTL : espaces, tirets et underscores ignorés (« orb 14319s » = « ORB14319S »)
+    const _n = v => String(v || "").replace(/[\s\-_]/g, "");
+    const searchN = _n(search);
     const ds = document.getElementById("dashboard-screen");
     if (!ds) return;
 
@@ -5836,17 +5858,21 @@ function applyDashboardFilters() {
             let anyCardVisible = false;
 
             styleCards.forEach(card => {
+                const themeOk = !theme || (card.dataset.theme || "") === theme;
                 if (!search) {
-                    card.classList.remove("db-hidden");
-                    anyCardVisible = true;
+                    card.classList.toggle("db-hidden", !themeOk);
+                    if (themeOk) anyCardVisible = true;
                     return;
                 }
                 const styleVal = (card.dataset.style || "");
+                const ctlVal = (card.dataset.ctl || "");
                 const descVal = (card.dataset.desc || "");
                 const fabricVal = (card.dataset.fabric || "");
                 const clientVal = (card.dataset.client || "");
-                const combined = styleVal + " " + descVal + " " + fabricVal + " " + clientVal;
-                if (combined.includes(search)) {
+                const combined = styleVal + " " + ctlVal + " " + descVal + " " + fabricVal + " " + clientVal;
+                const searchOk = combined.includes(search)
+                    || (searchN && (_n(styleVal).includes(searchN) || _n(ctlVal).includes(searchN)));
+                if (searchOk && themeOk) {
                     card.classList.remove("db-hidden");
                     anyCardVisible = true;
                 } else {
@@ -5860,14 +5886,14 @@ function applyDashboardFilters() {
                 grp.classList.toggle("db-hidden", !hasVisible);
             });
 
-            if (!anyCardVisible && search) {
+            if (!anyCardVisible && (search || theme)) {
                 cb.classList.add("db-hidden");
             } else {
                 anyClientVisible = true;
             }
         });
 
-        if (!anyClientVisible && (client || search)) {
+        if (!anyClientVisible && (client || search || theme)) {
             block.classList.add("db-hidden");
         } else {
             anyVisible = true;
@@ -5876,7 +5902,7 @@ function applyDashboardFilters() {
 
     // Show/hide no results message
     let noResultsEl = ds.querySelector(".db-no-results");
-    if (!anyVisible && (search || client || saison)) {
+    if (!anyVisible && (search || client || saison || theme)) {
         if (!noResultsEl) {
             noResultsEl = document.createElement("div");
             noResultsEl.className = "db-no-results";
