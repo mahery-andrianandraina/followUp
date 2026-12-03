@@ -7,8 +7,11 @@
 //  distinguer des lignes saisies à la main (Source vide / « Manuel »).
 //
 //  • « All OK » / « In House » dans PSD ne sont pas des dates → ignorés.
-//  • Une seule ligne auto par style (on vérifie Style = CTL ref
-//    ou Description = Cust Style Ref dans Pre Shipment).
+//  • Couleurs : Details n'a pas de colonne couleur. Elles sont prises dans
+//    Sample et Ordering (lignes du même style, code CTL) → une ligne par couleur.
+//    Aucune couleur trouvée → une seule ligne, couleur vide à compléter.
+//  • Si le style a déjà au moins une ligne dans Pre Shipment (Style = CTL ref
+//    ou Description = Cust Style Ref), rien n'est ajouté.
 //  • Déclenché après chaque chargement / actualisation des données.
 // ══════════════════════════════════════════════════════════════
 (function () {
@@ -37,6 +40,22 @@
             return a > 12 ? new Date(+m[3], b - 1, a) : new Date(+m[3], a - 1, b);
         }
         return null;
+    }
+
+    // Couleurs connues d'un style, d'après Sample et Ordering (sans doublon)
+    function colorsOf(ctl, cust) {
+        const st = window.state;
+        const keys = [ctl, cust].filter(Boolean).map(norm);
+        const seen = new Map();
+        [...(st?.data?.sample || []), ...(st?.data?.ordering || [])].forEach(x => {
+            const sty = norm(x.Style), desc = norm(x.Description);
+            if (!keys.includes(sty) && !keys.includes(desc)) return;
+            String(x.Color || "").split(/[\/,;]+/).map(c => c.trim()).filter(Boolean).forEach(c => {
+                const k = c.toUpperCase();
+                if (!seen.has(k)) seen.set(k, c.toUpperCase());
+            });
+        });
+        return [...seen.values()];
     }
 
     function stylesToCreate() {
@@ -77,23 +96,25 @@
         try {
             for (const t of todo) {
                 const fr = t.psd.toLocaleDateString("fr-FR", { day: "2-digit", month: "short", year: "numeric" });
-                const data = {
-                    Source:      "Auto",
-                    Saison:      t.r.SEASON || t.r["Full Season"] || "",
-                    Client:      t.r.Client || "",
-                    Style:       t.ctl || t.cust,
-                    Description: t.cust,
-                    Color:       "",
-                    PSD:         iso(t.psd),
-                    Comments:    `Créée automatiquement : PSD dépassée (${fr})`
-                };
-                try {
-                    await window.sendRequest("CREATE", { data }, SHEET_KEY);
-                    _created.add(t.id);
-                    ok++;
-                } catch (e) {
-                    console.warn("[PSS auto] Création impossible pour", data.Style, e);
-                    _created.add(t.id);   // ne pas réessayer en boucle pendant cette session
+                const colors = colorsOf(t.ctl, t.cust);
+                _created.add(t.id);   // ne pas réessayer en boucle pendant cette session
+                for (const color of (colors.length ? colors : [""])) {
+                    const data = {
+                        Source:      "Auto",
+                        Saison:      t.r.SEASON || t.r["Full Season"] || "",
+                        Client:      t.r.Client || "",
+                        Style:       t.ctl || t.cust,
+                        Description: t.cust,
+                        Color:       color,
+                        PSD:         iso(t.psd),
+                        Comments:    `Créée automatiquement : PSD dépassée (${fr})` + (color ? "" : " · couleur à compléter")
+                    };
+                    try {
+                        await window.sendRequest("CREATE", { data }, SHEET_KEY);
+                        ok++;
+                    } catch (e) {
+                        console.warn("[PSS auto] Création impossible pour", data.Style, color, e);
+                    }
                 }
             }
         } finally {
