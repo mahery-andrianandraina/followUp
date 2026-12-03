@@ -6215,7 +6215,15 @@ tr.awb-active-row td { background:#fff8ec !important; }
     const WARN_AT = 0.75;
     const CRITICAL_AT = 0.90;
 
-    const GROQ_SVG = `<svg width="14" height="14" viewBox="0 0 100 100" fill="none" xmlns="http://www.w3.org/2000/svg"><circle cx="50" cy="50" r="48" fill="#f55036"/><path d="M50 22C34.5 22 22 34.5 22 50C22 65.5 34.5 78 50 78C57.5 78 64.2 75 69.2 70.2L62 63C58.8 66 54.6 68 50 68C40 68 32 60 32 50C32 40 40 32 50 32C59.1 32 66.5 38.8 67.8 47.5H50V57.5H78.5C78.8 55.1 79 52.6 79 50C79 34.5 66.5 22 50 22Z" fill="white"/></svg>`;
+    // Icône neutre "IA" (étincelle) — le nom du service qui a répondu s'affiche à côté
+    const GROQ_SVG = `<svg width="15" height="15" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><defs><linearGradient id="fuAiG" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#4285f4"/><stop offset="1" stop-color="#9b72cb"/></linearGradient></defs><path fill="url(#fuAiG)" d="M12 2c.5 4.9 3.1 7.5 8 8-4.9.5-7.5 3.1-8 8-.5-4.9-3.1-7.5-8-8 4.9-.5 7.5-3.1 8-8z"/></svg>`;
+    // Service IA qui a réellement répondu (renvoyé par le script : Gemini, Groq ou Mistral)
+    let aiProvider = "Gemini";
+    function setAiProvider(name) {
+        if (!name) return;
+        aiProvider = String(name);
+        const f = document.getElementById("fu-ai-name"); if (f) f.textContent = aiProvider;
+    }
 
     const SUGGESTIONS = [
         { icon: `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#1a6bbf" stroke-width="2" stroke-linecap="round"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>`, text: "Quelles sont les échantillons en attente d'approbation ?" },
@@ -6398,7 +6406,7 @@ tr.awb-active-row td { background:#fff8ec !important; }
     .fu-bot-row { display: flex; align-items: flex-end; gap: 7px; }
     .fu-groq-avatar {
       width: 26px; height: 26px; border-radius: 8px;
-      background: #fff3f0; border: 1px solid rgba(245,80,54,0.25);
+      background: #f0f4ff; border: 1px solid rgba(66,133,244,0.25);
       flex-shrink: 0; display: flex; align-items: center; justify-content: center;
       margin-bottom: 16px;
     }
@@ -6460,7 +6468,7 @@ tr.awb-active-row td { background:#fff8ec !important; }
 
     .fu-msg-meta { display: flex; align-items: center; gap: 5px; padding: 0 3px; }
     .fu-msg-time { font-size: 10px; color: #9ab3cc; }
-    .fu-groq-tag { font-size: 10px; color: #f55036; font-weight: 500; }
+    .fu-groq-tag { font-size: 10px; color: #1a73e8; font-weight: 500; }
     .fu-check { font-size: 10px; color: #90caf9; }
 
     .fu-cursor {
@@ -6588,7 +6596,7 @@ tr.awb-active-row td { background:#fff8ec !important; }
       display: flex; align-items: center; justify-content: center; gap: 4px;
     }
     #fu-footer-groq span { font-size: 9.5px; color: #b0c8e0; }
-    #fu-footer-groq .groq-name { color: #f55036; font-weight: 600; }
+    #fu-footer-groq .groq-name { color: #1a73e8; font-weight: 600; }
 
     @keyframes fu-hover-bot { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-3px); } }
     @keyframes fu-blink-eyes { 0%, 94%, 98% { transform: scaleY(1); } 96% { transform: scaleY(0.1); } }
@@ -6750,7 +6758,7 @@ tr.awb-active-row td { background:#fff8ec !important; }
         </div>
         <div id="fu-footer-groq">
           <span>Propulsé par</span>
-          <span class="groq-name">Groq</span>
+          <span class="groq-name" id="fu-ai-name">Gemini</span>
         </div>
       </div>
     </div>
@@ -7011,6 +7019,7 @@ tr.awb-active-row td { background:#fff8ec !important; }
                 body: JSON.stringify({ prompt: `Fais un résumé compact en français de cette conversation.\nGarde uniquement : les refs importantes, les statuts clés, les alertes, les décisions prises.\nMax 10 lignes. Ce résumé servira de mémoire pour la suite.`, context: extractPageData(), history: chatHistory })
             });
             const data = await res.json(); typingEl.remove();
+            setAiProvider(data?.provider);
             const summary = data?.candidates?.[0]?.content?.parts?.[0]?.text || "Résumé indisponible.";
             messagesEl.innerHTML = "";
             chatHistory = [{ role: "assistant", content: "📝 **Résumé :**\n" + summary }];
@@ -7096,6 +7105,7 @@ Rules:
             .then(r => r.json())
             .then(data => {
                 document.getElementById("fu-typing")?.remove();
+                setAiProvider(data?.provider);
                 const welcomeMsg = data?.candidates?.[0]?.content?.parts?.[0]?.text
                     || `${greeting} **${userName}** 👋 — Module **${activeModule}**. Que souhaitez-vous savoir ?`;
                 streamBotMessage(welcomeMsg, () => { chatHistory.push({ role: "assistant", content: welcomeMsg }); saveSession(); updateContextBanner(); });
@@ -7154,7 +7164,7 @@ Rules:
         msg.appendChild(cursor);
         row.appendChild(avatar); row.appendChild(msg);
         const meta = document.createElement("div"); meta.className = "fu-msg-meta";
-        meta.innerHTML = `<span class="fu-msg-time">${getTime()}</span><span style="color:#ccc">·</span><span class="fu-groq-tag">via Groq</span>`;
+        meta.innerHTML = `<span class="fu-msg-time">${getTime()}</span><span style="color:#ccc">·</span><span class="fu-groq-tag">via ${aiProvider}</span>`;
         wrap.appendChild(row); wrap.appendChild(meta);
         messagesEl.appendChild(wrap); messagesEl.scrollTop = messagesEl.scrollHeight;
 
@@ -7177,7 +7187,7 @@ Rules:
         const msg = document.createElement("div"); msg.className = "fu-msg bot"; msg.innerHTML = renderText(text);
         row.appendChild(avatar); row.appendChild(msg);
         const meta = document.createElement("div"); meta.className = "fu-msg-meta";
-        meta.innerHTML = `<span class="fu-msg-time">${getTime()}</span><span style="color:#ccc">·</span><span class="fu-groq-tag">via Groq</span>`;
+        meta.innerHTML = `<span class="fu-msg-time">${getTime()}</span><span style="color:#ccc">·</span><span class="fu-groq-tag">via ${aiProvider}</span>`;
         wrap.appendChild(row); wrap.appendChild(meta);
         messagesEl.appendChild(wrap); messagesEl.scrollTop = messagesEl.scrollHeight; return wrap;
     }
@@ -7362,6 +7372,7 @@ Rules:
 
             const data = await res.json(); typingEl.remove();
 
+            setAiProvider(data?.provider);
             if (data.error) { addBotMessage("❌ Erreur : " + data.error); return; }
             const reply = data?.candidates?.[0]?.content?.parts?.[0]?.text || null;
             if (!reply) { addBotMessage("⚠️ Réponse vide. Vérifiez la console."); console.warn("Structure inattendue :", JSON.stringify(data)); return; }
