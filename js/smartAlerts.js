@@ -44,7 +44,8 @@
         seenStorageKey:    "aw27_sa_seen_v1", // mémoire des alertes déjà vues (types manuels)
 
         // Types qui ne disparaissent JAMAIS tout seuls : clic « ✓ Fait » obligatoire
-        manualTypes: ["psd_alert", "sewing_alert", "packing_alert", "ord_partial"],
+        manualTypes: ["sewing_alert", "packing_alert", "ord_partial"],
+        pssAfterPsdDays:   4,     // le PSS (shipment sample) doit partir X jours après la PSD
         // Les autres types (srs_alert, sc_due_date) se ferment automatiquement
         // quand la valeur passe à "In House".
 
@@ -621,94 +622,124 @@
             return parseDate(val, "DMY");
         }
 
-        const COMMIT_FIELDS = [
-            { key: "PSD",          label: "PSD",           type: "psd_alert"     },
-            { key: "SRS_Launching",label: "SRS Launching", type: "srs_alert"     },
-            { key: "Sewing_Trims", label: "Sewing Trims",  type: "sewing_alert"  },
-            { key: "Packing_Trims",label: "Packing Trims", type: "packing_alert" }
+        // ── Règles métier (identiques à Statistiques / PSD Commitment) ─────────
+        //  • PSD : « All OK » = PSD pas encore commencée → aucune alerte.
+        //          PSD dans ≤ 3 j → « PSD bientôt ».
+        //          PSD passée → ce n'est PAS un retard : « En attente du PSS » (PSS dû PSD + 4 j),
+        //          l'alerte disparaît dès que « PSS Sending » est rempli dans Pre Shipment.
+        //  • SRS Launching : date passée = SRS lancé → aucune alerte. Date dans ≤ 3 j → « SRS à lancer ».
+        //  • Sewing / Packing : date dépassée = accessoires en retard. In House → « Arrivé, à confirmer ».
+        const today0d = () => { const t = new Date(); t.setHours(0, 0, 0, 0); return t; };
+        const dDiff = d => { const x = new Date(d); x.setHours(0, 0, 0, 0); return Math.round((x - today0d()) / 86400000); };
+        const plural = n => (n > 1 ? "s" : "");
+        const shortD = d => d.toLocaleDateString("fr-FR", { day: "2-digit", month: "short" });
+        const whenTxt = n => n < 0 ? `${-n} j de retard` : n === 0 ? "aujourd'hui" : n === 1 ? "demain" : `dans ${n} j`;
+
+        const preShip = st.preShipment || [];
+        const pssSent = row => {
+            const keys = [row.CTLStyleRef, row["Cust Style Ref"], row.Style].filter(Boolean).map(normKey);
+            return preShip.some(x => keys.includes(normKey(x.Style)) && String(x["PSS Sending"] || "").trim());
+        };
+
+        const TRIM_FIELDS = [
+            { key: "Sewing_Trims",  label: "Sewing",  type: "sewing_alert"  },
+            { key: "Packing_Trims", label: "Packing", type: "packing_alert" }
         ];
 
         details.forEach(row => {
             const styleCode = String(row["Cust Style Ref"] || row.Style || "").trim();
             const client    = String(row.Client || row["Coll"] || "").trim();
+            const ctl       = String(row.CTLStyleRef || "").trim();
             if (!styleCode) return;
+            const sub = [styleCode, ctl, client].filter(Boolean).join(" · ");
+            const common = { style: styleCode, client, sub, rowIndex: row._rowIndex, sheet: "details" };
 
-            COMMIT_FIELDS.forEach(field => {
-                const raw    = String(row[field.key] || "").trim();
-                const manual = isManualType(field.type);
-                const group  = `${field.type}|${normKey(styleCode)}`;
+            // ── PSD ──
+            const psdRaw = String(row.PSD || "").trim();
+            const psd = !isClosedValue(psdRaw) ? parseCommitDate(psdRaw) : null;
+            if (psd) {
+                const n = dDiff(psd);
+                if (n >= 0 && n <= 3) {
+                    alerts.push({ ...common,
+                        key: `psd_alert|${normKey(styleCode)}|${normKey(psdRaw)}`, type: "psd_alert", severity: "warn",
+                        title: `${styleCode} — PSD ${whenTxt(n)}`,
+                        headline: n === 0 ? "La PSD commence aujourd'hui" : `La PSD commence ${whenTxt(n)}`,
+                        when: shortD(psd),
+                        details: [`PSD : ${fmtDate(psd)}`],
+                        action: "Vérifier que tout est prêt : accessoires In House, PPS approuvé",
+                        icon: "clock", urgency: n });
+                } else if (n < 0 && !pssSent(row)) {
+                    const due = new Date(psd); due.setDate(due.getDate() + CONFIG.pssAfterPsdDays);
+                    const left = dDiff(due);
+                    alerts.push({ ...common,
+                        key: `pss_wait|${normKey(styleCode)}|${normKey(psdRaw)}`, type: "pss_wait",
+                        severity: left < 0 ? "danger" : "warn",
+                        title: `${styleCode} — En attente PSS (PSD il y a ${-n} j)`,
+                        headline: left < 0 ? `PSS en retard de ${-left} jour${plural(-left)}`
+                                : left === 0 ? "PSS à envoyer aujourd'hui"
+                                : `PSS à envoyer ${whenTxt(left)}`,
+                        when: `PSD il y a ${-n} j`,
+                        details: [`PSD : ${fmtDate(psd)} (il y a ${-n} j)`, `PSS à envoyer le ${fmtDate(due)} (PSD + ${CONFIG.pssAfterPsdDays} j)`],
+                        action: "Envoyer le shipment sample, puis remplir « PSS Sending » dans Pre Shipment",
+                        icon: left < 0 ? "alert" : "clock", urgency: left });
+                }
+            }
+
+            // ── SRS Launching : seulement s'il reste à lancer bientôt ──
+            const srsRaw = String(row.SRS_Launching || "").trim();
+            const srs = srsRaw && !isClosedValue(srsRaw) ? parseCommitDate(srsRaw) : null;
+            if (srs) {
+                const n = dDiff(srs);
+                if (n >= 0 && n <= 3) {
+                    alerts.push({ ...common,
+                        key: `srs_alert|${normKey(styleCode)}|${normKey(srsRaw)}`, type: "srs_alert", severity: "warn",
+                        title: `${styleCode} — SRS à lancer ${whenTxt(n)}`,
+                        headline: n === 0 ? "SRS à lancer aujourd'hui" : `SRS à lancer ${whenTxt(n)}`,
+                        when: shortD(srs),
+                        details: [`SRS Launching : ${fmtDate(srs)}`],
+                        action: "Lancer le SRS à temps",
+                        icon: "clock", urgency: n });
+                }
+            }
+
+            // ── Accessoires Sewing / Packing ──
+            TRIM_FIELDS.forEach(field => {
+                const raw   = String(row[field.key] || "").trim();
+                const group = `${field.type}|${normKey(styleCode)}`;
                 if (!raw) return;
 
                 if (isClosedValue(raw)) {
-                    // AUTO : In House / ALL OK → l'alerte disparaît toute seule
-                    if (!manual) return;
-
-                    // MANUEL : si ce style était en alerte et pas encore clôturé,
-                    // on affiche "À clôturer" jusqu'au clic « ✓ Fait »
+                    // Arrivé : visible « à confirmer » si l'alerte avait été vue, jusqu'au clic ✓
                     const seen = _seenMap[group];
                     if (!seen || seen.closed) return;
-
-                    alerts.push({
-                        key:      `${group}|inhouse|${normKey(seen.date)}`,
-                        group,
-                        type:     field.type,
-                        severity: "info",
-                        style:    styleCode,
-                        client,
-                        title:    `${styleCode} — ${field.label} ${/^all\s*ok/i.test(raw) ? "ALL OK" : "In House"} · à clôturer`,
-                        details:  [
-                            `Échéance suivie : ${fmtDate(parseCommitDate(seen.date) || seen.date)}`,
-                            `✅ Passé « ${raw} » dans le Sheet`
-                        ],
-                        action:   `Vérifier ${field.label} puis cliquer « ✓ Fait » pour clôturer`,
-                        icon:     "check",
-                        rowIndex: row._rowIndex,
-                        sheet:    "details"
-                    });
+                    alerts.push({ ...common,
+                        key: `${group}|inhouse|${normKey(seen.date)}`, group, type: field.type, severity: "info",
+                        title: `${styleCode} — Accessoires ${field.label} arrivés · à confirmer`,
+                        headline: `Accessoires ${field.label} arrivés (${/^all\s*ok/i.test(raw) ? "All OK" : "In House"})`,
+                        when: "à confirmer",
+                        details: [`Date suivie : ${fmtDate(parseCommitDate(seen.date) || seen.date)}`, `Passé « ${raw} » dans le Sheet`],
+                        action: "Vérifier la réception, puis cliquer ✓ pour retirer l'alerte",
+                        icon: "check" });
                     return;
                 }
 
                 const d = parseCommitDate(raw);
                 if (!d) return;
-
-                const today = new Date(); today.setHours(0,0,0,0);
-                d.setHours(0,0,0,0);
-                const diff = Math.round((d - today) / 86400000);
-
-                if (diff > 3) return; // Plus de 3 jours → pas d'alerte
-
-                if (manual) rememberSeen(group, raw);
-
-                const isPast  = diff < 0;
-                const isToday = diff === 0;
-
-                const severity = isPast ? "danger" : "warn";
-                const diffStr  = isPast
-                    ? `${Math.abs(diff)}j de retard`
-                    : isToday ? "Aujourd'hui !"
-                    : `dans ${diff}j`;
-
-                alerts.push({
-                    key:      `${group}|${normKey(raw)}`,
-                    group:    manual ? group : null,
-                    type:     field.type,
-                    severity,
-                    style:    styleCode,
-                    client,
-                    title:    `${styleCode} — ${field.label} ${diffStr}`,
-                    details:  [
-                        `${field.label} : ${fmtDate(d)}`,
-                        isPast ? "⚠️ Date dépassée — action urgente requise"
-                               : isToday ? "🔔 Échéance aujourd'hui"
-                               : `📅 Échéance dans ${diff} jour${diff > 1 ? "s" : ""}`
-                    ],
-                    action:   isPast
-                        ? `Traiter ${field.label} immédiatement (${Math.abs(diff)}j de retard)`
-                        : `Préparer ${field.label} avant le ${fmtDate(d)}`,
-                    icon:     isPast ? "alert" : "clock",
-                    rowIndex: row._rowIndex,
-                    sheet:    "details"
-                });
+                const n = dDiff(d);
+                if (n > 3) return;
+                rememberSeen(group, raw);
+                alerts.push({ ...common,
+                    key: `${group}|${normKey(raw)}`, group, type: field.type,
+                    severity: n < 0 ? "danger" : "warn",
+                    title: `${styleCode} — ${field.label} Trims ${whenTxt(n)}`,
+                    headline: n < 0 ? `Accessoires ${field.label} en retard de ${-n} jour${plural(-n)}`
+                            : n === 0 ? `Accessoires ${field.label} attendus aujourd'hui`
+                            : `Accessoires ${field.label} attendus ${whenTxt(n)}`,
+                    when: shortD(d),
+                    details: [`${field.label} Trims : ${fmtDate(d)}`],
+                    action: n < 0 ? "Relancer le fournisseur et mettre à jour la date"
+                                  : "Vérifier que la livraison est en route",
+                    icon: n < 0 ? "alert" : "clock", urgency: n });
             });
         });
 
@@ -749,6 +780,11 @@
                 style:    styleRef,
                 client:   "",
                 title:    `${styleRef} — ${composant} : Due Date ${diffStr}`,
+                headline: isPast ? `${composant} en retard de ${Math.abs(diff)} jour${Math.abs(diff) > 1 ? "s" : ""}`
+                        : isToday ? `${composant} attendu aujourd'hui` : `${composant} attendu dans ${diff} j`,
+                sub:      [styleRef, row["Status"] ? "Statut : " + row["Status"] : ""].filter(Boolean).join(" · "),
+                when:     d.toLocaleDateString("fr-FR", { day: "2-digit", month: "short" }),
+                urgency:  diff,
                 details:  [
                     `Composant : ${composant}`,
                     `Statut actuel : ${row["Status"] || "—"}`,
@@ -870,6 +906,9 @@
                 styles:   g.styles.concat(g.ctls),
                 client:   g.client,
                 title:    `${poLabel} · ${label} — ${title}`,
+                headline: `${g.trim || "Accessoire"} — ${title}`,
+                sub:      [styleTxt, poLabel, g.supplier].filter(Boolean).join(" · "),
+                when:     g.ready ? "Ready " + g.ready.toLocaleDateString("fr-FR", { day: "2-digit", month: "short" }) : "",
                 details:  details.filter(Boolean),
                 action, icon,
                 urgency:  urgency ?? 0,
@@ -998,7 +1037,7 @@
                 atRisk.sort((a, b) => a.psdDiff - b.psdDiff);
                 const first = atRisk[0];
                 alerts.push(base("ord_psd_risk", first.psdDiff <= C.psdDangerDays ? "danger" : "warn",
-                    first.psdDiff < 0 ? `PSD dépassée, trim non livré`
+                    first.psdDiff < 0 ? `PSD commencée, pas encore livré`
                                       : `Risque PSD dans ${first.psdDiff}j`,
                     [
                         ...atRisk.map(x => `${x.info.cust || x.info.ctl} : PSD ${fmtDate(x.info.psd)}`),
@@ -1408,7 +1447,8 @@
     };
 
     const TYPE_LABELS = {
-        psd_alert:    "PSD",
+        psd_alert:    "PSD bientôt",
+        pss_wait:     "En attente PSS",
         srs_alert:    "SRS Launching",
         sewing_alert: "Sewing Trims",
         packing_alert:"Packing Trims",
