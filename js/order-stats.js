@@ -136,8 +136,8 @@
         .os-gh { font-size: 12px; font-weight: 500; color: #444746; padding: 12px 4px 6px; display: flex; align-items: center; gap: 8px; position: sticky; top: 0; background: #fff; z-index: 1; }
         .os-gh .c { font-weight: 400; color: #5f6368; }
         .os-gh.late { color: #c5221f; }
-        .os-row { display: flex; align-items: center; gap: 12px; padding: 8px 6px; border-radius: 12px; cursor: pointer; }
-        .os-row:hover { background: #f0f4f9; }
+        .os-row { display: flex; align-items: center; gap: 12px; padding: 8px 6px; border-radius: 12px; }
+
         .os-date { width: 46px; flex-shrink: 0; text-align: center; border-radius: 10px; padding: 4px 0; background: #f0f4f9; }
         .os-date .d { font-size: 18px; line-height: 20px; font-weight: 500; color: #1f1f1f; }
         .os-date .m { font-size: 11px; color: #5f6368; text-transform: lowercase; }
@@ -287,10 +287,7 @@
             const k = e.target.closest("[data-os]");
             if (!k) return;
             if (k.dataset.os === "alerts" && window.openHGNotifications) window.openHGNotifications("smart");
-            if (k.dataset.os === "row" && typeof window.navigateToRow === "function") {
-                closeStats();
-                window.navigateToRow("details", +k.dataset.row);
-            }
+            // Clic sur une ligne / cellule : aucune action (plus de redirection vers Details)
         });
         return sc;
     }
@@ -372,7 +369,7 @@
             const row = x => {
                 const st = x.r["Cust Style Ref"] || x.r.Style || "—";
                 const sub = [x.r.CTLStyleRef || x.r["CTL Style Ref"], x.r.Client || x.r.Coll, opts.sub ? opts.sub(x.r) : ""].filter(Boolean).join(" · ");
-                return `<div class="os-row ${cls(x.n)}" data-os="row" data-row="${x.r._rowIndex}" role="button" tabindex="0" data-tip="Ouvrir ${esc(st)} dans Details">
+                return `<div class="os-row ${cls(x.n)}" data-os="row" data-row="${x.r._rowIndex}">
                     <div class="os-date"><div class="d">${x.d.getDate()}</div><div class="m">${x.d.toLocaleDateString("fr-FR", { month: "short" }).replace(".", "")}</div></div>
                     <div class="os-st"><div class="n">${esc(st)}</div><div class="s">${esc(sub)}</div></div>
                     <span class="os-cd ${cls(x.n)}">${cd(x.n)}</span>
@@ -383,7 +380,7 @@
             if (done.length) {
                 html += `<div class="os-gh">${opts.doneTitle || "Terminé"}<span class="c">· ${done.length}</span></div>` + done.map(r => {
                     const st = r["Cust Style Ref"] || r.Style || "—";
-                    return `<div class="os-row" data-os="row" data-row="${r._rowIndex}" role="button" tabindex="0">
+                    return `<div class="os-row" data-os="row" data-row="${r._rowIndex}">
                         <div class="os-date">${opts.doneIcon || `<div class="d" style="color:#137333">✓</div><div class="m">ok</div>`}</div>
                         <div class="os-st"><div class="n">${esc(st)}</div><div class="s">${esc([r.CTLStyleRef, r.Client].filter(Boolean).join(" · "))}</div></div>
                         <span class="os-cd ${opts.doneCls || "done"}">${esc(String(opts.raw(r)).trim())}</span></div>`;
@@ -473,7 +470,7 @@
                 </thead>
                 <tbody>${prepShown.map(x => {
                     const st = x.r["Cust Style Ref"] || x.r.Style || "—";
-                    return `<tr class="click" data-os="row" data-row="${x.r._rowIndex}" data-tip="Ouvrir ${esc(st)} dans Details">
+                    return `<tr data-os="row" data-row="${x.r._rowIndex}">
                         <td class="stk"><b style="font-weight:500">${esc(st)}</b><span class="sub">${esc([x.r.CTLStyleRef, x.r.Client || x.r.Coll].filter(Boolean).join(" · "))}</span></td>
                         <td>${psdCell(x)}</td>
                         ${PREP_COMMITS.map(c => c.text
@@ -527,7 +524,7 @@
                 <thead><tr><th>Style</th><th>Statut</th><th>PSD</th><th class="c">Depuis la PSD</th><th class="c">PSS à envoyer le</th><th class="c">PSS reçu</th></tr></thead>
                 <tbody>${pssRows.map(x => {
                     const st = x.r["Cust Style Ref"] || x.r.Style || "—";
-                    return `<tr class="click" data-os="row" data-row="${x.r._rowIndex}" data-tip="Ouvrir ${esc(st)} dans Details">
+                    return `<tr data-os="row" data-row="${x.r._rowIndex}">
                         <td><b style="font-weight:500">${esc(st)}</b><span class="sub">${esc([x.r.CTLStyleRef, x.r.Client || x.r.Coll].filter(Boolean).join(" · "))}</span></td>
                         <td><span class="os-pss-tag ${x.left < 0 ? "late" : ""}">🔔 En attente PSS</span></td>
                         <td>${fmtShort(x.psd)}</td>
@@ -555,7 +552,7 @@
             sc.innerHTML = topHTML + `
             <div class="os-box" style="margin-bottom:12px">
                 <div class="os-bt">PSD Commitment</div>
-                <div class="os-bs">${prepShown.length}${q ? ` sur ${prepRows.length}` : ""} style${prepShown.length > 1 ? "s" : ""} sans PSD passée · commitments dans l'ordre de l'Excel (PPS Approval → Comments → Leadtime Prod.) · trié par PSD la plus proche · clic sur une ligne pour ouvrir le style</div>
+                <div class="os-bs">${prepShown.length}${q ? ` sur ${prepRows.length}` : ""} style${prepShown.length > 1 ? "s" : ""} sans PSD passée · commitments dans l'ordre de l'Excel (PPS Approval → Comments → Leadtime Prod.) · trié par PSD la plus proche</div>
                 ${prepHTML}
             </div>`;
             return;
@@ -577,7 +574,7 @@
             </div>
             <div class="os-box" style="margin-bottom:12px">
                 <div class="os-bt">En attente de PSS</div>
-                <div class="os-bs">Styles dont la PSD est passée et dont le shipment sample n'est pas encore envoyé · trié par urgence · clic sur une ligne pour ouvrir le style</div>
+                <div class="os-bs">Styles dont la PSD est passée et dont le shipment sample n'est pas encore envoyé · trié par urgence</div>
                 ${pssHTML}
             </div>`;
     }
