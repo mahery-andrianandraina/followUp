@@ -10,6 +10,9 @@
 //  • Couleurs : Details n'a pas de colonne couleur. Elles sont prises dans
 //    Sample et Ordering (lignes du même style, code CTL) → une ligne par couleur.
 //    Aucune couleur trouvée → une seule ligne, couleur vide à compléter.
+//  • Destinations : chaque couleur est créée 3 fois (HEADQUARTERS, MAURITIUS, ARRAS).
+//    Les lignes Auto déjà existantes sans destination sont complétées :
+//    la ligne reçoit HEADQUARTERS et les 2 autres destinations sont ajoutées.
 //  • Si le style a déjà au moins une ligne dans Pre Shipment (Style = CTL ref
 //    ou Description = Cust Style Ref), rien n'est ajouté.
 //  • Déclenché après chaque chargement / actualisation des données.
@@ -18,6 +21,8 @@
     "use strict";
 
     const SHEET_KEY = "preship";
+    // Une ligne PSS par destination (pour chaque couleur)
+    const DESTINATIONS = ["HEADQUARTERS", "MAURITIUS", "ARRAS"];
     let _running = false;
     const _created = new Set();   // évite les doublons pendant la session
 
@@ -58,6 +63,32 @@
         return [...seen.values()];
     }
 
+    const _filled = new Set();
+    // Copie propre d'une ligne (sans champs internes de l'app, dates au format AAAA-MM-JJ)
+    function cleanRow(r) {
+        const o = {};
+        Object.keys(r).forEach(k => {
+            if (k.startsWith("_")) return;
+            const v = r[k];
+            o[k] = v instanceof Date ? iso(v) : (/^\d{4}-\d{2}-\d{2}T/.test(String(v || "")) ? iso(new Date(v)) : v);
+        });
+        return o;
+    }
+    // Lignes Auto (créées avant l'ajout des destinations) dont la Destination est vide
+    function autoRowsWithoutDestination() {
+        const ps = window.state?.data?.[SHEET_KEY] || [];
+        const out = [];
+        ps.forEach(row => {
+            if (!/^auto/i.test(String(row.Source || "")) || String(row.Destination || "").trim() || !row._rowIndex) return;
+            const id = norm(row.Style) + "|" + norm(row.Color) + "|" + row._rowIndex;
+            if (_filled.has(id)) return;
+            const sameDest = ps.filter(x => norm(x.Style) === norm(row.Style) && norm(x.Color) === norm(row.Color))
+                .map(x => String(x.Destination || "").trim().toUpperCase()).filter(Boolean);
+            out.push({ id, row, missing: DESTINATIONS.slice(1).filter(d => !sameDest.includes(d)) });
+        });
+        return out;
+    }
+
     function stylesToCreate() {
         const st = window.state;
         const details = st?.data?.details || [];
@@ -89,31 +120,51 @@
         if (!window.GOOGLE_APPS_SCRIPT_URL || window.GOOGLE_APPS_SCRIPT_URL === "YOUR_WEB_APP_URL_HERE") return;
 
         const todo = stylesToCreate();
-        if (!todo.length) return;
+        const fill = autoRowsWithoutDestination();
+        if (!todo.length && !fill.length) return;
 
         _running = true;
         let ok = 0;
         try {
+            // 1. Lignes Auto existantes sans destination → HEADQUARTERS + copies MAURITIUS / ARRAS
+            for (const f of fill) {
+                try {
+                    const { _rowIndex, ...rest } = f.row;
+                    await window.sendRequest("UPDATE", { rowIndex: _rowIndex, data: { Destination: DESTINATIONS[0] } }, SHEET_KEY);
+                    ok++;
+                    for (const dest of f.missing) {
+                        await window.sendRequest("CREATE", { data: { ...cleanRow(rest), Destination: dest } }, SHEET_KEY);
+                        ok++;
+                    }
+                } catch (e) {
+                    console.warn("[PSS auto] Complétion des destinations impossible pour", f.row.Style, e);
+                }
+                _filled.add(f.id);
+            }
+
             for (const t of todo) {
                 const fr = t.psd.toLocaleDateString("fr-FR", { day: "2-digit", month: "short", year: "numeric" });
                 const colors = colorsOf(t.ctl, t.cust);
                 _created.add(t.id);   // ne pas réessayer en boucle pendant cette session
                 for (const color of (colors.length ? colors : [""])) {
-                    const data = {
-                        Source:      "Auto",
-                        Saison:      t.r.SEASON || t.r["Full Season"] || "",
-                        Client:      t.r.Client || "",
-                        Style:       t.ctl || t.cust,
-                        Description: t.cust,
-                        Color:       color,
-                        PSD:         iso(t.psd),
-                        Comments:    `Créée automatiquement : PSD dépassée (${fr})` + (color ? "" : " · couleur à compléter")
-                    };
-                    try {
-                        await window.sendRequest("CREATE", { data }, SHEET_KEY);
-                        ok++;
-                    } catch (e) {
-                        console.warn("[PSS auto] Création impossible pour", data.Style, color, e);
+                    for (const dest of DESTINATIONS) {
+                        const data = {
+                            Source:      "Auto",
+                            Saison:      t.r.SEASON || t.r["Full Season"] || "",
+                            Client:      t.r.Client || "",
+                            Style:       t.ctl || t.cust,
+                            Description: t.cust,
+                            Color:       color,
+                            PSD:         iso(t.psd),
+                            Destination: dest,
+                            Comments:    `Créée automatiquement : PSD dépassée (${fr})` + (color ? "" : " · couleur à compléter")
+                        };
+                        try {
+                            await window.sendRequest("CREATE", { data }, SHEET_KEY);
+                            ok++;
+                        } catch (e) {
+                            console.warn("[PSS auto] Création impossible pour", data.Style, color, dest, e);
+                        }
                     }
                 }
             }
@@ -123,7 +174,7 @@
 
         if (ok) {
             if (typeof window.showToast === "function") {
-                window.showToast(`⚡ ${ok} ligne${ok > 1 ? "s" : ""} PSS ajoutée${ok > 1 ? "s" : ""} automatiquement dans Pre Shipment (PSD dépassée)`, "info", 5000);
+                window.showToast(`⚡ Pre Shipment : ${ok} ligne${ok > 1 ? "s" : ""} PSS créée${ok > 1 ? "s" : ""} ou complétée${ok > 1 ? "s" : ""} automatiquement (PSD dépassée · 3 destinations)`, "info", 5000);
             }
             // Recharger en silence pour récupérer les nouvelles lignes (avec leur numéro de ligne)
             if (typeof window.fetchAllData === "function") setTimeout(() => window.fetchAllData(), 800);
