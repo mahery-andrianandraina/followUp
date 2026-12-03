@@ -3584,6 +3584,8 @@ function _ensureTestingCols(m) {
 //      + RESULT vide                                    → relancer le fournisseur pour le résultat
 //   4. RESULT renseigné (APPROVED / REJECTED)            → aucune notification
 //  Sample pas encore envoyé (SENDING DATE vide)          → aucune notification
+//  Seulement pour le fournisseur INTERTEK (TUVSUD n'a ni TRF ni confirmation) → autres : aucune notification
+const TESTING_ALERT_SUPPLIERS = ["INTERTEK"];
 function _isTestingMenu(cfg) {
     const lbl = String(cfg.label || "").toLowerCase();
     return lbl.includes("testing") || (cfg.cols || []).some(c => /^trf\s*date$/i.test(String(c.label || "").trim()));
@@ -3603,6 +3605,8 @@ function _collectTestingAlerts(key, cfg, rows) {
     const has = (r, k) => !!(k && r[k] !== undefined && r[k] !== null && String(r[k]).trim());
     const items = [];
     rows.forEach(r => {
+        const sup = K.supp ? String(r[K.supp] || "").trim().toUpperCase() : "";
+        if (!TESTING_ALERT_SUPPLIERS.some(x => sup.includes(x))) return;   // règle réservée à INTERTEK
         if (!has(r, K.sending)) return;                 // sample pas encore envoyé
         if (has(r, K.result)) return;                   // résultat connu → rien
         const style = (K.style && r[K.style]) || "—";
