@@ -94,9 +94,10 @@
         const s = document.createElement("style");
         s.id = "hg-styles";
         s.textContent = `
-        /* Anciens boutons masqués (toujours présents dans la page) */
+        /* Anciens boutons masqués (toujours présents dans la page).
+           #fu-chatbot-btn n'est plus masqué : le badge MaherIA reste visible en bas à droite. */
         #chat-fab, #btn-notif-global, #btn-topbar-settings, #topbar-settings-btn, #sa-bell-btn,
-        #sc-actions-menu-wrapper, .header-right > .btn-header, #fu-chatbot-btn, #todo-fab,
+        #sc-actions-menu-wrapper, .header-right > .btn-header, #todo-fab,
         #todo-signal-bubble {
             display: none !important;
         }
