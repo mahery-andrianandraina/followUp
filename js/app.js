@@ -553,6 +553,7 @@ async function fetchAllData() {
             let changed = false;
             migrated.forEach(m => {
                 if (m.custom) {
+                    if (_ensureTestingCols(m)) changed = true;
                     registerCustomMenu(m, false);
                 } else if (SHEET_CONFIG[m.key] && (m.key === "details" || m.key === "sample" || m.key === "ordering")) {
                     // Surcharge et fusion des colonnes pour les menus fixes
@@ -3554,6 +3555,97 @@ const ICONS = {
     beaker: `<svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor" width="14" height="14"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19.428 15.428a2 2 0 00-1.022-.547l-2.387-.477a6 6 0 00-3.86.517l-.318.158a6 6 0 01-3.86.517L6.05 15.21a2 2 0 00-1.806.547M8 4h8l-1 1v5.172a2 2 0 00.586 1.414l5 5c1.26 1.26.367 3.414-1.415 3.414H4.828c-1.782 0-2.674-2.154-1.414-3.414l5-5A2 2 0 009 10.172V5L8 4z"/></svg>`
 };
 
+// ─── TESTING : colonnes nécessaires à la règle de notification ────
+// Ajoute SENDING DATE (après SUPPLIER) et RESULT (liste APPROVED / REJECTED),
+// et aligne CONFIRMATION sur l'en-tête réel du Sheet « CONFIRMATION DATE ».
+// Retourne true si le menu a été modifié (il est alors ré-enregistré).
+function _ensureTestingCols(m) {
+    if (!m || !_isTestingMenu(m)) return false;
+    const cols = m.cols || (m.cols = []);
+    const before = JSON.stringify(cols);
+    const idx = re => cols.findIndex(c => re.test(String(c.label || "").trim()));
+    const ci = idx(/^confirmation$/i);
+    if (ci !== -1) cols[ci] = { ...cols[ci], key: "CONFIRMATION DATE", label: "CONFIRMATION DATE" };
+    if (idx(/^sending\s*date$/i) === -1) {
+        const si = idx(/^supplier$/i);
+        cols.splice(si === -1 ? cols.length : si + 1, 0, { key: "SENDING DATE", label: "SENDING DATE", type: "date", required: false });
+    }
+    const ri = idx(/^result$/i);
+    const resultCol = { key: "RESULT", label: "RESULT", type: "select", options: ["", "APPROVED", "REJECTED"], required: false };
+    if (ri === -1) cols.push(resultCol); else cols[ri] = { ...cols[ri], ...resultCol, key: cols[ri].key };
+    return JSON.stringify(cols) !== before;
+}
+
+// ─── TESTING : règle dédiée ─────────────────────────────────────
+//  Pour un sample déjà envoyé (SENDING DATE remplie) :
+//   1. TRF DATE vide                                    → envoyer le TRF
+//   2. TRF remplie + CONFIRMATION DATE vide             → relancer le fournisseur pour la confirmation
+//   3. Confirmation remplie + REPORT DUE DATE dépassée
+//      + RESULT vide                                    → relancer le fournisseur pour le résultat
+//   4. RESULT renseigné (APPROVED / REJECTED)            → aucune notification
+//  Sample pas encore envoyé (SENDING DATE vide)          → aucune notification
+function _isTestingMenu(cfg) {
+    const lbl = String(cfg.label || "").toLowerCase();
+    return lbl.includes("testing") || (cfg.cols || []).some(c => /^trf\s*date$/i.test(String(c.label || "").trim()));
+}
+function _collectTestingAlerts(key, cfg, rows) {
+    const col = re => { const c = (cfg.cols || []).find(c => re.test(String(c.label || "").trim())); return c ? c.key : null; };
+    const K = {
+        style:   col(/^style$/i),
+        desc:    col(/^desc/i),
+        supp:    col(/^supplier|^fournisseur/i),
+        sending: col(/^sending\s*date$|^send(ing)?$|^date\s*envoi/i),
+        trf:     col(/^trf(\s*date)?$/i),
+        conf:    col(/^confirmation(\s*date)?$/i),
+        due:     col(/^report\s*due\s*date$|^due\s*date$/i),
+        result:  col(/^result(at)?$|^résultat$/i)
+    };
+    const has = (r, k) => !!(k && r[k] !== undefined && r[k] !== null && String(r[k]).trim());
+    const items = [];
+    rows.forEach(r => {
+        if (!has(r, K.sending)) return;                 // sample pas encore envoyé
+        if (has(r, K.result)) return;                   // résultat connu → rien
+        const style = (K.style && r[K.style]) || "—";
+        const desc = K.desc && r[K.desc] ? String(r[K.desc]) : "";
+        const supp = K.supp && r[K.supp] ? String(r[K.supp]) : "";
+        const title0 = [style, desc].filter(Boolean).join(" · ");
+        const suppTxt = supp ? ` (${supp})` : "";
+        const base = { style, client: supp, sheet: key, rowIndex: r._rowIndex };
+
+        if (!has(r, K.trf)) {
+            items.push({ ...base,
+                dotCls: "dot-send", tagCls: "tag-send",
+                tagLabel: `${ICONS.mail} TRF à envoyer`,
+                title: `${title0} — sample envoyé, TRF pas encore envoyé`,
+                action: `Envoyer le TRF au laboratoire${suppTxt}`,
+                meta: `Sample envoyé le ${_fmtDate(r[K.sending])}${supp ? " · " + supp : ""}`,
+                urgency: "mid" });
+            return;
+        }
+        if (!has(r, K.conf)) {
+            items.push({ ...base,
+                dotCls: "dot-nopo", tagCls: "tag-nopo",
+                tagLabel: `${ICONS.clipboard} Confirmation manquante`,
+                title: `${title0} — TRF envoyé, pas de confirmation`,
+                action: `Relancer le fournisseur pour la confirmation${suppTxt}`,
+                meta: `TRF du ${_fmtDate(r[K.trf])}${supp ? " · " + supp : ""}`,
+                urgency: "mid" });
+            return;
+        }
+        if (has(r, K.due) && _daysDiff(r[K.due]) < 0) {
+            const days = Math.abs(_daysDiff(r[K.due]));
+            items.push({ ...base,
+                dotCls: "dot-late", tagCls: "tag-late",
+                tagLabel: `${ICONS.beaker} Résultat en retard ${days}j`,
+                title: `${title0} — Report Due Date dépassée de ${days}j, résultat non reçu`,
+                action: `Relancer le fournisseur pour le résultat${suppTxt}`,
+                meta: `Report Due Date : ${_fmtDate(r[K.due])} · Confirmé le ${_fmtDate(r[K.conf])}`,
+                urgency: days >= 7 ? "high" : "mid" });
+        }
+    });
+    return items;
+}
+
 function collectAllAlerts() {
     const all = {};
 
@@ -3828,6 +3920,12 @@ function collectAllAlerts() {
         const menuLabelLower = cfg.label.toLowerCase();
         // Care Label → traité par son bloc dédié, skip ici
         if (det.isCareLabel) return;
+        // TESTING → règle dédiée (voir _collectTestingAlerts)
+        if (_isTestingMenu(cfg)) {
+            const tItems = _collectTestingAlerts(key, cfg, rows);
+            if (tItems.length) all[key] = { label: cfg.label, items: tItems };
+            return;
+        }
         const isBulk = menuLabelLower.includes("bulk") || menuLabelLower.includes("shade");
         const isTrimsDevo = det.isTrimsDevo;
         const isFabricDevo = det.isFabricDevo;
