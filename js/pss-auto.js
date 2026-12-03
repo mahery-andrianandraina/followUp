@@ -1,0 +1,115 @@
+// ══════════════════════════════════════════════════════════════
+//  ORCHESTRA — Lignes PSS automatiques (feuille « Pre Shipment »)
+//
+//  Règle : dès que la PSD d'un style (Details › PSD) est dépassée,
+//  une ligne est ajoutée automatiquement dans Pre Shipment si ce style
+//  n'en a pas encore. Elle est marquée Source = « Auto » pour la
+//  distinguer des lignes saisies à la main (Source vide / « Manuel »).
+//
+//  • « All OK » / « In House » dans PSD ne sont pas des dates → ignorés.
+//  • Une seule ligne auto par style (on vérifie Style = CTL ref
+//    ou Description = Cust Style Ref dans Pre Shipment).
+//  • Déclenché après chaque chargement / actualisation des données.
+// ══════════════════════════════════════════════════════════════
+(function () {
+    "use strict";
+
+    const SHEET_KEY = "preship";
+    let _running = false;
+    const _created = new Set();   // évite les doublons pendant la session
+
+    const norm = v => String(v || "").replace(/[\s\-_]/g, "").toLowerCase();
+    const pad = n => String(n).padStart(2, "0");
+    const iso = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+
+    function parseD(v) {
+        if (!v) return null;
+        if (v instanceof Date) return isNaN(v) ? null : v;
+        const s = String(v).trim();
+        if (/^(all\s*ok|in\s*house)/i.test(s)) return null;
+        let m = s.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+        if (m) return new Date(+m[1], +m[2] - 1, +m[3]);
+        if (/^\d{4}-\d{2}-\d{2}T/.test(s)) { const d = new Date(s); return isNaN(d) ? null : d; }
+        m = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+        if (m) {
+            const a = +m[1], b = +m[2];
+            // J/M/AAAA si le jour > 12, sinon M/J/AAAA (format du Sheet)
+            return a > 12 ? new Date(+m[3], b - 1, a) : new Date(+m[3], a - 1, b);
+        }
+        return null;
+    }
+
+    function stylesToCreate() {
+        const st = window.state;
+        const details = st?.data?.details || [];
+        const ps = st?.data?.[SHEET_KEY] || st?.data?.preShipment || [];
+        const today = new Date(); today.setHours(0, 0, 0, 0);
+
+        const existing = new Set();
+        ps.forEach(x => { if (x.Style) existing.add(norm(x.Style)); if (x.Description) existing.add(norm(x.Description)); });
+
+        return details.map(r => {
+            const psd = parseD(r.PSD);
+            if (!psd) return null;
+            const p0 = new Date(psd); p0.setHours(0, 0, 0, 0);
+            if (p0 > today) return null;                        // PSD pas encore passée
+            const ctl = String(r.CTLStyleRef || "").trim();
+            const cust = String(r["Cust Style Ref"] || "").trim();
+            const id = norm(ctl || cust);
+            if (!id || _created.has(id)) return null;
+            if ((ctl && existing.has(norm(ctl))) || (cust && existing.has(norm(cust)))) return null;
+            return { r, psd: p0, id, ctl, cust };
+        }).filter(Boolean);
+    }
+
+    async function run() {
+        if (_running) return;
+        const st = window.state;
+        if (!st?._loadedOnce || !st?.data?.details?.length) return;
+        if (typeof window.sendRequest !== "function") return;
+        if (!window.GOOGLE_APPS_SCRIPT_URL || window.GOOGLE_APPS_SCRIPT_URL === "YOUR_WEB_APP_URL_HERE") return;
+
+        const todo = stylesToCreate();
+        if (!todo.length) return;
+
+        _running = true;
+        let ok = 0;
+        try {
+            for (const t of todo) {
+                const fr = t.psd.toLocaleDateString("fr-FR", { day: "2-digit", month: "short", year: "numeric" });
+                const data = {
+                    Source:      "Auto",
+                    Saison:      t.r.SEASON || t.r["Full Season"] || "",
+                    Client:      t.r.Client || "",
+                    Style:       t.ctl || t.cust,
+                    Description: t.cust,
+                    Color:       "",
+                    PSD:         iso(t.psd),
+                    Comments:    `Créée automatiquement : PSD dépassée (${fr})`
+                };
+                try {
+                    await window.sendRequest("CREATE", { data }, SHEET_KEY);
+                    _created.add(t.id);
+                    ok++;
+                } catch (e) {
+                    console.warn("[PSS auto] Création impossible pour", data.Style, e);
+                    _created.add(t.id);   // ne pas réessayer en boucle pendant cette session
+                }
+            }
+        } finally {
+            _running = false;
+        }
+
+        if (ok) {
+            if (typeof window.showToast === "function") {
+                window.showToast(`⚡ ${ok} ligne${ok > 1 ? "s" : ""} PSS ajoutée${ok > 1 ? "s" : ""} automatiquement dans Pre Shipment (PSD dépassée)`, "info", 5000);
+            }
+            // Recharger en silence pour récupérer les nouvelles lignes (avec leur numéro de ligne)
+            if (typeof window.fetchAllData === "function") setTimeout(() => window.fetchAllData(), 800);
+        }
+    }
+
+    // Après chaque recalcul des alertes (= après chaque chargement / actualisation)
+    document.addEventListener("sa:updated", () => setTimeout(run, 1200));
+    window.runPssAuto = run;
+})();
