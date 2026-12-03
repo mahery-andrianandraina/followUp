@@ -6208,7 +6208,7 @@ tr.awb-active-row td { background:#fff8ec !important; }
 //CHATBOT WITH FILE UPLOAD
 (function () {
 
-    const API_URL = "https://script.google.com/macros/s/AKfycbxyPlc_GAfH0OBhB4qYAR1yWML-C9axIXU9VRe_6Rhce5NVYf-qxA4Ikux7ZcXFo_uU/exec";
+    const API_URL = "https://script.google.com/macros/s/AKfycbygGkvcJKSPDU_cDJNmBWy7nW86CQul_6SDLbCBjVMHPZq-1PY7jSgaCPd30gV8xBbj/exec";
     const SESSION_KEY = "aw27_chat_session_v2";
 
     const TOKEN_LIMIT = 128000;
@@ -6222,11 +6222,11 @@ tr.awb-active-row td { background:#fff8ec !important; }
         return `<svg width="${size}" height="${size}" viewBox="0 0 40 40" xmlns="http://www.w3.org/2000/svg"><defs><linearGradient id="${id}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#4285F4"/><stop offset=".6" stop-color="#9B72CB"/><stop offset="1" stop-color="#D96570"/></linearGradient></defs><circle cx="20" cy="20" r="19.2" fill="#fff"/><g fill="none" stroke-width="3.2"><path d="M20 2.4A17.6 17.6 0 0 1 37.6 20" stroke="#EA4335"/><path d="M37.6 20A17.6 17.6 0 0 1 20 37.6" stroke="#FBBC04"/><path d="M20 37.6A17.6 17.6 0 0 1 2.4 20" stroke="#34A853"/><path d="M2.4 20A17.6 17.6 0 0 1 20 2.4" stroke="#4285F4"/></g><path d="M11.2 27.5V13.2h2.9l5.9 8.1 5.9-8.1h2.9v14.3h-3.2v-9l-5.6 7.6-5.6-7.6v9z" fill="url(#${id})"/><path class="fu-spark" d="M31.5 5.2c.3 2.9 1.8 4.4 4.7 4.7-2.9.3-4.4 1.8-4.7 4.7-.3-2.9-1.8-4.4-4.7-4.7 2.9-.3 4.4-1.8 4.7-4.7z" fill="#4285F4" stroke="#fff" stroke-width="1.2" paint-order="stroke"/></svg>`;
     }
     // Petite description de la version IA (intro + infobulle)
-    const MAHERY_AI_DESC = "MaherIA — mon jumeau numérique de suivi de commandes : une version interactive de Mahery ANDRIANANDRAINA, propulsée par l'IA, qui connaît ORCHESTRA et ses règles.";
+    const MAHERY_AI_DESC = "MaherIA — le jumeau numérique de suivi de commandes de Mahery ANDRIANANDRAINA : une version interactive de Mahery ANDRIANANDRAINA, propulsée par l'IA, qui connaît ORCHESTRA et ses règles.";
     const MAHERY_AI_INTRO = {
-        subtitle: "Mon jumeau numérique de suivi de commandes",
-        desc: "Une version numérique interactive de Mahery ANDRIANANDRAINA, propulsée par l'intelligence artificielle et intégrée à ORCHESTRA. Elle reprend ma façon de suivre les commandes, mes règles de travail et mon style de communication : direct, précis, sans rien inventer.",
-        tagline: "Bien plus qu'un assistant : mon regard de merchandiser, disponible à tout moment.",
+        subtitle: "le jumeau numérique de Mahery ANDRIANANDRAINA",
+        desc: "Une version numérique interactive, propulsée par l'intelligence artificielle et intégrée à ORCHESTRA. Elle reprend sa façon de suivre les commandes, ses règles de travail et son style de communication : direct, précis, sans rien inventer.",
+        tagline: "Bien plus qu'un assistant : son regard de merchandiser, disponible à tout moment.",
         invite: "Posez-lui vos questions sur les PO et Ready Dates, les samples et approbations, les PSD et PSS, les tests labo ou les accessoires — ou joignez un fichier Excel, PDF ou image. Elle analyse les données de votre page et vous dit quoi relancer, quoi envoyer et ce qui est en retard."
     };
     const GROQ_SVG = MAHERY_AVATAR(26);
@@ -6601,7 +6601,7 @@ tr.awb-active-row td { background:#fff8ec !important; }
     #fu-intro {
       position: absolute; inset: 0; z-index: 20; background: #fff;
       display: flex; flex-direction: column; align-items: center; justify-content: center;
-      gap: 14px; padding: 32px; text-align: center; cursor: pointer;
+      gap: 14px; padding: 32px; text-align: center; overflow-y: auto; justify-content: safe center;
     }
     #fu-intro.hide { animation: fu-intro-out .55s cubic-bezier(.4,0,.2,1) forwards; }
     @keyframes fu-intro-out { to { opacity: 0; transform: scale(1.04); visibility: hidden; } }
@@ -6636,7 +6636,15 @@ tr.awb-active-row td { background:#fff8ec !important; }
       animation: fu-load 6.2s 1.8s linear both;
     }
     @keyframes fu-load { from { transform: scaleX(0); } to { transform: scaleX(1); } }
-    .fu-intro-skip { position: relative; font-size: 11.5px; color: #80868b; animation: fu-hello-in .5s 2.2s both; }
+    .fu-intro-actions { position: relative; display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; margin-top: 8px; animation: fu-hello-in .6s 2.2s both; }
+    .fu-intro-btn {
+      font-family: 'Google Sans', Roboto, sans-serif; font-size: 14px; font-weight: 500;
+      padding: 10px 22px; border-radius: 99px; cursor: pointer;
+      border: 1px solid #c4c7c5; background: #fff; color: #0b57d0; transition: background .15s, box-shadow .15s, transform .15s;
+    }
+    .fu-intro-btn:hover { background: #f0f4f9; }
+    .fu-intro-btn.primary { border: none; color: #fff; background: linear-gradient(90deg, #4285f4, #9b72cb, #d96570); background-size: 200% 100%; animation: fu-flow 4s linear infinite; box-shadow: 0 4px 14px rgba(66,133,244,.3); }
+    .fu-intro-btn.primary:hover { transform: translateY(-1px); box-shadow: 0 6px 18px rgba(66,133,244,.4); }
     @media (max-width: 480px) {
       #fu-chatbot-panel { width: 100vw; height: 100dvh; border-radius: 0; }
     }
@@ -6644,7 +6652,7 @@ tr.awb-active-row td { background:#fff8ec !important; }
     document.head.appendChild(style);
 
     document.body.insertAdjacentHTML("beforeend", `
-    <button id="fu-chatbot-btn" title="MaherIA — l'IA qui a du mahery">
+    <button id="fu-chatbot-btn" title="MaherIA — Suivi mahery, zéro oubli">
       <div id="fu-notif-badge"></div>
       ${MAHERY_AVATAR(34)}
     </button>
@@ -6658,7 +6666,7 @@ tr.awb-active-row td { background:#fff8ec !important; }
           <div id="fu-online-dot-wrap"></div>
         </div>
         <div id="fu-header-info">
-          <div id="fu-header-title" title="${MAHERY_AI_DESC}"><span>Maher<span class="fu-ia-grad">IA</span></span> <span class="fu-ai-chip">l'IA qui a du mahery</span></div>
+          <div id="fu-header-title" title="${MAHERY_AI_DESC}"><span>Maher<span class="fu-ia-grad">IA</span></span> <span class="fu-ai-chip">Suivi mahery, zéro oubli</span></div>
           <div id="fu-header-sub">version IA de Mahery ANDRIANANDRAINA · <span id="fu-module-name">…</span></div>
         </div>
         <button id="fu-reset-btn" title="Nouvelle conversation">
@@ -7026,55 +7034,72 @@ tr.awb-active-row td { background:#fff8ec !important; }
     // ── Ouverture ─────────────────────────────────────────────────
     btn.onclick = () => {
         panel.classList.add("open"); fuBackdrop.classList.add("open");
-        setTimeout(() => input.focus(), 250);
         badge.style.display = "none";
         refreshModuleBadge();
-        if (!hasOpened) {
-            hasOpened = true;
-            playIntro();
-            const session = loadSession();
-            if (session && session.messages && session.messages.length > 0) {
-                session.messages.forEach(html => {
-                    const div = document.createElement("div");
-                    div.innerHTML = html;
-                    if (div.firstChild) messagesEl.appendChild(div.firstChild);
-                });
-                chatHistory = session.history || [];
-                messagesEl.scrollTop = messagesEl.scrollHeight;
-                addDivider("Session restaurée"); updateContextBanner(); return;
-            }
-            startWelcome();
-        }
+        playIntro();   // écran de bienvenue à CHAQUE ouverture
     };
 
-    // ── Intro animée : seulement à la 1re ouverture du chatbot (par session) ──
+    // Restaure la conversation enregistrée (si elle existe) — utilisé par « Continuer »
+    function restoreSessionIfAny() {
+        if (messagesEl.children.length) return true;          // déjà affichée
+        const session = loadSession();
+        if (session && session.messages && session.messages.length > 0) {
+            session.messages.forEach(html => {
+                const div = document.createElement("div");
+                div.innerHTML = html;
+                if (div.firstChild) messagesEl.appendChild(div.firstChild);
+            });
+            chatHistory = session.history || [];
+            messagesEl.scrollTop = messagesEl.scrollHeight;
+            addDivider("Conversation reprise"); updateContextBanner();
+            return true;
+        }
+        return false;
+    }
+    function hasConversation() {
+        if (messagesEl.querySelector(".fu-msg-wrap")) return true;
+        const s = loadSession();
+        return !!(s && s.messages && s.messages.length);
+    }
+
+    // ── Écran de bienvenue (à chaque ouverture) ───────────────────
+    //  L'utilisateur choisit : « Nouvelle conversation » ou « Continuer la conversation »
     function playIntro() {
         const intro = document.getElementById("fu-intro");
         if (!intro) return;
-        try { if (sessionStorage.getItem("fu_intro_seen")) return; sessionStorage.setItem("fu_intro_seen", "1"); } catch (e) { }
         const hour = new Date().getHours();
         const hello = hour < 12 ? "Bonjour" : hour < 18 ? "Bon après-midi" : "Bonsoir";
         const name = getUserName();
+        const canContinue = hasConversation();
         intro.innerHTML = `
           <div class="fu-intro-logo">${MAHERY_AVATAR(96)}</div>
           <div class="fu-intro-hello">${hello}${name && name !== "vous" ? ", " + name : ""}</div>
           <div class="fu-intro-name">Je suis <b>Maher<span class="fu-ia-grad">IA</span></b> · ${MAHERY_AI_INTRO.subtitle}</div>
-          <div class="fu-intro-slogan">L'IA qui a du <i>mahery</i> 💪 <span>(« fort » en malgache)</span></div>
+          <div class="fu-intro-slogan">Suivi <i>mahery</i>, zéro oubli 💪 <span>(« mahery » = fort, en malgache)</span></div>
           <div class="fu-intro-desc">${MAHERY_AI_INTRO.desc}</div>
           <div class="fu-intro-tag">${MAHERY_AI_INTRO.tagline}</div>
           <div class="fu-intro-invite">${MAHERY_AI_INTRO.invite}</div>
-          <div class="fu-intro-bar"></div>
-          <div class="fu-intro-skip">Cliquer pour commencer</div>`;
+          <div class="fu-intro-actions">
+            ${canContinue ? `<button class="fu-intro-btn primary" data-act="continue">Continuer la conversation</button>` : ""}
+            <button class="fu-intro-btn ${canContinue ? "" : "primary"}" data-act="new">${canContinue ? "Nouvelle conversation" : "Commencer la conversation"}</button>
+          </div>`;
         intro.style.display = "flex";
         intro.classList.remove("hide");
-        let done = false;
-        const close = () => {
-            if (done) return; done = true;
+        intro.onclick = null;
+        intro.querySelectorAll(".fu-intro-btn").forEach(b => b.onclick = (e) => {
+            e.stopPropagation();
+            const act = b.dataset.act;
             intro.classList.add("hide");
             setTimeout(() => { intro.style.display = "none"; input.focus(); }, 560);
-        };
-        intro.onclick = close;
-        setTimeout(close, 8000);
+            if (act === "continue") {
+                if (!restoreSessionIfAny()) startWelcome();
+            } else {
+                hasOpened = true;
+                if (hasConversation()) resetBtn.click();      // efface l'ancienne et relance l'accueil
+                else { messagesEl.innerHTML = ""; startWelcome(); }
+            }
+            hasOpened = true;
+        });
     }
 
     // ── Welcome ───────────────────────────────────────────────────
@@ -7091,7 +7116,7 @@ tr.awb-active-row td { background:#fff8ec !important; }
                 prompt: `You are greeting the user for the first time when they open the chat.
 The user's first name is "${userName}". Use the greeting "${greeting}".
 The user is currently on the module: "${activeModule}".
-You are "MaherIA" (Mahery + IA — "mahery" means "strong" in Malagasy; slogan: "L'IA qui a du mahery"), the AI version of Mahery ANDRIANANDRAINA (Assistant Sourcing & Merchandising at Socota Garments, creator of ORCHESTRA). Speak in the first person, like Mahery would.
+You are "MaherIA" (Mahery + IA — "mahery" means "strong" in Malagasy; slogan: "Suivi mahery, zéro oubli"), the AI version of Mahery ANDRIANANDRAINA (Assistant Sourcing & Merchandising at Socota Garments, creator of ORCHESTRA). Speak in the first person, like Mahery would.
 Analyze the page data provided and write a smart, natural welcome message in French that:
 1. Greets them by first name warmly
 2. Explicitly names the active module in bold: **${activeModule}**
