@@ -60,8 +60,14 @@
         { k: "scan", n: "Scanner commandes",   i: "ti-scan",          c: "#188038", b: "#e6f4ea",
           run: () => clickEl("#sc-am-scan") },
         { k: "mail", n: "Rapport d'alertes",   i: "ti-mail-forward",  c: "#e37400", b: "#fef7e0",
-          run: () => clickEl("#sc-am-mail-report") }
+          run: () => clickEl("#sc-am-mail-report") },
+        { k: "guide", n: "Guide d'utilisation", i: "ti-book",         c: "#0b57d0", b: "#e8f0fe",
+          run: () => openGuide() }
     ];
+    // Guide d'utilisation (PDF dans assets/) : s'ouvre dans un nouvel onglet, téléchargeable
+    const GUIDE_URL = "assets/guide-orchestra.pdf?v=20261203";
+    function openGuide() { window.open(GUIDE_URL, "_blank", "noopener"); }
+    window.openOrchestraGuide = openGuide;
     const DEFAULT_FAV = ["psd", "rep", "chat", "bot", "todo", "tp"];
 
     function getFavs() {
@@ -368,6 +374,7 @@
             if (act === "news")     { window.openWhatsNew && window.openWhatsNew(); }
             if (act === "density")  { window.gtToggleDensity && window.gtToggleDensity(); openAccount(); }
             if (act === "keys")     { window.gtShowShortcuts && window.gtShowShortcuts(); }
+            if (act === "guide")    { openGuide(); }
             if (act === "logout")   {
                 if (!confirm("Se déconnecter d'AW27 Checkers ?")) return;
                 if (typeof window.spSignOut === "function") window.spSignOut();
@@ -390,6 +397,7 @@
                 <button class="hg-acc-row" data-acc="news"><i class="ti ti-sparkles" aria-hidden="true"></i>Nouveautés</button>
                 ${typeof window.gtDensity === "function" ? `<button class="hg-acc-row" data-acc="density"><i class="ti ti-layout-rows" aria-hidden="true"></i>Densité : ${window.gtDensity() === "compact" ? "compacte" : "confortable"}</button>` : ""}
                 ${typeof window.gtShowShortcuts === "function" ? `<button class="hg-acc-row" data-acc="keys"><i class="ti ti-keyboard" aria-hidden="true"></i>Raccourcis clavier</button>` : ""}
+                <button class="hg-acc-row" data-acc="guide"><i class="ti ti-book" aria-hidden="true"></i>Guide d'utilisation (PDF)</button>
                 <button class="hg-acc-row" data-acc="logout"><i class="ti ti-logout" aria-hidden="true"></i>Se déconnecter</button>
             </div>
             <div class="hg-acc-foot">AW27 Checkers · Socota</div>`;
