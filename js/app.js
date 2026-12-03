@@ -6217,9 +6217,11 @@ tr.awb-active-row td { background:#fff8ec !important; }
 
     // Avatar "MaherIA" : monogramme M sur dégradé Gemini + petite étincelle
     let _mavN = 0;
+    // Icône MaherIA : badge rond en dégradé IA (bleu → violet → rose) ; le fil coud un M
+    // en pointillés (signature de Mahery), l'aiguille nacrée termine la couture, étincelle IA.
     function MAHERY_AVATAR(size) {
         const id = "fuMav" + (++_mavN);
-        return `<svg width="${size}" height="${size}" viewBox="0 0 40 40" xmlns="http://www.w3.org/2000/svg"><defs><linearGradient id="${id}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#4285F4"/><stop offset=".6" stop-color="#9B72CB"/><stop offset="1" stop-color="#D96570"/></linearGradient></defs><circle cx="20" cy="20" r="19.2" fill="#fff"/><g fill="none" stroke-width="3.2"><path d="M20 2.4A17.6 17.6 0 0 1 37.6 20" stroke="#EA4335"/><path d="M37.6 20A17.6 17.6 0 0 1 20 37.6" stroke="#FBBC04"/><path d="M20 37.6A17.6 17.6 0 0 1 2.4 20" stroke="#34A853"/><path d="M2.4 20A17.6 17.6 0 0 1 20 2.4" stroke="#4285F4"/></g><path d="M11.2 27.5V13.2h2.9l5.9 8.1 5.9-8.1h2.9v14.3h-3.2v-9l-5.6 7.6-5.6-7.6v9z" fill="url(#${id})"/><path class="fu-spark" d="M31.5 5.2c.3 2.9 1.8 4.4 4.7 4.7-2.9.3-4.4 1.8-4.7 4.7-.3-2.9-1.8-4.4-4.7-4.7 2.9-.3 4.4-1.8 4.7-4.7z" fill="#4285F4" stroke="#fff" stroke-width="1.2" paint-order="stroke"/></svg>`;
+        return `<svg width="${size}" height="${size}" viewBox="0 0 48 48" xmlns="http://www.w3.org/2000/svg"><defs><linearGradient id="${id}-bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#4285F4"/><stop offset=".55" stop-color="#9B72CB"/><stop offset="1" stop-color="#D96570"/></linearGradient><radialGradient id="${id}-gl" cx=".3" cy=".2" r=".8"><stop offset="0" stop-color="#fff" stop-opacity=".35"/><stop offset=".5" stop-color="#fff" stop-opacity="0"/></radialGradient><linearGradient id="${id}-nd" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#dfe3ea"/><stop offset=".5" stop-color="#fff"/><stop offset="1" stop-color="#cfd5df"/></linearGradient><filter id="${id}-sh" x="-30%" y="-30%" width="160%" height="160%"><feDropShadow dx="0" dy="1" stdDeviation=".9" flood-color="#2a1a5e" flood-opacity=".35"/></filter><filter id="${id}-ou" x="-30%" y="-30%" width="160%" height="160%"><feDropShadow dx="0" dy="1.5" stdDeviation="1.5" flood-color="#5b3fa8" flood-opacity=".35"/></filter></defs><circle cx="24" cy="24" r="22" fill="url(#${id}-bg)" filter="url(#${id}-ou)"/><circle cx="24" cy="24" r="22" fill="url(#${id}-gl)"/><g filter="url(#${id}-sh)"><path class="fu-thread" d="M10.5 33V17.5c0-1.6 1.9-2.2 2.9-.9L19 24.2l5.6-7.6c1-1.3 2.9-.7 2.9.9V27" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="3.4 2.4"/><g class="fu-needle"><g transform="rotate(38 33 25)"><path d="M31.4 9.5a1.6 1.6 0 0 1 3.2 0V33L33 42 31.4 33z" fill="url(#${id}-nd)"/><rect x="32.3" y="11" width="1.4" height="5.6" rx=".7" fill="#7e57c2"/></g></g><path class="fu-thread2" d="M27.5 27c.5 3 2 4.2 4.4 2.2" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round"/><path class="fu-spark" d="M36.5 6.5c.35 2.8 1.9 4.3 4.7 4.7-2.8.35-4.3 1.9-4.7 4.7-.35-2.8-1.9-4.3-4.7-4.7 2.8-.35 4.3-1.9 4.7-4.7z" fill="#fff"/></g></svg>`;
     }
     // Petite description de la version IA (intro + infobulle)
     const MAHERY_AI_DESC = "MaherIA — le jumeau numérique de suivi de commandes de Mahery ANDRIANANDRAINA : une version interactive de Mahery ANDRIANANDRAINA, propulsée par l'IA, qui connaît ORCHESTRA et ses règles.";
@@ -6235,7 +6237,7 @@ tr.awb-active-row td { background:#fff8ec !important; }
     function setAiProvider(name) {
         if (!name) return;
         aiProvider = String(name);
-        const f = document.getElementById("fu-ai-name"); if (f) f.textContent = aiProvider;
+        console.info("[MaherIA] réponse fournie par :", aiProvider);   // visible seulement dans la console
     }
 
     const SUGGESTIONS = [
@@ -6492,7 +6494,7 @@ tr.awb-active-row td { background:#fff8ec !important; }
     .fu-msg-meta { display: flex; align-items: center; gap: 6px; padding: 0 4px; }
     .fu-msg-wrap.bot .fu-msg-meta { padding-left: 36px; }
     .fu-msg-time { font-size: 11px; color: #80868b; }
-    .fu-groq-tag { font-size: 11px; color: #80868b; }
+    .fu-groq-tag { font-size: 11px; color: #5f6368; font-weight: 500; display: inline-flex; align-items: center; gap: 4px; }
     .fu-check { display: none; }
 
     .fu-cursor {
@@ -6613,7 +6615,13 @@ tr.awb-active-row td { background:#fff8ec !important; }
     @keyframes fu-bloom { 0% { transform: scale(.2); opacity: 0; } 40% { opacity: 1; } 100% { transform: scale(1.15); opacity: .8; } }
     .fu-intro-logo { position: relative; width: 96px; height: 96px; animation: fu-logo-in .9s cubic-bezier(.2,.9,.3,1.2) both; }
     .fu-intro-logo svg { width: 96px; height: 96px; display: block; filter: drop-shadow(0 8px 24px rgba(66,133,244,.25)); }
-    .fu-intro-logo .fu-spark { transform-origin: 31.5px 9.9px; animation: fu-spark 1.4s .5s ease-in-out both; }
+    .fu-intro-logo .fu-needle { transform-origin: 33px 25px; animation: fu-needle 0.8s .25s cubic-bezier(.2,.9,.3,1.2) both; }
+    @keyframes fu-needle { from { transform: translate(8px, -12px) rotate(20deg); opacity: 0; } to { transform: none; opacity: 1; } }
+    .fu-intro-logo .fu-thread { animation: fu-thread 1.1s .7s ease-out both, fu-stitch 2.4s 1.8s linear infinite; }
+    @keyframes fu-thread { from { opacity: 0; stroke-dashoffset: 60; } to { opacity: 1; stroke-dashoffset: 0; } }
+    @keyframes fu-stitch { to { stroke-dashoffset: -23.2; } }
+    .fu-intro-logo .fu-thread2 { animation: fu-hello-in .5s 1.3s both; }
+    .fu-intro-logo .fu-spark { transform-origin: 36.5px 11.2px; animation: fu-spark 1.2s 1.4s ease-in-out both; }
     @keyframes fu-logo-in { 0% { transform: scale(.3) rotate(-90deg); opacity: 0; } 100% { transform: none; opacity: 1; } }
     @keyframes fu-spark { 0% { transform: scale(0) rotate(0); } 60% { transform: scale(1.6) rotate(90deg); } 100% { transform: scale(1) rotate(180deg); } }
     .fu-intro-hello {
@@ -6737,8 +6745,7 @@ tr.awb-active-row td { background:#fff8ec !important; }
           </button>
         </div>
         <div id="fu-footer-groq">
-          <span>MaherIA est une IA et peut se tromper · propulsé par</span>
-          <span class="groq-name" id="fu-ai-name">Gemini</span>
+          <span><b class="groq-name">MaherIA</b>, le jumeau numérique de Mahery ANDRIANANDRAINA · une IA peut se tromper</span>
         </div>
       </div>
     </div>
@@ -7201,7 +7208,7 @@ Rules:
         msg.appendChild(cursor);
         row.appendChild(avatar); row.appendChild(msg);
         const meta = document.createElement("div"); meta.className = "fu-msg-meta";
-        meta.innerHTML = `<span class="fu-msg-time">${getTime()}</span><span style="color:#ccc">·</span><span class="fu-groq-tag">via ${aiProvider}</span>`;
+        meta.innerHTML = `<span class="fu-msg-time">${getTime()}</span><span style="color:#ccc">·</span><span class="fu-groq-tag">${MAHERY_AVATAR(13)} MaherIA</span>`;
         wrap.appendChild(row); wrap.appendChild(meta);
         messagesEl.appendChild(wrap); messagesEl.scrollTop = messagesEl.scrollHeight;
 
@@ -7224,7 +7231,7 @@ Rules:
         const msg = document.createElement("div"); msg.className = "fu-msg bot"; msg.innerHTML = renderText(text);
         row.appendChild(avatar); row.appendChild(msg);
         const meta = document.createElement("div"); meta.className = "fu-msg-meta";
-        meta.innerHTML = `<span class="fu-msg-time">${getTime()}</span><span style="color:#ccc">·</span><span class="fu-groq-tag">via ${aiProvider}</span>`;
+        meta.innerHTML = `<span class="fu-msg-time">${getTime()}</span><span style="color:#ccc">·</span><span class="fu-groq-tag">${MAHERY_AVATAR(13)} MaherIA</span>`;
         wrap.appendChild(row); wrap.appendChild(meta);
         messagesEl.appendChild(wrap); messagesEl.scrollTop = messagesEl.scrollHeight; return wrap;
     }
