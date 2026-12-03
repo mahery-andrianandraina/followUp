@@ -125,6 +125,32 @@ const SHEET_CONFIG = {
             { label: "Rejected", colorClass: "red", icon: `<svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M10 14l2-2m0 0l2-2m-2 2l-2-2m2 2l2 2m7-2a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>`, compute: rows => rows.filter(r => r.Approval === "Rejected").length }
         ]
     },
+    // Menu fixe « Pre Shipment » (PSS) — feuille Google « Pre Shipment »
+    // Source = « Auto » pour les lignes créées automatiquement quand la PSD est dépassée, vide/« Manuel » sinon
+    preship: {
+        label: "Pre Shipment",
+        sheetName: "Pre Shipment",
+        cols: [
+            { key: "Source",       label: "Source",        type: "source" },
+            { key: "Saison",       label: "Saison",        type: "text" },
+            { key: "Client",       label: "Client",        type: "text", required: true },
+            { key: "Style",        label: "Style (CTL)",   type: "text", required: true },
+            { key: "Description",  label: "Description",   type: "text" },
+            { key: "Color",        label: "Color",         type: "text" },
+            { key: "PSD",          label: "PSD",           type: "date" },
+            { key: "PSS Received", label: "PSS Received",  type: "date" },
+            { key: "PSS Sending",  label: "PSS Sending",   type: "date" },
+            { key: "AWB",          label: "AWB",           type: "text" },
+            { key: "Approval",     label: "Approval",      type: "select", options: ["", "Approved", "Pending", "Rejected"] },
+            { key: "Comments",     label: "Comments",      type: "textarea", full: true }
+        ],
+        kpis: [
+            { label: "Total PSS", colorClass: "teal", icon: `<svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4"/></svg>`, compute: rows => rows.length },
+            { label: "À envoyer", colorClass: "yellow", icon: `<svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>`, compute: rows => rows.filter(r => !String(r["PSS Sending"] || "").trim()).length },
+            { label: "Envoyés", colorClass: "green", icon: `<svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>`, compute: rows => rows.filter(r => String(r["PSS Sending"] || "").trim()).length },
+            { label: "Lignes auto", colorClass: "blue", icon: `<svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M13 10V3L4 14h7v7l9-11h-7z"/></svg>`, compute: rows => rows.filter(r => /^auto/i.test(String(r.Source || ""))).length }
+        ]
+    },
     ordering: {
         label: "Ordering",
         cols: [
@@ -441,7 +467,7 @@ function setupTabListeners() {
             });
             btn.classList.add("active");
             btn.setAttribute("aria-selected", "true");
-            const titles = { details: "D\u00e9tails des Styles", sample: "Suivi des Samples", ordering: "Gestion des Commandes" };
+            const titles = { details: "D\u00e9tails des Styles", sample: "Suivi des Samples", preship: "Pre Shipment (PSS)", ordering: "Gestion des Commandes" };
             const el = document.getElementById("header-sheet-title");
             if (el) el.textContent = titles[btn.dataset.sheet] || btn.dataset.sheet;
             showTableView();
@@ -503,7 +529,8 @@ async function fetchAllData() {
         state.data.style = fixRows(json.data.style?.rows);
         // Feuille « Pre Shipment » (PSS Received / PSS Sending) — utilisée par Statistiques › En attente de PSS
         const _psEntry = Object.entries(json.data || {}).find(([k]) => k.replace(/[\s_\-]/g, "").toLowerCase() === "preshipment");
-        state.data.preShipment = fixRows(_psEntry ? _psEntry[1]?.rows : []);
+        state.data.preship = fixRows(_psEntry ? _psEntry[1]?.rows : []);
+        state.data.preShipment = state.data.preship;   // même tableau (Statistiques, alertes PSS)
         _setProgress(72); // Styles chargés
 
         // ── Charger les menus custom depuis GAS (priorité sur localStorage)
@@ -1905,6 +1932,13 @@ function renderTable() {
                     </div></td>`;
                 }
 
+                // Source (Pre Shipment) : ligne créée automatiquement ou saisie à la main
+                if (c.type === "source") {
+                    const isAuto = /^auto/i.test(String(val || ""));
+                    return isAuto
+                        ? `<td class="${sticky}" title="Ligne créée automatiquement : la PSD de ce style est dépassée"><span style="display:inline-flex;align-items:center;gap:4px;font-size:11.5px;font-weight:500;padding:2px 9px;border-radius:10px;background:#e8f0fe;color:#0b57d0;white-space:nowrap">⚡ Auto</span></td>`
+                        : `<td class="${sticky}" title="Ligne saisie manuellement"><span style="font-size:11.5px;padding:2px 9px;border-radius:10px;background:#f1f3f4;color:#5f6368;white-space:nowrap">Manuel</span></td>`;
+                }
                 // PSD : date (avec nombre de jours) ou texte « All OK » / « In House »
                 if (c.type === "psd" && val) {
                     const iso = toISODateValue(val);
@@ -2230,6 +2264,11 @@ function buildForm(cols, data) {
         else if (col.type === "select") {
             const opts = col.options.map(o => `<option value="${esc(o)}" ${o === rawVal ? "selected" : ""}>${esc(o) || "— Sélectionner —"}</option>`).join("");
             input = `<select class="form-select" id="field-${sanitizeId(col.key)}" ${isReadonly ? "disabled" : ""}>${opts}</select>`;
+        }
+        else if (col.type === "source") {
+            // Source : « Auto » (créée par l'app) ou « Manuel » — non modifiable dans le formulaire
+            const sv = /^auto/i.test(String(rawVal || "")) ? "Auto" : "Manuel";
+            input = `<input class="form-input" id="field-${sanitizeId(col.key)}" type="text" value="${sv}" readonly style="background:#f1f3f4;color:#5f6368">`;
         }
         else if (col.type === "psd") {
             const dateVal = toISODateValue(rawVal);
@@ -4369,7 +4408,7 @@ function navigateToRow(sheetKey, rowIndex) {
             b.classList.remove("active"); b.setAttribute("aria-selected", "false");
         });
         navBtn.classList.add("active"); navBtn.setAttribute("aria-selected", "true");
-        const titles = { details: "Détails des Styles", sample: "Suivi des Samples", ordering: "Gestion des Commandes" };
+        const titles = { details: "Détails des Styles", sample: "Suivi des Samples", preship: "Pre Shipment (PSS)", ordering: "Gestion des Commandes" };
         const titleEl = document.getElementById("header-sheet-title");
         if (titleEl) titleEl.textContent = titles[sheetKey] || (SHEET_CONFIG[sheetKey]?.label || sheetKey);
         showTableView(); applyFilters(); renderKPIs();
