@@ -6209,14 +6209,19 @@ tr.awb-active-row td { background:#fff8ec !important; }
 (function () {
 
     const API_URL = "https://script.google.com/macros/s/AKfycbxEXaXV4u0u38-VLroKXWEaNY8Eh5cLdRCjtteUMEG2nkrP21_nh1RGYRTnUPVqm2NO/exec";
-    const SESSION_KEY = "aw27_chat_session";
+    const SESSION_KEY = "aw27_chat_session_v2";
 
     const TOKEN_LIMIT = 128000;
     const WARN_AT = 0.75;
     const CRITICAL_AT = 0.90;
 
-    // Icône neutre "IA" (étincelle) — le nom du service qui a répondu s'affiche à côté
-    const GROQ_SVG = `<svg width="15" height="15" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><defs><linearGradient id="fuAiG" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#4285f4"/><stop offset="1" stop-color="#9b72cb"/></linearGradient></defs><path fill="url(#fuAiG)" d="M12 2c.5 4.9 3.1 7.5 8 8-4.9.5-7.5 3.1-8 8-.5-4.9-3.1-7.5-8-8 4.9-.5 7.5-3.1 8-8z"/></svg>`;
+    // Avatar "Mahery AI" : monogramme M sur dégradé Gemini + petite étincelle
+    let _mavN = 0;
+    function MAHERY_AVATAR(size) {
+        const id = "fuMav" + (++_mavN);
+        return `<svg width="${size}" height="${size}" viewBox="0 0 40 40" xmlns="http://www.w3.org/2000/svg"><defs><linearGradient id="${id}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#4285f4"/><stop offset=".55" stop-color="#9b72cb"/><stop offset="1" stop-color="#d96570"/></linearGradient></defs><circle cx="20" cy="20" r="20" fill="url(#${id})"/><text x="18.5" y="26.5" text-anchor="middle" font-family="Google Sans,Roboto,Arial,sans-serif" font-size="18" font-weight="600" fill="#fff">M</text><path fill="#fff" d="M31 7c.25 2.45 1.55 3.75 4 4-2.45.25-3.75 1.55-4 4-.25-2.45-1.55-3.75-4-4 2.45-.25 3.75-1.55 4-4z"/></svg>`;
+    }
+    const GROQ_SVG = MAHERY_AVATAR(26);
     // Service IA qui a réellement répondu (renvoyé par le script : Gemini, Groq ou Mistral)
     let aiProvider = "Gemini";
     function setAiProvider(name) {
@@ -6302,382 +6307,316 @@ tr.awb-active-row td { background:#fff8ec !important; }
     // ── STYLES ────────────────────────────────────────────────────
     const style = document.createElement("style");
     style.textContent = `
-    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap');
+    @import url('https://fonts.googleapis.com/css2?family=Google+Sans:wght@400;500;600&family=Google+Sans+Text:wght@400;500&display=swap');
 
+    /* ── Bouton flottant ── */
     #fu-chatbot-btn {
       position: fixed; bottom: 28px; right: 28px;
-      width: 52px; height: 52px; border-radius: 50%;
-      background: linear-gradient(135deg, #1565c0, #1e88e5);
-      border: none; cursor: pointer;
-      box-shadow: 0 4px 16px rgba(21,101,192,0.45);
+      width: 56px; height: 56px; border-radius: 18px;
+      background: #fff; border: none; cursor: pointer;
+      box-shadow: 0 1px 3px rgba(60,64,67,.3), 0 4px 12px rgba(60,64,67,.15);
       display: flex; align-items: center; justify-content: center;
-      z-index: 10001; transition: transform 0.2s, box-shadow 0.2s;
+      z-index: 10001; transition: transform .2s, box-shadow .2s, border-radius .2s;
     }
-    #fu-chatbot-btn:hover { transform: scale(1.07); box-shadow: 0 6px 24px rgba(21,101,192,0.55); }
-    #fu-chatbot-btn svg { width: 22px; height: 22px; }
+    #fu-chatbot-btn::before {
+      content: ""; position: absolute; inset: -2px; border-radius: 20px; z-index: -1;
+      background: linear-gradient(135deg, #4285f4, #9b72cb, #d96570);
+    }
+    #fu-chatbot-btn::after { content: ""; position: absolute; inset: 0; border-radius: 18px; background: #fff; z-index: -1; }
+    #fu-chatbot-btn:hover { transform: translateY(-2px); box-shadow: 0 2px 6px rgba(60,64,67,.3), 0 8px 24px rgba(60,64,67,.2); }
+    @keyframes fu-spin { to { transform: rotate(360deg); } }
     #fu-notif-badge {
-      position: absolute; top: -2px; right: -2px;
-      width: 13px; height: 13px; border-radius: 50%;
-      background: #e53935; border: 2px solid white; display: none;
+      position: absolute; top: -4px; right: -4px; z-index: 2;
+      width: 12px; height: 12px; border-radius: 50%;
+      background: #d93025; border: 2px solid white; display: none;
     }
 
+    /* ── Fond assombri + flou derrière la pop-up ── */
+    #fu-chat-backdrop {
+      position: fixed; inset: 0; z-index: 9999;
+      background: rgba(32,33,36,.32);
+      backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);
+      opacity: 0; pointer-events: none; transition: opacity .25s ease;
+    }
+    #fu-chat-backdrop.open { opacity: 1; pointer-events: all; }
+
+    /* ── Pop-up centrée ── */
     #fu-chatbot-panel {
-      position: fixed; bottom: 92px; right: 28px;
-      width: 375px; height: 610px;
-      background: #ffffff; border-radius: 20px;
-      border: 1px solid #dce8f8;
-      box-shadow: 0 8px 40px rgba(21,101,192,0.15), 0 2px 8px rgba(0,0,0,0.08);
+      position: fixed; top: 50%; left: 50%;
+      width: min(780px, 94vw); height: min(740px, 88vh);
+      background: #fff; border-radius: 28px;
+      box-shadow: 0 24px 80px rgba(32,33,36,.28), 0 0 0 1px rgba(255,255,255,.6);
       display: flex; flex-direction: column;
       overflow: hidden; z-index: 10000;
-      font-family: 'Inter', sans-serif;
-      transform: translateY(20px) scale(0.95);
+      font-family: 'Google Sans Text', 'Google Sans', Roboto, Arial, sans-serif; color: #1f1f1f;
+      transform: translate(-50%, -46%) scale(.94);
       opacity: 0; pointer-events: none;
-      transition: all 0.25s cubic-bezier(0.34, 1.56, 0.64, 1);
+      transition: transform .35s cubic-bezier(.2,.9,.3,1.05), opacity .22s ease;
     }
-    #fu-chatbot-panel.open { transform: translateY(0) scale(1); opacity: 1; pointer-events: all; }
+    #fu-chatbot-panel.open {
+      transform: translate(-50%, -50%) scale(1); opacity: 1; pointer-events: all;
+      animation: fu-glow 8s ease-in-out infinite;
+    }
+    /* Halo coloré qui respire, façon Gemini */
+    @keyframes fu-glow {
+      0%, 100% { box-shadow: 0 24px 80px rgba(32,33,36,.25), 0 0 70px -10px rgba(66,133,244,.45); }
+      33%      { box-shadow: 0 24px 80px rgba(32,33,36,.25), 0 0 70px -10px rgba(155,114,203,.45); }
+      66%      { box-shadow: 0 24px 80px rgba(32,33,36,.25), 0 0 70px -10px rgba(217,101,112,.40); }
+    }
+    /* Ligne dégradée animée en haut de la pop-up */
+    #fu-chatbot-panel::before {
+      content: ""; position: absolute; top: 0; left: 0; right: 0; height: 3px; z-index: 3;
+      background: linear-gradient(90deg, #4285f4, #9b72cb, #d96570, #f9ab00, #4285f4);
+      background-size: 200% 100%; animation: fu-flow 4s linear infinite;
+    }
+    @keyframes fu-flow { from { background-position: 0 0; } to { background-position: -200% 0; } }
+    /* Pendant que l'IA réfléchit, la ligne accélère */
+    #fu-chatbot-panel.thinking::before { animation-duration: 1.2s; height: 4px; }
 
+    /* ── En-tête ── */
     #fu-chat-header {
-      padding: 13px 15px;
-      background: linear-gradient(135deg, #1565c0 0%, #1976d2 50%, #1e88e5 100%);
-      color: white; display: flex; align-items: center; gap: 11px; flex-shrink: 0;
+      padding: 18px 18px 10px 24px; background: #fff;
+      display: flex; align-items: center; gap: 12px; flex-shrink: 0;
     }
-    #fu-header-avatar {
-      width: 36px; height: 36px; border-radius: 10px;
-      background: rgba(255,255,255,0.18); border: 1px solid rgba(255,255,255,0.3);
-      display: flex; align-items: center; justify-content: center;
-      font-size: 17px; flex-shrink: 0; position: relative;
-    }
+    #fu-header-avatar { width: 38px; height: 38px; flex-shrink: 0; position: relative; }
+    #fu-header-avatar svg { width: 38px; height: 38px; display: block; }
     #fu-online-dot-wrap {
-      position: absolute; top: -2px; right: -2px;
-      width: 9px; height: 9px; border-radius: 50%;
-      background: #4caf50; border: 2px solid #1565c0;
+      position: absolute; bottom: 0; right: 0;
+      width: 10px; height: 10px; border-radius: 50%;
+      background: #1e8e3e; border: 2px solid #fff;
     }
-    #fu-header-info { flex: 1; }
-    #fu-header-title { font-weight: 600; font-size: 13.5px; color: #fff; letter-spacing: 0.01em; }
-    #fu-header-sub { font-size: 10.5px; color: rgba(255,255,255,0.7); margin-top: 1px; }
+    #fu-header-info { flex: 1; min-width: 0; }
+    #fu-header-title {
+      font-family: 'Google Sans', Roboto, sans-serif; font-weight: 500; font-size: 16px; color: #1f1f1f;
+      display: flex; align-items: center; gap: 6px;
+    }
+    .fu-ai-chip {
+      font-size: 10.5px; font-weight: 500; padding: 1px 8px; border-radius: 99px;
+      background: linear-gradient(90deg, rgba(66,133,244,.12), rgba(155,114,203,.12), rgba(217,101,112,.12));
+      color: #5e4db2; letter-spacing: .02em;
+    }
+    #fu-header-sub {
+      font-size: 12px; color: #5f6368; margin-top: 1px;
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+    #fu-module-name { color: #1a73e8; font-weight: 500; }
 
     #fu-reset-btn, #fu-close-btn {
-      background: rgba(255,255,255,0.15); border: 1px solid rgba(255,255,255,0.25);
-      color: white; width: 28px; height: 28px; border-radius: 7px;
-      cursor: pointer; font-size: 14px; display: flex; align-items: center; justify-content: center;
-      transition: background 0.2s; flex-shrink: 0; position: relative; z-index: 10002;
+      background: transparent; border: none; color: #444746;
+      width: 36px; height: 36px; border-radius: 50%;
+      cursor: pointer; display: flex; align-items: center; justify-content: center;
+      transition: background .15s; flex-shrink: 0; position: relative; z-index: 10002;
     }
-    #fu-reset-btn { margin-right: 4px; font-size: 15px; }
-    #fu-reset-btn:hover, #fu-close-btn:hover { background: rgba(255,255,255,0.28); }
+    #fu-reset-btn:hover, #fu-close-btn:hover { background: #f1f3f4; }
 
-    #fu-module-badge {
-      display: flex; align-items: center; gap: 7px;
-      padding: 5px 13px 6px;
-      background: rgba(255,255,255,0.08);
-      border-bottom: 1px solid rgba(255,255,255,0.12); flex-shrink: 0;
-    }
-    #fu-module-dot { width: 6px; height: 6px; border-radius: 50%; background: #4caf50; flex-shrink: 0; }
-    #fu-module-name {
-      font-size: 10.5px; color: rgba(255,255,255,0.75);
-      font-family: 'Inter', sans-serif; letter-spacing: 0.05em; font-weight: 500; text-transform: uppercase;
-    }
+    /* Barre de contexte (fine, sous l'en-tête) */
+    #fu-token-bar-wrap { flex-shrink: 0; padding: 0 24px 10px; display: flex; align-items: center; gap: 8px; }
+    #fu-token-bar-label { order: 2; display: flex; gap: 4px; font-size: 10.5px; color: #80868b; white-space: nowrap; }
+    #fu-token-pct { color: #5f6368; font-weight: 500; }
+    #fu-token-bar-track { order: 1; flex: 1; height: 3px; background: #f1f3f4; border-radius: 99px; overflow: hidden; }
+    #fu-token-bar { height: 100%; width: 0%; border-radius: 99px; transition: width .5s ease; background: linear-gradient(90deg, #4285f4, #9b72cb) !important; }
 
-    #fu-token-bar-wrap {
-      flex-shrink: 0; padding: 5px 13px 4px; background: #1565c0;
-      border-bottom: 1px solid rgba(255,255,255,0.1);
-      display: flex; flex-direction: column; gap: 3px;
-    }
-    #fu-token-bar-label {
-      display: flex; justify-content: space-between;
-      font-size: 9.5px; color: rgba(255,255,255,0.55);
-      font-family: 'Inter', sans-serif; letter-spacing: 0.04em;
-    }
-    #fu-token-pct { color: #81d4fa; font-weight: 600; }
-    #fu-token-bar-track { height: 3px; background: rgba(255,255,255,0.15); border-radius: 99px; overflow: hidden; }
-    #fu-token-bar { height: 100%; width: 0%; border-radius: 99px; transition: width 0.5s ease, background 0.5s ease; background: #4caf50; }
-
+    /* ── Messages ── */
     #fu-chat-messages {
-      flex: 1; overflow-y: auto; padding: 14px 13px 8px;
-      display: flex; flex-direction: column; gap: 10px;
-      scroll-behavior: smooth; background: #f0f6ff;
+      flex: 1; overflow-y: auto; padding: 20px max(24px, calc((100% - 680px) / 2)) 12px;
+      display: flex; flex-direction: column; gap: 22px;
+      scroll-behavior: smooth; background: #fff;
+      border-top: 1px solid #f1f3f4;
     }
-    #fu-chat-messages::-webkit-scrollbar { width: 4px; }
-    #fu-chat-messages::-webkit-scrollbar-thumb { background: #b3cef0; border-radius: 4px; }
+    #fu-chat-messages::-webkit-scrollbar { width: 6px; }
+    #fu-chat-messages::-webkit-scrollbar-thumb { background: #dadce0; border-radius: 6px; }
 
-    .fu-msg-wrap { display: flex; flex-direction: column; gap: 3px; }
+    .fu-msg-wrap { display: flex; flex-direction: column; gap: 4px; animation: fu-msg-in .35s cubic-bezier(.2,.9,.3,1); }
+    @keyframes fu-msg-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
     .fu-msg-wrap.user { align-items: flex-end; }
-    .fu-msg-wrap.bot  { align-items: flex-start; }
+    .fu-msg-wrap.bot  { align-items: stretch; }
 
-    .fu-bot-row { display: flex; align-items: flex-end; gap: 7px; }
-    .fu-groq-avatar {
-      width: 26px; height: 26px; border-radius: 8px;
-      background: #f0f4ff; border: 1px solid rgba(66,133,244,0.25);
-      flex-shrink: 0; display: flex; align-items: center; justify-content: center;
-      margin-bottom: 16px;
-    }
+    /* Réponse IA : pas de bulle, texte libre comme AI Studio */
+    .fu-bot-row { display: flex; align-items: flex-start; gap: 10px; }
+    .fu-groq-avatar { width: 26px; height: 26px; flex-shrink: 0; margin-top: 1px; }
+    .fu-groq-avatar svg { width: 26px; height: 26px; display: block; }
 
-    .fu-msg {
-      padding: 9px 13px; border-radius: 14px;
-      font-size: 13px; max-width: 82%; line-height: 1.55;
-      white-space: pre-wrap; word-break: break-word;
-    }
-    .fu-msg.bot {
-      background: #ffffff; color: #1a2a3a;
-      border: 1px solid #dce8f8; border-bottom-left-radius: 4px;
-      box-shadow: 0 1px 3px rgba(21,101,192,0.08);
-    }
+    .fu-msg { font-size: 14.5px; line-height: 1.65; white-space: pre-wrap; word-break: break-word; }
+    .fu-msg.bot { flex: 1; min-width: 0; color: #1f1f1f; padding: 2px 0 0; background: none; border: none; box-shadow: none; }
     .fu-msg.user {
-      background: linear-gradient(135deg, #1565c0, #1e88e5);
-      color: white; border-bottom-right-radius: 4px;
+      background: #f0f4f9; color: #1f1f1f; max-width: 82%;
+      padding: 10px 16px; border-radius: 20px 20px 6px 20px;
     }
-    .fu-msg.bot strong { color: #1565c0; }
-    .fu-msg.bot a { color: #1565c0; text-decoration: underline; word-break: break-all; }
-    .fu-msg.bot a:hover { color: #0d47a1; }
+    .fu-msg.bot strong { color: #1f1f1f; font-weight: 600; }
+    .fu-msg.bot em { color: #444746; }
+    .fu-msg.bot a { color: #0b57d0; text-decoration: none; word-break: break-all; }
+    .fu-msg.bot a:hover { text-decoration: underline; }
 
-    /* ── FILE PREVIEW dans le message user ── */
+    /* Fichier joint */
     .fu-file-bubble {
-      display: flex; align-items: center; gap: 8px;
-      padding: 8px 12px; border-radius: 11px;
-      background: rgba(255,255,255,0.15); border: 1px solid rgba(255,255,255,0.25);
-      margin-bottom: 5px; max-width: 82%; align-self: flex-end;
+      display: flex; align-items: center; gap: 10px;
+      padding: 10px 14px; border-radius: 16px;
+      background: #fff; border: 1px solid #dadce0;
+      max-width: 82%; align-self: flex-end;
     }
-    .fu-file-bubble-icon { font-size: 18px; flex-shrink: 0; }
+    .fu-file-bubble-icon { font-size: 20px; flex-shrink: 0; }
     .fu-file-bubble-info { display: flex; flex-direction: column; }
-    .fu-file-bubble-name { font-size: 12px; font-weight: 600; color: #fff; }
-    .fu-file-bubble-type { font-size: 10px; color: rgba(255,255,255,0.65); }
-    .fu-img-preview {
-      max-width: 82%; max-height: 160px; border-radius: 11px;
-      border: 2px solid rgba(255,255,255,0.3); object-fit: cover; align-self: flex-end;
-    }
+    .fu-file-bubble-name { font-size: 13px; font-weight: 500; color: #1f1f1f; }
+    .fu-file-bubble-type { font-size: 11px; color: #5f6368; }
+    .fu-img-preview { max-width: 70%; max-height: 160px; border-radius: 16px; border: 1px solid #dadce0; object-fit: cover; align-self: flex-end; }
 
-    /* ── PENDING FILE PREVIEW (avant envoi) ── */
     #fu-file-preview-bar {
-      display: none; align-items: center; gap: 9px;
-      padding: 7px 12px; background: #e8f4fd;
-      border-top: 1px solid #cce0f5; flex-shrink: 0;
-      animation: fu-slide-up 0.2s ease;
+      display: none; align-items: center; gap: 10px;
+      margin: 0 max(24px, calc((100% - 680px) / 2)) 6px; padding: 8px 12px; border-radius: 14px;
+      background: #f0f4f9; flex-shrink: 0; animation: fu-slide-up .2s ease;
     }
-    @keyframes fu-slide-up { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: translateY(0); } }
+    @keyframes fu-slide-up { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
     #fu-file-preview-bar.visible { display: flex; }
     #fu-file-preview-icon { font-size: 20px; flex-shrink: 0; }
-    #fu-file-preview-info { flex: 1; }
-    #fu-file-preview-name { font-size: 12px; font-weight: 600; color: #1a5296; }
-    #fu-file-preview-status { font-size: 10.5px; color: #5a8ac4; margin-top: 1px; }
+    #fu-file-preview-info { flex: 1; min-width: 0; }
+    #fu-file-preview-name { font-size: 12.5px; font-weight: 500; color: #1f1f1f; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    #fu-file-preview-status { font-size: 11px; color: #5f6368; margin-top: 1px; }
     #fu-file-preview-cancel {
-      width: 22px; height: 22px; border-radius: 50%; border: none;
-      background: #c5ddf5; color: #1565c0; cursor: pointer;
-      font-size: 13px; display: flex; align-items: center; justify-content: center;
-      flex-shrink: 0; transition: background 0.15s;
+      width: 26px; height: 26px; border-radius: 50%; border: none; background: transparent;
+      color: #444746; cursor: pointer; font-size: 13px; display: flex; align-items: center; justify-content: center;
     }
-    #fu-file-preview-cancel:hover { background: #b3cef0; }
+    #fu-file-preview-cancel:hover { background: #e1e5ea; }
 
-    .fu-msg-meta { display: flex; align-items: center; gap: 5px; padding: 0 3px; }
-    .fu-msg-time { font-size: 10px; color: #9ab3cc; }
-    .fu-groq-tag { font-size: 10px; color: #1a73e8; font-weight: 500; }
-    .fu-check { font-size: 10px; color: #90caf9; }
+    .fu-msg-meta { display: flex; align-items: center; gap: 6px; padding: 0 4px; }
+    .fu-msg-wrap.bot .fu-msg-meta { padding-left: 36px; }
+    .fu-msg-time { font-size: 11px; color: #80868b; }
+    .fu-groq-tag { font-size: 11px; color: #80868b; }
+    .fu-check { display: none; }
 
     .fu-cursor {
-      display: inline-block; width: 2px; height: 13px;
-      background: #1565c0; margin-left: 2px;
-      vertical-align: middle; animation: fu-blink 0.7s infinite;
+      display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-left: 4px;
+      background: linear-gradient(135deg, #4285f4, #9b72cb); vertical-align: middle; animation: fu-blink .8s infinite;
     }
-    @keyframes fu-blink { 0%, 100% { opacity: 1; } 50% { opacity: 0; } }
+    @keyframes fu-blink { 0%, 100% { opacity: 1; } 50% { opacity: .2; } }
 
-    .fu-typing {
-      display: flex; align-items: center; gap: 4px;
-      padding: 10px 14px; background: #ffffff;
-      border: 1px solid #dce8f8; border-radius: 14px; border-bottom-left-radius: 4px;
-      box-shadow: 0 1px 3px rgba(21,101,192,0.08); width: fit-content;
-    }
+    /* "Réflexion…" façon AI Studio : lignes scintillantes */
+    .fu-typing { flex: 1; display: flex; flex-direction: column; gap: 7px; padding-top: 6px; max-width: 260px; }
     .fu-typing span {
-      width: 7px; height: 7px; border-radius: 50%;
-      background: #1e88e5; opacity: 0.4; animation: fu-bounce 1.2s infinite;
+      display: block; height: 10px; border-radius: 6px;
+      background: linear-gradient(90deg, #e8f0fe 0%, #d3e3fd 25%, #ead7f7 50%, #e8f0fe 75%);
+      background-size: 300% 100%; animation: fu-shimmer 1.4s linear infinite;
     }
-    .fu-typing span:nth-child(2) { animation-delay: 0.2s; }
-    .fu-typing span:nth-child(3) { animation-delay: 0.4s; }
-    @keyframes fu-bounce {
-      0%, 60%, 100% { transform: translateY(0); opacity: 0.4; }
-      30% { transform: translateY(-5px); opacity: 1; }
-    }
+    .fu-typing span:nth-child(2) { width: 85%; }
+    .fu-typing span:nth-child(3) { width: 60%; }
+    @keyframes fu-shimmer { from { background-position: 100% 0; } to { background-position: -200% 0; } }
 
-    .fu-divider {
-      display: flex; align-items: center; gap: 8px;
-      font-size: 10px; color: #9ab3cc; margin: 4px 0;
-    }
-    .fu-divider::before, .fu-divider::after { content: ''; flex: 1; height: 1px; background: #d0e4f7; }
+    .fu-divider { display: flex; align-items: center; gap: 10px; font-size: 11px; color: #80868b; margin: 2px 0; }
+    .fu-divider::before, .fu-divider::after { content: ''; flex: 1; height: 1px; background: #f1f3f4; }
 
     #fu-context-banner {
-      display: none; padding: 9px 13px 10px;
-      font-size: 11.5px; font-family: 'Inter', sans-serif;
-      flex-shrink: 0; line-height: 1.5;
-      animation: fu-banner-in 0.3s ease;
+      display: none; margin: 0 max(24px, calc((100% - 680px) / 2)) 8px; padding: 10px 14px; border-radius: 14px;
+      font-size: 12px; flex-shrink: 0; line-height: 1.5; animation: fu-slide-up .25s ease;
     }
-    @keyframes fu-banner-in { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: translateY(0); } }
-    #fu-context-banner.warn { background: #fff8e1; color: #8a6000; border-top: 1px solid #ffe082; }
-    #fu-context-banner.critical { background: #fdecea; color: #b71c1c; border-top: 1px solid #f5c6cb; }
-    #fu-context-banner .fu-banner-actions { display: flex; gap: 8px; margin-top: 7px; }
+    #fu-context-banner.warn { background: #fef7e0; color: #7a5900; }
+    #fu-context-banner.critical { background: #fce8e6; color: #a50e0e; }
+    #fu-context-banner .fu-banner-actions { display: flex; gap: 8px; margin-top: 8px; }
     #fu-context-banner button {
-      font-family: 'Inter', sans-serif; font-size: 11px; padding: 5px 11px;
-      border-radius: 6px; cursor: pointer; border: none; font-weight: 500; transition: opacity 0.15s;
+      font-family: inherit; font-size: 12px; padding: 6px 14px; border-radius: 99px;
+      cursor: pointer; border: none; font-weight: 500;
     }
-    #fu-context-banner button:hover { opacity: 0.8; }
-    #fu-btn-summarize { background: #1565c0; color: white; }
+    #fu-btn-summarize { background: #0b57d0; color: #fff; }
     #fu-btn-new-conv { background: transparent; border: 1px solid currentColor !important; color: inherit; }
 
-    #fu-suggestions {
-      padding: 9px 13px 11px; background: #ffffff;
-      border-top: 1px solid #dce8f8; flex-shrink: 0;
-    }
+    /* ── Suggestions (puces) ── */
+    #fu-suggestions { padding: 4px max(24px, calc((100% - 680px) / 2)) 8px; background: #fff; flex-shrink: 0; }
     #fu-suggestions.hidden { display: none; }
-    #fu-sugg-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 7px; }
-    #fu-sugg-label { font-size: 9.5px; color: #9ab3cc; text-transform: uppercase; letter-spacing: 0.06em; }
-    #fu-sugg-dots { display: flex; gap: 5px; align-items: center; }
-    .fu-dot-ind { width: 5px; height: 5px; border-radius: 50%; background: #cce0f5; transition: all 0.3s; cursor: pointer; }
-    .fu-dot-ind.active { background: #1565c0; width: 14px; border-radius: 4px; }
-    #fu-slider-wrap { overflow: hidden; border-radius: 12px; }
-    #fu-slider-track { display: flex; transition: transform 0.35s cubic-bezier(0.4,0,0.2,1); }
+    #fu-sugg-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px; padding: 0 2px; }
+    #fu-sugg-label { font-size: 11px; color: #5f6368; font-weight: 500; }
+    #fu-sugg-dots { display: flex; gap: 4px; align-items: center; }
+    .fu-dot-ind { width: 6px; height: 6px; border-radius: 50%; background: #dadce0; transition: all .25s; cursor: pointer; }
+    .fu-dot-ind.active { background: #0b57d0; width: 16px; border-radius: 4px; }
+    #fu-slider-wrap { overflow: hidden; border-radius: 16px; }
+    #fu-slider-track { display: flex; transition: transform .35s cubic-bezier(.2,0,0,1); }
     .fu-slide { min-width: 100%; box-sizing: border-box; }
     .fu-suggestion {
-      display: flex; align-items: center; gap: 9px; padding: 9px 13px; border-radius: 12px;
-      background: #f0f6ff; border: 1px solid #cce0f5; cursor: pointer;
-      transition: all 0.18s; width: 100%; box-sizing: border-box;
+      display: flex; align-items: center; gap: 10px; padding: 10px 14px; border-radius: 16px;
+      background: #f0f4f9; border: none; cursor: pointer;
+      transition: background .15s; width: 100%; box-sizing: border-box;
     }
-    .fu-suggestion:hover { background: #deedfb; border-color: #1e88e5; }
-    .fu-sugg-icon {
-      width: 24px; height: 24px; border-radius: 7px; background: #deedfb;
-      border: 1px solid #b3d4f0; display: flex; align-items: center; justify-content: center; flex-shrink: 0;
-    }
-    .fu-sugg-text { font-family: 'Inter', sans-serif; font-size: 11.5px; color: #1a5296; font-style: italic; line-height: 1.4; flex: 1; text-align: left; }
-    .fu-sugg-arrow { flex-shrink: 0; font-size: 11px; color: #90bae0; }
-    #fu-sugg-nav { display: flex; align-items: center; justify-content: center; gap: 8px; margin-top: 7px; }
-    .fu-nav-btn {
-      width: 22px; height: 22px; border-radius: 7px;
-      background: #f0f6ff; border: 1px solid #cce0f5;
-      display: flex; align-items: center; justify-content: center; cursor: pointer; transition: all 0.15s;
-    }
-    .fu-nav-btn:hover { background: #deedfb; border-color: #1e88e5; }
+    .fu-suggestion:hover { background: #e1e8f2; }
+    .fu-sugg-icon { width: 22px; height: 22px; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+    .fu-sugg-icon svg { stroke: #0b57d0; }
+    .fu-sugg-text { font-family: inherit; font-size: 13px; color: #1f1f1f; line-height: 1.4; flex: 1; text-align: left; }
+    .fu-sugg-arrow { flex-shrink: 0; font-size: 13px; color: #5f6368; }
+    #fu-sugg-nav { display: none; }
 
-    #fu-chat-input-area {
-      padding: 9px 12px 11px; background: #ffffff;
-      border-top: 1px solid #dce8f8; flex-shrink: 0;
+    /* ── Zone de saisie (pilule AI Studio) ── */
+    #fu-chat-input-area { padding: 6px max(24px, calc((100% - 680px) / 2)) 14px; background: #fff; flex-shrink: 0; }
+    #fu-input-row {
+      display: flex; gap: 4px; align-items: flex-end;
+      border: 1px solid #c4c7c5; border-radius: 28px; padding: 5px 5px 5px 6px;
+      background: #fff; transition: border-color .15s, box-shadow .15s;
     }
-    #fu-input-row { display: flex; gap: 8px; align-items: center; }
+    #fu-input-row:focus-within {
+      border-color: transparent;
+      background: linear-gradient(#fff, #fff) padding-box, linear-gradient(90deg, #4285f4, #9b72cb, #d96570) border-box;
+      box-shadow: 0 4px 18px rgba(66,133,244,.18);
+    }
 
-    /* ── BOUTON UPLOAD ── */
     #fu-upload-btn {
-      width: 34px; height: 34px; flex-shrink: 0;
-      background: #f0f6ff; border: 1.5px solid #cce0f5;
-      border-radius: 50%; cursor: pointer;
-      display: flex; align-items: center; justify-content: center;
-      transition: all 0.18s; position: relative;
+      width: 36px; height: 36px; flex-shrink: 0; background: transparent; border: none;
+      border-radius: 50%; cursor: pointer; display: flex; align-items: center; justify-content: center;
+      transition: background .15s;
     }
-    #fu-upload-btn:hover { background: #deedfb; border-color: #1e88e5; }
-    #fu-upload-btn.has-file { background: #1565c0; border-color: #1565c0; }
-    #fu-upload-btn.has-file svg path, #fu-upload-btn.has-file svg line { stroke: white; }
+    #fu-upload-btn svg { stroke: #444746; }
+    #fu-upload-btn:hover { background: #f1f3f4; }
+    #fu-upload-btn.has-file { background: #d3e3fd; }
+    #fu-upload-btn.has-file svg path, #fu-upload-btn.has-file svg line { stroke: #0b57d0; }
     #fu-file-input { display: none; }
 
     #fu-chat-input {
-      flex: 1; border: 1.5px solid #cce0f5; border-radius: 22px; padding: 9px 15px;
-      font-family: 'Inter', sans-serif; font-size: 13px; resize: none; outline: none;
-      max-height: 80px; transition: border-color 0.2s; line-height: 1.4;
-      background: #f7fbff; color: #1a2a3a;
+      flex: 1; border: none; padding: 8px 4px; background: transparent;
+      font-family: inherit; font-size: 14px; resize: none; outline: none;
+      max-height: 110px; line-height: 1.45; color: #1f1f1f;
     }
-    #fu-chat-input::placeholder { color: #a0b8cc; }
-    #fu-chat-input:focus { border-color: #1e88e5; background: #fff; }
+    #fu-chat-input::placeholder { color: #80868b; }
 
     #fu-send-btn {
       width: 36px; height: 36px; flex-shrink: 0;
-      background: linear-gradient(135deg, #1565c0, #1e88e5);
-      border: none; color: white; border-radius: 50%; cursor: pointer;
-      display: flex; align-items: center; justify-content: center;
-      transition: opacity 0.2s, transform 0.15s;
-      box-shadow: 0 2px 8px rgba(21,101,192,0.35);
+      background: #0b57d0; border: none; color: #fff; border-radius: 50%; cursor: pointer;
+      display: flex; align-items: center; justify-content: center; transition: background .15s, opacity .15s;
     }
-    #fu-send-btn:hover { transform: scale(1.06); }
-    #fu-send-btn:disabled { opacity: 0.35; cursor: not-allowed; transform: none; }
+    #fu-send-btn:hover { background: #0842a0; }
+    #fu-send-btn:disabled { background: #e3e3e3; cursor: not-allowed; }
+    #fu-send-btn:disabled svg { fill: #9aa0a6; }
 
-    #fu-footer-groq {
-      text-align: center; padding: 5px 0 1px;
-      display: flex; align-items: center; justify-content: center; gap: 4px;
+    #fu-footer-groq { text-align: center; padding: 7px 0 0; display: flex; align-items: center; justify-content: center; gap: 4px; flex-wrap: wrap; }
+    #fu-footer-groq span { font-size: 10.5px; color: #80868b; }
+    #fu-footer-groq .groq-name { color: #5f6368; font-weight: 500; }
+
+    @media (max-width: 480px) {
+      #fu-chatbot-panel { width: 100vw; height: 100dvh; border-radius: 0; }
     }
-    #fu-footer-groq span { font-size: 9.5px; color: #b0c8e0; }
-    #fu-footer-groq .groq-name { color: #1a73e8; font-weight: 600; }
-
-    @keyframes fu-hover-bot { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-3px); } }
-    @keyframes fu-blink-eyes { 0%, 94%, 98% { transform: scaleY(1); } 96% { transform: scaleY(0.1); } }
-    @keyframes fu-look-around { 0%, 100% { transform: translateX(0); } 20% { transform: translateX(2px); } 40% { transform: translateX(-2px); } 60% { transform: translateX(0); } }
-    .fu-bot-head { animation: fu-hover-bot 3.5s ease-in-out infinite; transform-origin: center; }
-    .fu-bot-eyes { animation: fu-blink-eyes 4s infinite, fu-look-around 7s infinite; transform-origin: 50% 49px; }
   `;
     document.head.appendChild(style);
 
     document.body.insertAdjacentHTML("beforeend", `
-    <button id="fu-chatbot-btn">
+    <button id="fu-chatbot-btn" title="Mahery AI — version IA de Mahery ANDRIANANDRAINA">
       <div id="fu-notif-badge"></div>
-      <svg id="fu-bot-avatar" viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg" style="width: 38px; height: 38px; overflow: visible;">
-        <defs>
-          <linearGradient id="fuBotGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-            <stop offset="0%" stop-color="#ffffff"/>
-            <stop offset="100%" stop-color="#e0e0e0"/>
-          </linearGradient>
-          <filter id="fuGlow">
-            <feGaussianBlur stdDeviation="2" result="coloredBlur"/>
-            <feMerge>
-              <feMergeNode in="coloredBlur"/>
-              <feMergeNode in="SourceGraphic"/>
-            </feMerge>
-          </filter>
-        </defs>
-        <g class="fu-bot-head">
-          <!-- Tête -->
-          <path d="M 20 50 Q 20 20 50 20 Q 80 20 80 50 L 80 65 Q 80 80 50 80 Q 20 80 20 65 Z" fill="url(#fuBotGrad)" />
-          <!-- Écran -->
-          <rect x="25" y="35" width="50" height="28" rx="10" fill="#15202b" />
-          <!-- Yeux animés -->
-          <g class="fu-bot-eyes" filter="url(#fuGlow)">
-            <circle cx="38" cy="49" r="4.5" fill="#00e5ff" />
-            <circle cx="62" cy="49" r="4.5" fill="#00e5ff" />
-          </g>
-          <!-- Antenne animée -->
-          <line x1="50" y1="20" x2="50" y2="5" stroke="#ffffff" stroke-width="3" stroke-linecap="round" />
-          <circle cx="50" cy="5" r="4" fill="#00e5ff" filter="url(#fuGlow)">
-            <animate attributeName="fill" values="#00e5ff;#ff4081;#00e5ff" dur="2s" repeatCount="indefinite" />
-          </circle>
-          <!-- Oreilles -->
-          <path d="M 15 45 Q 10 45 10 50 Q 10 55 15 55 Z" fill="#b0bec5" />
-          <path d="M 85 45 Q 90 45 90 50 Q 90 55 85 55 Z" fill="#b0bec5" />
-        </g>
-      </svg>
+      ${MAHERY_AVATAR(34)}
     </button>
 
-    <div id="fu-chatbot-panel">
+    <div id="fu-chat-backdrop"></div>
+    <div id="fu-chatbot-panel" role="dialog" aria-modal="true" aria-label="Mahery AI">
       <div id="fu-chat-header">
         <div id="fu-header-avatar">
-          <svg viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg" style="width: 24px; height: 24px; overflow: visible;">
-            <g class="fu-bot-head">
-              <path d="M 20 50 Q 20 20 50 20 Q 80 20 80 50 L 80 65 Q 80 80 50 80 Q 20 80 20 65 Z" fill="#ffffff" />
-              <rect x="25" y="35" width="50" height="28" rx="10" fill="#15202b" />
-              <g class="fu-bot-eyes"><circle cx="38" cy="49" r="4.5" fill="#00e5ff" /><circle cx="62" cy="49" r="4.5" fill="#00e5ff" /></g>
-              <line x1="50" y1="20" x2="50" y2="5" stroke="#ffffff" stroke-width="3" stroke-linecap="round" />
-              <circle cx="50" cy="5" r="4" fill="#00e5ff" />
-              <path d="M 15 45 Q 10 45 10 50 Q 10 55 15 55 Z" fill="#b0bec5" /><path d="M 85 45 Q 90 45 90 50 Q 90 55 85 55 Z" fill="#b0bec5" />
-            </g>
-          </svg>
+          ${MAHERY_AVATAR(38)}
           <div id="fu-online-dot-wrap"></div>
         </div>
         <div id="fu-header-info">
-          <div id="fu-header-title">Assistant AW27</div>
-          <div id="fu-header-sub">En ligne · Analyse votre page</div>
+          <div id="fu-header-title">Mahery AI <span class="fu-ai-chip">version IA</span></div>
+          <div id="fu-header-sub">de Mahery ANDRIANANDRAINA · <span id="fu-module-name">…</span></div>
         </div>
-        <button id="fu-reset-btn" title="Nouvelle conversation">↺</button>
-        <button id="fu-close-btn" title="Fermer">✕</button>
+        <button id="fu-reset-btn" title="Nouvelle conversation">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="#444746"><path d="M17.65 6.35A7.96 7.96 0 0 0 12 4a8 8 0 1 0 7.73 10h-2.08A6 6 0 1 1 12 6c1.66 0 3.14.69 4.22 1.78L13 11h7V4l-2.35 2.35z"/></svg>
+        </button>
+        <button id="fu-close-btn" title="Fermer">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="#444746"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+        </button>
       </div>
 
-      <div id="fu-module-badge">
-        <div id="fu-module-dot"></div>
-        <span id="fu-module-name">Détection du module...</span>
-      </div>
-
-      <div id="fu-token-bar-wrap">
-        <div id="fu-token-bar-label">
-          <span>CONTEXTE</span>
-          <span id="fu-token-pct">0%</span>
-        </div>
+      <div id="fu-token-bar-wrap" title="Mémoire de la conversation utilisée">
+        <div id="fu-token-bar-label"><span>Contexte</span><span id="fu-token-pct">0%</span></div>
         <div id="fu-token-bar-track"><div id="fu-token-bar"></div></div>
       </div>
 
@@ -6687,7 +6626,7 @@ tr.awb-active-row td { background:#fff8ec !important; }
 
       <div id="fu-suggestions">
         <div id="fu-sugg-header">
-          <span id="fu-sugg-label">Suggestion</span>
+          <span id="fu-sugg-label">Suggestions</span>
           <div id="fu-sugg-dots">
             <div class="fu-dot-ind active" data-idx="0"></div>
             <div class="fu-dot-ind" data-idx="1"></div>
@@ -6696,40 +6635,22 @@ tr.awb-active-row td { background:#fff8ec !important; }
         </div>
         <div id="fu-slider-wrap">
           <div id="fu-slider-track">
+            ${SUGGESTIONS.map(sg => `
             <div class="fu-slide">
               <button class="fu-suggestion">
-                <div class="fu-sugg-icon">${SUGGESTIONS[0].icon}</div>
-                <span class="fu-sugg-text">${SUGGESTIONS[0].text}</span>
+                <div class="fu-sugg-icon">${sg.icon}</div>
+                <span class="fu-sugg-text">${sg.text}</span>
                 <span class="fu-sugg-arrow">↗</span>
               </button>
-            </div>
-            <div class="fu-slide">
-              <button class="fu-suggestion">
-                <div class="fu-sugg-icon">${SUGGESTIONS[1].icon}</div>
-                <span class="fu-sugg-text">${SUGGESTIONS[1].text}</span>
-                <span class="fu-sugg-arrow">↗</span>
-              </button>
-            </div>
-            <div class="fu-slide">
-              <button class="fu-suggestion">
-                <div class="fu-sugg-icon">${SUGGESTIONS[2].icon}</div>
-                <span class="fu-sugg-text">${SUGGESTIONS[2].text}</span>
-                <span class="fu-sugg-arrow">↗</span>
-              </button>
-            </div>
+            </div>`).join("")}
           </div>
         </div>
         <div id="fu-sugg-nav">
-          <div class="fu-nav-btn" id="fu-sugg-prev">
-            <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="#1e88e5" stroke-width="2.5" stroke-linecap="round"><polyline points="15 18 9 12 15 6"/></svg>
-          </div>
-          <div class="fu-nav-btn" id="fu-sugg-next">
-            <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="#1e88e5" stroke-width="2.5" stroke-linecap="round"><polyline points="9 18 15 12 9 6"/></svg>
-          </div>
+          <div class="fu-nav-btn" id="fu-sugg-prev"></div>
+          <div class="fu-nav-btn" id="fu-sugg-next"></div>
         </div>
       </div>
 
-      <!-- PREVIEW BAR fichier en attente -->
       <div id="fu-file-preview-bar">
         <span id="fu-file-preview-icon">📄</span>
         <div id="fu-file-preview-info">
@@ -6741,23 +6662,20 @@ tr.awb-active-row td { background:#fff8ec !important; }
 
       <div id="fu-chat-input-area">
         <div id="fu-input-row">
-          <!-- BOUTON UPLOAD -->
           <button id="fu-upload-btn" title="Joindre un fichier (Excel, PDF, image)">
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#1e88e5" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"/>
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#444746" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/>
             </svg>
           </button>
           <input type="file" id="fu-file-input" accept=".xlsx,.xls,.csv,.pdf,.png,.jpg,.jpeg,.gif,.webp">
 
-          <textarea id="fu-chat-input" placeholder="Posez votre question..." rows="1"></textarea>
-          <button id="fu-send-btn">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="white">
-              <path d="M22 2L11 13M22 2L15 22l-4-9-9-4 20-7z"/>
-            </svg>
+          <textarea id="fu-chat-input" placeholder="Demandez à Mahery AI…" rows="1"></textarea>
+          <button id="fu-send-btn" title="Envoyer">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="white"><path d="M4 12l1.41 1.41L11 7.83V20h2V7.83l5.58 5.59L20 12l-8-8-8 8z"/></svg>
           </button>
         </div>
         <div id="fu-footer-groq">
-          <span>Propulsé par</span>
+          <span>Mahery AI est une IA et peut se tromper · propulsé par</span>
           <span class="groq-name" id="fu-ai-name">Gemini</span>
         </div>
       </div>
@@ -6766,6 +6684,7 @@ tr.awb-active-row td { background:#fff8ec !important; }
 
     // ── Refs ──────────────────────────────────────────────────────
     const panel = document.getElementById("fu-chatbot-panel");
+    const fuBackdrop = document.getElementById("fu-chat-backdrop");
     const btn = document.getElementById("fu-chatbot-btn");
     const closeBtn = document.getElementById("fu-close-btn");
     const resetBtn = document.getElementById("fu-reset-btn");
@@ -7052,7 +6971,8 @@ tr.awb-active-row td { background:#fff8ec !important; }
 
     // ── Ouverture ─────────────────────────────────────────────────
     btn.onclick = () => {
-        panel.classList.add("open");
+        panel.classList.add("open"); fuBackdrop.classList.add("open");
+        setTimeout(() => input.focus(), 250);
         badge.style.display = "none";
         refreshModuleBadge();
         if (!hasOpened) {
@@ -7086,6 +7006,7 @@ tr.awb-active-row td { background:#fff8ec !important; }
                 prompt: `You are greeting the user for the first time when they open the chat.
 The user's first name is "${userName}". Use the greeting "${greeting}".
 The user is currently on the module: "${activeModule}".
+You are "Mahery AI", the AI version of Mahery ANDRIANANDRAINA (Assistant Sourcing & Merchandising at Socota Garments, creator of ORCHESTRA). Speak in the first person, like Mahery would.
 Analyze the page data provided and write a smart, natural welcome message in French that:
 1. Greets them by first name warmly
 2. Explicitly names the active module in bold: **${activeModule}**
@@ -7118,7 +7039,10 @@ Rules:
     }
 
     // ── Fermeture / Reset ─────────────────────────────────────────
-    closeBtn.onclick = (e) => { e.stopPropagation(); panel.classList.remove("open"); };
+    function fuCloseChat() { panel.classList.remove("open"); fuBackdrop.classList.remove("open"); }
+    closeBtn.onclick = (e) => { e.stopPropagation(); fuCloseChat(); };
+    fuBackdrop.onclick = fuCloseChat;
+    document.addEventListener("keydown", e => { if (e.key === "Escape" && panel.classList.contains("open")) fuCloseChat(); });
 
     resetBtn.onclick = (e) => {
         e.stopPropagation(); if (isLoading) return;
@@ -7150,7 +7074,10 @@ Rules:
 
     function renderText(text) {
         return text
+            .replace(/^#{1,4}\s+(.+)$/gm, "**$1**")
+            .replace(/^\s*[\*\-]\s+/gm, "• ")
             .replace(/\*\*(.*?)\*\*/g, "<strong>$1</strong>")
+            .replace(/(^|[^*\w])\*([^*\n]+?)\*(?!\*)/g, "$1<em>$2</em>")
             .replace(/<a\s+href="([^"]*)"([^>]*)>(.*?)<\/a>/g, '<a href="$1"$2>$3</a>')
             .replace(/\n/g, "<br>");
     }
@@ -7228,6 +7155,10 @@ Rules:
         wrap.appendChild(meta);
         messagesEl.appendChild(wrap); messagesEl.scrollTop = messagesEl.scrollHeight;
     }
+
+    // Effet "réflexion" : la ligne dégradée accélère tant que l'indicateur est affiché
+    new MutationObserver(() => panel.classList.toggle("thinking", !!document.getElementById("fu-typing")))
+        .observe(messagesEl, { childList: true });
 
     function addTyping() {
         const wrap = document.createElement("div"); wrap.className = "fu-msg-wrap bot"; wrap.id = "fu-typing";
