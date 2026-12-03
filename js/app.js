@@ -140,6 +140,7 @@ const SHEET_CONFIG = {
             { key: "PSD",          label: "PSD",           type: "date" },
             { key: "PSS Received", label: "PSS Received",  type: "date" },
             { key: "PSS Sending",  label: "PSS Sending",   type: "date" },
+            { key: "Destination",  label: "Destination",   type: "select", options: ["", "HEADQUARTERS", "MAURITIUS", "ARRAS"] },
             { key: "AWB",          label: "AWB",           type: "text" },
             { key: "Approval",     label: "Approval",      type: "select", options: ["", "Approved", "Pending", "Rejected"] },
             { key: "Comments",     label: "Comments",      type: "textarea", full: true }
