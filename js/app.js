@@ -7059,25 +7059,50 @@ tr.awb-active-row td { background:#fff8ec !important; }
         finally { isLoading = false; sendBtn.disabled = false; }
     }
 
-    // ── Session ───────────────────────────────────────────────────
+    // ── Session : une conversation PAR COMPTE ──────────────────────
+    //  La clé contient l'identifiant du compte connecté : un autre compte
+    //  ne retrouve jamais la conversation du précédent.
+    function chatOwner() {
+        const u = window.currentUser || {};
+        return String(u.uid || u.email || "").trim().toLowerCase();
+    }
+    function sessionKey() { return SESSION_KEY + "::" + (chatOwner() || "anonyme"); }
     function loadSession() {
         try {
-            const saved = sessionStorage.getItem(SESSION_KEY);
+            const owner = chatOwner();
+            if (!owner) return null;                               // compte inconnu → rien à restaurer
+            const saved = sessionStorage.getItem(sessionKey());
             if (!saved) return null;
             const session = JSON.parse(saved);
+            if (session.owner !== owner) return null;              // sécurité : autre compte
             if (session.page !== document.title) return null;
             return session;
         } catch (e) { return null; }
     }
     function saveSession() {
         try {
-            sessionStorage.setItem(SESSION_KEY, JSON.stringify({
-                page: document.title, history: chatHistory,
+            const owner = chatOwner();
+            if (!owner) return;
+            sessionStorage.setItem(sessionKey(), JSON.stringify({
+                owner, page: document.title, history: chatHistory,
                 messages: [...messagesEl.children].map(el => el.outerHTML)
             }));
         } catch (e) { }
     }
-    function clearSession() { try { sessionStorage.removeItem(SESSION_KEY); } catch (e) { } }
+    function clearSession() { try { sessionStorage.removeItem(sessionKey()); } catch (e) { } }
+    // Efface toutes les conversations enregistrées (appelé à la déconnexion)
+    window.fuClearAllChats = function () {
+        try {
+            Object.keys(sessionStorage).filter(k => k.startsWith("aw27_chat_session")).forEach(k => sessionStorage.removeItem(k));
+        } catch (e) { }
+    };
+    // Si le compte change sans rechargement, on vide l'écran du chat
+    let _lastOwner = null;
+    setInterval(() => {
+        const o = chatOwner();
+        if (_lastOwner !== null && o !== _lastOwner) { messagesEl.innerHTML = ""; chatHistory = []; }
+        _lastOwner = o;
+    }, 2000);
 
     // ── Ouverture ─────────────────────────────────────────────────
     btn.onclick = () => {
