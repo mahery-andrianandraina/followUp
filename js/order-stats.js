@@ -410,8 +410,9 @@
         // Commitments affichés, dans l'ordre des colonnes de l'Excel commitment (N, P, Q, S, T, U, AD)
         const PREP_COMMITS = [
             { key: "PPS_Approval",        label: "PPS Approval",   xl: "N",  fam: "Échantillons" },
-            { key: "PPS_Sending",         label: "PPS Sending",    xl: "P",  fam: "Échantillons" },
-            { key: "SRS_Launching",       label: "SRS Launching",  xl: "Q",  fam: "Échantillons", srs: true },
+            // done : date passée (et inchangée depuis l'upload PSD) = étape faite → « ✓ Envoyé / ✓ Lancé » + la date
+            { key: "PPS_Sending",         label: "PPS Sending",    xl: "P",  fam: "Échantillons", done: "Envoyé" },
+            { key: "SRS_Launching",       label: "SRS Launching",  xl: "Q",  fam: "Échantillons", done: "Lancé" },
             { key: "Sewing_Trims",        label: "Sewing",         xl: "S",  fam: "Accessoires" },
             { key: "Packing_Trims",       label: "Packing",        xl: "T",  fam: "Accessoires" },
             { key: "A4_Approval",         label: "A4 Approval",    xl: "U",  fam: "Validation & production" },
@@ -427,7 +428,7 @@
 
         // Cellules légères (5) : texte coloré, sans pastille · détail au survol
         //  rouge = dépassé · orange = ≤ 7 j · noir = plus tard · vert = ✓ In House / All OK / Lancé
-        const lc = (v, isSrs) => {
+        const lc = (v, doneWord) => {
             const raw = String(v == null ? "" : v).trim();
             if (!raw || /invalid/i.test(raw)) return `<span class="pc na">—</span>`;
             if (/^(in\s*house|all\s*ok)/i.test(raw)) return `<span class="pc ok" title="${esc(raw)}">✓ ${esc(raw.replace(/\s*-\s*\d.*$/, ""))}</span>`;
@@ -435,7 +436,8 @@
             if (!d) return `<span class="pc tx" title="${esc(raw)}">${esc(raw.length > 16 ? raw.slice(0, 15) + "…" : raw)}</span>`;
             const n = dayDiff(d);
             // SRS dont la date (venue de l'upload PSD) est passée = lancé : « ✓ Lancé » + la date en petit dessous
-            if (isSrs && n < 0) return `<span class="pc ok pc-2l" title="Lancé le ${fmtShort(d)} (il y a ${-n} j)">✓ Lancé<small>${fmtShort(d)}</small></span>`;
+            // PPS Sending / SRS Launching dont la date est passée = fait : « ✓ Envoyé » / « ✓ Lancé » + la date dessous
+            if (doneWord && n < 0) return `<span class="pc ok pc-2l" title="${doneWord} le ${fmtShort(d)} (il y a ${-n} j)">✓ ${doneWord}<small>${fmtShort(d)}</small></span>`;
             const tip = n < 0 ? `Dépassé de ${-n} j` : n === 0 ? "Aujourd'hui" : `Dans ${n} j`;
             return `<span class="pc ${n < 0 ? "late" : n <= 7 ? "soon" : ""}" title="${fmtShort(d)} · ${tip}">${fmtShort(d)}</span>`;
         };
@@ -476,9 +478,9 @@
                         <td>${psdCell(x)}</td>
                         ${PREP_COMMITS.map(c => c.text
                             ? `<td class="os-cmt" title="${esc(x.r[c.key] || "")}">${esc(x.r[c.key] || "") || `<span class="pc na">—</span>`}</td>`
-                            : `<td class="c">${lc(x.r[c.key], c.srs)}</td>`).join("")}</tr>`;
+                            : `<td class="c">${lc(x.r[c.key], c.done)}</td>`).join("")}</tr>`;
                 }).join("")}</tbody></table></div>
-            <div class="os-help"><span><span class="pc ok">✓</span>In House / All OK / SRS lancé</span><span><span class="pc late">date</span>Dépassé</span><span><span class="pc soon">date</span>≤ 7 j</span><span><span class="pc">date</span>Plus tard</span><span>Survoler une date pour le détail</span></div>`
+            <div class="os-help"><span><span class="pc ok">✓</span>In House / All OK / PPS envoyé / SRS lancé</span><span><span class="pc late">date</span>Dépassé</span><span><span class="pc soon">date</span>≤ 7 j</span><span><span class="pc">date</span>Plus tard</span><span>Survoler une date pour le détail</span></div>`
             : `<div class="os-empty">${q ? "Aucun style ne correspond à la recherche." : "Tous les styles ont déjà eu leur PSD."}</div>`;
 
         // ── En attente de PSS : PSD passée, shipment sample pas encore envoyé ──
