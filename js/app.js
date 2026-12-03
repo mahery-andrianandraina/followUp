@@ -6319,27 +6319,64 @@ tr.awb-active-row td { background:#fff8ec !important; }
     style.textContent = `
     @import url('https://fonts.googleapis.com/css2?family=Google+Sans:wght@400;500;600&family=Google+Sans+Text:wght@400;500&display=swap');
 
-    /* ── Bouton flottant ── */
+    /* ── Bouton flottant (bas à droite) — badge MaherIA qui attire l'attention ── */
     #fu-chatbot-btn {
-      position: fixed; bottom: 28px; right: 28px;
-      width: 56px; height: 56px; border-radius: 18px;
-      background: #fff; border: none; cursor: pointer;
-      box-shadow: 0 1px 3px rgba(60,64,67,.3), 0 4px 12px rgba(60,64,67,.15);
+      position: fixed; bottom: 24px; right: 24px;
+      width: 64px; height: 64px; border-radius: 50%; padding: 0;
+      background: transparent; border: none; cursor: pointer;
       display: flex; align-items: center; justify-content: center;
-      z-index: 10001; transition: transform .2s, box-shadow .2s, border-radius .2s;
+      z-index: 10001; transition: transform .25s cubic-bezier(.2,.9,.3,1.3);
+      animation: fu-wiggle 7s ease-in-out 2.5s infinite;
     }
-    #fu-chatbot-btn::before {
-      content: ""; position: absolute; inset: -2px; border-radius: 20px; z-index: -1;
-      background: linear-gradient(135deg, #4285f4, #9b72cb, #d96570);
+    #fu-chatbot-btn > svg { width: 64px; height: 64px; position: relative; z-index: 1; filter: drop-shadow(0 6px 14px rgba(91,63,168,.35)); }
+    /* Ondes lumineuses qui partent du badge */
+    #fu-chatbot-btn::before, #fu-chatbot-btn::after {
+      content: ""; position: absolute; inset: 0; border-radius: 50%; z-index: 0;
+      background: conic-gradient(from 0deg, #4285f4, #9b72cb, #d96570, #4285f4);
+      opacity: 0; animation: fu-wave 2.8s cubic-bezier(.2,.6,.4,1) infinite;
     }
-    #fu-chatbot-btn::after { content: ""; position: absolute; inset: 0; border-radius: 18px; background: #fff; z-index: -1; }
-    #fu-chatbot-btn:hover { transform: translateY(-2px); box-shadow: 0 2px 6px rgba(60,64,67,.3), 0 8px 24px rgba(60,64,67,.2); }
+    #fu-chatbot-btn::after { animation-delay: 1.4s; }
+    @keyframes fu-wave { 0% { transform: scale(.95); opacity: .45; } 100% { transform: scale(1.75); opacity: 0; } }
+    /* Petit salut toutes les 7 s */
+    @keyframes fu-wiggle {
+      0%, 86%, 100% { transform: none; }
+      88% { transform: translateY(-6px) rotate(-10deg); }
+      91% { transform: translateY(-6px) rotate(10deg); }
+      94% { transform: translateY(-3px) rotate(-6deg); }
+      97% { transform: none; }
+    }
+    #fu-chatbot-btn:hover { transform: scale(1.08); animation-play-state: paused; }
+    #fu-chatbot-btn.calm::before, #fu-chatbot-btn.calm::after { display: none; }
+    #fu-chatbot-btn.calm { animation: none; }
     @keyframes fu-spin { to { transform: rotate(360deg); } }
     #fu-notif-badge {
-      position: absolute; top: -4px; right: -4px; z-index: 2;
-      width: 12px; height: 12px; border-radius: 50%;
+      position: absolute; top: 2px; right: 2px; z-index: 2;
+      min-width: 18px; height: 18px; border-radius: 99px; padding: 0 5px; box-sizing: border-box;
       background: #d93025; border: 2px solid white; display: none;
+      font: 600 10px/14px 'Google Sans', Roboto, sans-serif; color: #fff; text-align: center;
+      animation: fu-pop .4s cubic-bezier(.2,.9,.3,1.4) both;
     }
+    @keyframes fu-pop { from { transform: scale(0); } to { transform: scale(1); } }
+
+    /* Bulle d'invitation à côté du bouton */
+    #fu-teaser {
+      position: fixed; right: 100px; bottom: 34px; z-index: 10001;
+      max-width: 260px; padding: 12px 34px 12px 14px; border-radius: 18px 18px 4px 18px;
+      background: #fff; color: #1f1f1f; cursor: pointer;
+      font: 400 13.5px/1.45 'Google Sans Text', 'Google Sans', Roboto, sans-serif;
+      box-shadow: 0 4px 18px rgba(32,33,36,.18), 0 1px 3px rgba(32,33,36,.12);
+      opacity: 0; transform: translateX(14px) scale(.94); transform-origin: bottom right; pointer-events: none;
+      transition: opacity .3s ease, transform .35s cubic-bezier(.2,.9,.3,1.2);
+    }
+    #fu-teaser.show { opacity: 1; transform: none; pointer-events: all; }
+    #fu-teaser b { font-weight: 600; background: linear-gradient(90deg, #4285f4, #9b72cb, #d96570); -webkit-background-clip: text; background-clip: text; color: transparent; }
+    #fu-teaser-text { transition: opacity .25s; }
+    #fu-teaser-close {
+      position: absolute; top: 6px; right: 6px; width: 22px; height: 22px; border-radius: 50%;
+      border: none; background: transparent; color: #5f6368; cursor: pointer; font-size: 13px; line-height: 22px;
+    }
+    #fu-teaser-close:hover { background: #f1f3f4; }
+    @media (max-width: 480px) { #fu-teaser { right: 92px; max-width: 200px; } }
 
     /* ── Fond assombri + flou derrière la pop-up ── */
     #fu-chat-backdrop {
@@ -6660,9 +6697,13 @@ tr.awb-active-row td { background:#fff8ec !important; }
     document.head.appendChild(style);
 
     document.body.insertAdjacentHTML("beforeend", `
-    <button id="fu-chatbot-btn" title="MaherIA — Suivi mahery, zéro oubli">
-      <div id="fu-notif-badge"></div>
-      ${MAHERY_AVATAR(34)}
+    <div id="fu-teaser" role="status">
+      <div id="fu-teaser-text"></div>
+      <button id="fu-teaser-close" title="Masquer">✕</button>
+    </div>
+    <button id="fu-chatbot-btn" title="MaherIA — Suivi mahery, zéro oubli" aria-label="Ouvrir MaherIA">
+      <div id="fu-notif-badge">1</div>
+      ${MAHERY_AVATAR(64)}
     </button>
 
     <div id="fu-chat-backdrop"></div>
@@ -7042,6 +7083,7 @@ tr.awb-active-row td { background:#fff8ec !important; }
     btn.onclick = () => {
         panel.classList.add("open"); fuBackdrop.classList.add("open");
         badge.style.display = "none";
+        hideTeaser(false); btn.classList.add("calm");
         refreshModuleBadge();
         playIntro();   // écran de bienvenue à CHAQUE ouverture
     };
@@ -7156,7 +7198,10 @@ Rules:
     }
 
     // ── Fermeture / Reset ─────────────────────────────────────────
-    function fuCloseChat() { panel.classList.remove("open"); fuBackdrop.classList.remove("open"); }
+    function fuCloseChat() {
+        panel.classList.remove("open"); fuBackdrop.classList.remove("open");
+        setTimeout(() => btn.classList.remove("calm"), 400);
+    }
     closeBtn.onclick = (e) => { e.stopPropagation(); fuCloseChat(); };
     fuBackdrop.onclick = fuCloseChat;
     document.addEventListener("keydown", e => { if (e.key === "Escape" && panel.classList.contains("open")) fuCloseChat(); });
@@ -7179,7 +7224,36 @@ Rules:
         startWelcome();
     };
 
-    setTimeout(() => { badge.style.display = "block"; }, 3000);
+    // ── Attirer l'attention : badge « 1 » + bulle d'invitation qui change de message ──
+    const teaser = document.getElementById("fu-teaser");
+    const teaserText = document.getElementById("fu-teaser-text");
+    const TEASERS = [
+        () => `Salut ${getUserName() !== "vous" ? getUserName() + " " : ""}👋 Je suis <b>MaherIA</b>. Une question sur tes commandes ?`,
+        () => `Je peux te dire <b>quoi relancer aujourd'hui</b> en un clic.`,
+        () => `PO en retard, samples sans approval, PSS à envoyer… <b>demande-moi</b> !`,
+        () => `Joins un fichier Excel ou PDF, <b>je l'analyse</b> pour toi.`
+    ];
+    let teaserIdx = 0, teaserTimer = null, teaserDismissed = false;
+    try { teaserDismissed = sessionStorage.getItem("fu_teaser_off") === "1"; } catch (e) { }
+    function showTeaser() {
+        if (teaserDismissed || panel.classList.contains("open")) return;
+        teaserText.innerHTML = TEASERS[teaserIdx % TEASERS.length]();
+        teaser.classList.add("show");
+        clearInterval(teaserTimer);
+        teaserTimer = setInterval(() => {
+            if (panel.classList.contains("open")) return;
+            teaserText.style.opacity = 0;
+            setTimeout(() => { teaserIdx++; teaserText.innerHTML = TEASERS[teaserIdx % TEASERS.length](); teaserText.style.opacity = 1; }, 250);
+        }, 6000);
+    }
+    function hideTeaser(forever) {
+        teaser.classList.remove("show"); clearInterval(teaserTimer);
+        if (forever) { teaserDismissed = true; try { sessionStorage.setItem("fu_teaser_off", "1"); } catch (e) { } }
+    }
+    document.getElementById("fu-teaser-close").onclick = (e) => { e.stopPropagation(); hideTeaser(true); };
+    teaser.onclick = () => { hideTeaser(false); btn.click(); };
+    setTimeout(() => { if (!panel.classList.contains("open")) badge.style.display = "block"; }, 2500);
+    setTimeout(showTeaser, 3500);
 
     // ── Input ─────────────────────────────────────────────────────
     input.addEventListener("input", () => { input.style.height = "auto"; input.style.height = Math.min(input.scrollHeight, 80) + "px"; });
