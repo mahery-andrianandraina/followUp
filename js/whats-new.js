@@ -13,6 +13,8 @@
 //  POUR ANNONCER DE NOUVELLES FONCTIONNALITÉS :
 //  ajouter une entrée EN HAUT de RELEASES avec un nouvel "id".
 //  Tous les utilisateurs la verront automatiquement au prochain chargement.
+//  ⚠️ Pensez aussi à changer le ?v= de whats-new.js ET de app.js dans
+//  index.html : sinon le navigateur garde l'ancien fichier en cache.
 // ============================================================
 
 (function initWhatsNew() {
@@ -24,6 +26,43 @@
     //  action : fonction appelée par le bouton d'action (optionnel)
     // ══════════════════════════════════════════════════════════
     const RELEASES = [
+        {
+            id:    "2026-12-04a",
+            date:  "4 déc. 2026",
+            title: "Voici MaherIA",
+            features: [
+                {
+                    tag:     "Nouveau",
+                    title:   "MaherIA, le jumeau numérique de Mahery",
+                    text:    "L'assistant IA devient MaherIA : il connaît ORCHESTRA et ses règles, lit les données de votre page et vous dit quoi relancer, quoi envoyer et ce qui est en retard.",
+                    bullets: [
+                        "Toujours disponible en bas à droite de l'écran",
+                        "Questions sur les PO, samples, PSD, PSS, tests labo, accessoires…",
+                        "Joignez un fichier Excel, PDF ou image : il l'analyse"
+                    ],
+                    demo:    "none",
+                    target:  "#fu-chatbot-btn",
+                    targetText: "MaherIA est ici.",
+                    action:  { label: "Essayer", run: () => document.getElementById("fu-chatbot-btn")?.click() }
+                },
+                {
+                    tag:     "Amélioré",
+                    title:   "Votre conversation vous suit",
+                    text:    "À chaque ouverture, choisissez « Continuer la conversation » ou « Nouvelle conversation ». Chaque compte a sa propre conversation, effacée à la déconnexion.",
+                    bullets: [
+                        "Reprenez là où vous vous étiez arrêté",
+                        "Un autre compte ne voit jamais vos échanges"
+                    ],
+                    demo:    "none"
+                },
+                {
+                    tag:     "Corrigé",
+                    title:   "Photos plus fiables",
+                    text:    "Si une photo de profil ou de style ne peut pas s'afficher, l'app réessaie automatiquement puis affiche les initiales ou « Photo non accessible avec ce compte » au lieu d'un cadre vide.",
+                    demo:    "none"
+                }
+            ]
+        },
         {
             id:    "2026-11-26c",
             date:  "26 nov. 2026",
@@ -677,7 +716,48 @@
         }, 500);
     }
 
-    if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init);
-    else setTimeout(init, 300);
+    // ══════════════════════════════════════════════════════════
+    //  MISE À JOUR PUBLIÉE PENDANT QUE L'APP EST OUVERTE
+    //  Toutes les 5 min, on relit index.html (sans cache) et on compare
+    //  la version de app.js. Si elle a changé → bandeau « Recharger ».
+    //  Après rechargement, les Nouveautés s'ouvrent automatiquement.
+    // ══════════════════════════════════════════════════════════
+    function currentAppVersion() {
+        const sc = [...document.scripts].find(x => /\/app\.js\?v=/.test(x.src));
+        return sc ? (sc.src.match(/app\.js\?v=([^&"']+)/) || [])[1] : "";
+    }
+    function showUpdateBar() {
+        if (document.getElementById("wn-update-bar")) return;
+        const bar = document.createElement("div");
+        bar.id = "wn-update-bar";
+        bar.style.cssText = "position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:10050;" +
+            "display:flex;align-items:center;gap:14px;padding:10px 10px 10px 18px;border-radius:14px;" +
+            "background:#202124;color:#e8eaed;box-shadow:0 6px 24px rgba(0,0,0,.3);" +
+            "font:400 14px/1.4 'Google Sans',Roboto,Arial,sans-serif;";
+        bar.innerHTML = '<span>✨ Une nouvelle version d\'ORCHESTRA est disponible.</span>' +
+            '<button id="wn-update-go" style="border:none;border-radius:99px;padding:8px 16px;cursor:pointer;' +
+            'background:#8ab4f8;color:#062e6f;font:500 14px \'Google Sans\',Roboto,sans-serif">Recharger</button>' +
+            '<button id="wn-update-x" title="Plus tard" style="border:none;background:transparent;color:#9aa0a6;' +
+            'cursor:pointer;font-size:16px;padding:4px 6px">✕</button>';
+        document.body.appendChild(bar);
+        document.getElementById("wn-update-go").onclick = () => location.reload();
+        document.getElementById("wn-update-x").onclick = () => bar.remove();
+    }
+    function watchForUpdates() {
+        const mine = currentAppVersion();
+        if (!mine) return;
+        setInterval(async () => {
+            if (document.hidden) return;
+            try {
+                const res = await fetch(location.pathname + "?_wn=" + Date.now(), { cache: "no-store" });
+                const html = await res.text();
+                const live = (html.match(/js\/app\.js\?v=([^"'&]+)/) || [])[1];
+                if (live && live !== mine) showUpdateBar();
+            } catch (_) { }
+        }, 5 * 60 * 1000);
+    }
+
+    if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", () => { init(); watchForUpdates(); });
+    else setTimeout(() => { init(); watchForUpdates(); }, 300);
 
 })();
