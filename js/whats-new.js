@@ -718,43 +718,93 @@
 
     // ══════════════════════════════════════════════════════════
     //  MISE À JOUR PUBLIÉE PENDANT QUE L'APP EST OUVERTE
-    //  Toutes les 5 min, on relit index.html (sans cache) et on compare
-    //  la version de app.js. Si elle a changé → bandeau « Recharger ».
-    //  Après rechargement, les Nouveautés s'ouvrent automatiquement.
+    //  ------------------------------------------------------------
+    //  L'app relit index.html (sans cache) toutes les 3 min et à chaque
+    //  retour sur l'onglet. Si UN des fichiers a changé de ?v= → bandeau
+    //  « Rafraîchir ». Fonctionne pour TOUTE mise à jour, même sans
+    //  nouveauté à annoncer (fluidité, correction de bug…).
+    //
+    //  Message affiché : réglé dans index.html, dans le <head> :
+    //    <meta name="orc-update-note" content="L'app est plus fluide.">
+    //    <meta name="orc-update-required" content="no">   (ou "yes")
+    //  "yes" = mise à jour obligatoire : pas de bouton « Plus tard ».
     // ══════════════════════════════════════════════════════════
-    function currentAppVersion() {
-        const sc = [...document.scripts].find(x => /\/app\.js\?v=/.test(x.src));
-        return sc ? (sc.src.match(/app\.js\?v=([^&"']+)/) || [])[1] : "";
+    function versionPrint(doc) {
+        const out = [];
+        doc.querySelectorAll("script[src], link[rel='stylesheet'][href]").forEach(el => {
+            const u = el.getAttribute("src") || el.getAttribute("href") || "";
+            const m = u.match(/([\w.-]+\.(?:js|css))\?v=([^&"']+)/);
+            if (m) out.push(m[1] + "=" + m[2]);
+        });
+        return out.sort().join("|");
     }
-    function showUpdateBar() {
-        if (document.getElementById("wn-update-bar")) return;
-        const bar = document.createElement("div");
+    function metaOf(doc, name) {
+        const m = doc.querySelector('meta[name="' + name + '"]');
+        return m ? (m.getAttribute("content") || "").trim() : "";
+    }
+
+    function showUpdateBar(note, required) {
+        let bar = document.getElementById("wn-update-bar");
+        if (bar) bar.remove();
+        bar = document.createElement("div");
         bar.id = "wn-update-bar";
-        bar.style.cssText = "position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:10050;" +
-            "display:flex;align-items:center;gap:14px;padding:10px 10px 10px 18px;border-radius:14px;" +
-            "background:#202124;color:#e8eaed;box-shadow:0 6px 24px rgba(0,0,0,.3);" +
-            "font:400 14px/1.4 'Google Sans',Roboto,Arial,sans-serif;";
-        bar.innerHTML = '<span>✨ Une nouvelle version d\'ORCHESTRA est disponible.</span>' +
-            '<button id="wn-update-go" style="border:none;border-radius:99px;padding:8px 16px;cursor:pointer;' +
-            'background:#8ab4f8;color:#062e6f;font:500 14px \'Google Sans\',Roboto,sans-serif">Recharger</button>' +
-            '<button id="wn-update-x" title="Plus tard" style="border:none;background:transparent;color:#9aa0a6;' +
-            'cursor:pointer;font-size:16px;padding:4px 6px">✕</button>';
+        bar.setAttribute("role", "alert");
+        bar.style.cssText = "position:fixed;left:50%;bottom:24px;transform:translateX(-50%) translateY(20px);opacity:0;z-index:10050;" +
+            "display:flex;align-items:center;gap:14px;max-width:min(640px,92vw);padding:12px 12px 12px 18px;border-radius:16px;" +
+            "background:#202124;color:#e8eaed;box-shadow:0 8px 28px rgba(0,0,0,.35);" +
+            "font:400 14px/1.45 'Google Sans',Roboto,Arial,sans-serif;transition:transform .35s cubic-bezier(.2,.9,.3,1.2),opacity .25s;";
+        const esc2 = t => String(t).replace(/&/g, "&amp;").replace(/</g, "&lt;");
+        bar.innerHTML =
+            '<span style="font-size:20px">🔄</span>' +
+            '<div style="flex:1;min-width:0"><div style="font-weight:500">Mise à jour disponible' + (required ? " — à appliquer" : "") + '</div>' +
+            '<div style="color:#bdc1c6;font-size:13px">' + (note ? esc2(note) + " " : "") + 'Rafraîchissez l\'app pour en profiter.</div></div>' +
+            '<button id="wn-update-go" style="border:none;border-radius:99px;padding:9px 18px;cursor:pointer;white-space:nowrap;' +
+            'background:#8ab4f8;color:#062e6f;font:500 14px \'Google Sans\',Roboto,sans-serif">Rafraîchir</button>' +
+            (required ? "" : '<button id="wn-update-x" title="Plus tard" style="border:none;background:transparent;color:#9aa0a6;' +
+            'cursor:pointer;font:500 13px \'Google Sans\',Roboto,sans-serif;padding:6px 8px;white-space:nowrap">Plus tard</button>');
         document.body.appendChild(bar);
-        document.getElementById("wn-update-go").onclick = () => location.reload();
-        document.getElementById("wn-update-x").onclick = () => bar.remove();
+        requestAnimationFrame(() => { bar.style.opacity = "1"; bar.style.transform = "translateX(-50%)"; });
+        document.getElementById("wn-update-go").onclick = () => {
+            try { sessionStorage.setItem("orc_updated_note", note || "L'app est à jour."); } catch (_) { }
+            location.reload();
+        };
+        const x = document.getElementById("wn-update-x");
+        if (x) x.onclick = () => { bar.remove(); _snoozeUntil = Date.now() + 30 * 60 * 1000; };  // rappel dans 30 min
+    }
+
+    // Après le rafraîchissement : petite confirmation « App à jour »
+    function confirmUpdated() {
+        let note = "";
+        try { note = sessionStorage.getItem("orc_updated_note") || ""; sessionStorage.removeItem("orc_updated_note"); } catch (_) { }
+        if (!note) return;
+        setTimeout(() => {
+            if (typeof showToast === "function") showToast("✅ App à jour — " + note, "success", 5000);
+        }, 1500);
+    }
+
+    let _snoozeUntil = 0, _shown = false;
+    async function checkForUpdate(minePrint) {
+        if (_shown && document.getElementById("wn-update-bar")) return;
+        if (Date.now() < _snoozeUntil) return;
+        try {
+            const res = await fetch(location.pathname + "?_wn=" + Date.now(), { cache: "no-store" });
+            const html = await res.text();
+            const doc = new DOMParser().parseFromString(html, "text/html");
+            const live = versionPrint(doc);
+            if (live && minePrint && live !== minePrint) {
+                _shown = true;
+                showUpdateBar(metaOf(doc, "orc-update-note"), /^(yes|oui|true|1)$/i.test(metaOf(doc, "orc-update-required")));
+            }
+        } catch (_) { }
     }
     function watchForUpdates() {
-        const mine = currentAppVersion();
+        confirmUpdated();
+        const mine = versionPrint(document);
         if (!mine) return;
-        setInterval(async () => {
-            if (document.hidden) return;
-            try {
-                const res = await fetch(location.pathname + "?_wn=" + Date.now(), { cache: "no-store" });
-                const html = await res.text();
-                const live = (html.match(/js\/app\.js\?v=([^"'&]+)/) || [])[1];
-                if (live && live !== mine) showUpdateBar();
-            } catch (_) { }
-        }, 5 * 60 * 1000);
+        setInterval(() => { if (!document.hidden) checkForUpdate(mine); }, 3 * 60 * 1000);
+        document.addEventListener("visibilitychange", () => { if (!document.hidden) checkForUpdate(mine); });
+        window.addEventListener("focus", () => checkForUpdate(mine));
+        window.orcCheckUpdate = () => checkForUpdate(mine);   // test manuel depuis la console
     }
 
     if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", () => { init(); watchForUpdates(); });
