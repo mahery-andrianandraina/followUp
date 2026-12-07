@@ -396,7 +396,7 @@ function _openFirstSetupModal() {
     const u = window.currentUser || {};
     const initials = (u.displayName || u.email || "?").trim().split(" ").filter(Boolean).map(p => p[0].toUpperCase()).slice(0, 2).join("");
     document.getElementById("usm-avatar").innerHTML = u.photoURL
-        ? `<img class="usm-photo" src="${u.photoURL}" alt="Photo"/>`
+        ? `<img class="usm-photo" src="${u.photoURL}" alt="" data-name="${_orcEsc(u.displayName || u.email || "")}" referrerpolicy="no-referrer"/>`
         : `<div class="usm-initials">${initials}</div>`;
     document.getElementById("usm-name").textContent = u.displayName || "—";
     document.getElementById("usm-email").textContent = u.email || "—";
@@ -1284,7 +1284,7 @@ function renderDashboard() {
                     if (imgUrl) {
                         const _lbStyle = esc(r.Style || "");
                         const _lbDesc = esc(r["Theme"] || r["Style Type"] || "");
-                        imgBlock = '<div class="dbs-sc-img-wrap"><img class="dbs-sc-img" src="' + imgUrl + '" alt="' + _lbStyle + '" loading="lazy" onclick="openImageLightbox(this.src, \'' + _lbStyle + '\', \'' + _lbDesc + '\')"/></div>';
+                        imgBlock = '<div class="dbs-sc-img-wrap"><img class="dbs-sc-img" src="' + imgUrl + '" alt="' + _lbStyle + '" loading="lazy" referrerpolicy="no-referrer" onclick="openImageLightbox(this.src, \'' + _lbStyle + '\', \'' + _lbDesc + '\')"/></div>';
                     } else {
                         imgBlock = '<div class="dbs-sc-img-wrap dbs-sc-img-placeholder"><svg xmlns=\'http://www.w3.org/2000/svg\' fill=\'none\' viewBox=\'0 0 24 24\' stroke=\'currentColor\' width=\'28\' height=\'28\' style=\'opacity:.18\'><path stroke-linecap=\'round\' stroke-linejoin=\'round\' stroke-width=\'1.5\' d=\'M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z\'/></svg></div>';
                     }
@@ -1884,7 +1884,7 @@ function renderTable() {
                         const _lbStyle = esc(row["Cust Style Ref"] || row["Style"] || "");
                         const _lbDesc  = esc(row["Theme"] || row["Style Type"] || "");
                         return `<td style="text-align:center;padding:4px 8px">
-                            <img class="thumb-img" src="${imgUrl}" alt="${_lbStyle}" loading="lazy"
+                            <img class="thumb-img" src="${imgUrl}" alt="${_lbStyle}" loading="lazy" referrerpolicy="no-referrer"
                                  style="width:36px;height:36px;object-fit:cover;border-radius:5px;
                                         border:1.5px solid var(--color-border-secondary,#e5e7eb);
                                         cursor:zoom-in;transition:transform .15s,box-shadow .15s"
@@ -3181,17 +3181,80 @@ function isSent(val) {
     return !!(val && String(val).trim() !== "");
 }
 
-// ─── Auto-Refresh ─────────────────────────────────────────────
+// ─── Auto-Refresh : données rechargées toutes les 10 min, sans rien demander ───
+//  • En silence : seule la fine barre de progression en haut apparaît.
+//  • Jamais pendant une saisie : si l'utilisateur écrit, édite une cellule
+//    ou a une fenêtre ouverte, on attend qu'il ait fini (nouvel essai 30 s après).
+//  • Onglet caché ou hors-ligne : on attend ; au retour sur l'onglet, si les
+//    données ont plus de 10 min, on les recharge tout de suite.
+//  • La position de défilement est conservée.
+const AUTO_REFRESH_MS = 10 * 60 * 1000;
+
+function _userIsBusy() {
+    const ae = document.activeElement;
+    if (ae && (ae.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName))) {
+        // champ de recherche / filtre : pas bloquant
+        const soft = ae.matches && ae.matches("[type=search], #db-search, .search-input, [placeholder*='Rechercher'], #fu-chat-input");
+        if (!soft) return true;
+    }
+    return !!document.querySelector(
+        ".modal-overlay.open, .modal.open, .modal-backdrop.show, #sa-table-modal-overlay.open, #psd-val-modal," +
+        " .inline-editor, .inline-edit, .cell-editing, td.editing, [data-editing='1'], .psd-inline-editor," +
+        " #wn-overlay.open, .wn-overlay.open, .dropdown-menu.show"
+    );
+}
+
+function _saveScroll() {
+    const list = [{ el: "window", top: window.scrollY, left: window.scrollX }];
+    document.querySelectorAll("body *").forEach(el => {
+        if ((el.scrollTop > 0 || el.scrollLeft > 0) && el.id) list.push({ el: "#" + el.id, top: el.scrollTop, left: el.scrollLeft });
+        else if ((el.scrollTop > 0 || el.scrollLeft > 0) && el.classList.length) {
+            const sel = "." + [...el.classList].map(c => CSS.escape(c)).join(".");
+            const idx = [...document.querySelectorAll(sel)].indexOf(el);
+            list.push({ el: sel, idx, top: el.scrollTop, left: el.scrollLeft });
+        }
+    });
+    return list;
+}
+function _restoreScroll(list) {
+    list.forEach(s => {
+        try {
+            if (s.el === "window") { window.scrollTo(s.left, s.top); return; }
+            const el = s.idx != null ? document.querySelectorAll(s.el)[s.idx] : document.querySelector(s.el);
+            if (el) { el.scrollTop = s.top; el.scrollLeft = s.left; }
+        } catch (_) { }
+    });
+}
+
+let _autoRefreshing = false;
+async function _autoRefresh(reason) {
+    if (_autoRefreshing || state.loading || !state._loadedOnce) return;
+    if (document.hidden || navigator.onLine === false) return;
+    if (_userIsBusy()) return;                       // on réessaiera au prochain passage (30 s)
+    _autoRefreshing = true;
+    const scroll = _saveScroll();
+    try {
+        await fetchAllData();
+        requestAnimationFrame(() => _restoreScroll(scroll));
+        console.info("[ORCHESTRA] Données actualisées automatiquement (" + reason + ")");
+    } catch (e) {
+        console.warn("[ORCHESTRA] Actualisation automatique échouée :", e);
+    } finally {
+        _autoRefreshing = false;
+    }
+}
+
 (function startAutoRefresh() {
-    const WARN_AT = 5 * 60 * 1000; // show badge after 5 min
     setInterval(() => {
         const elapsed = Date.now() - (state._lastFetch || 0);
-        if (elapsed >= WARN_AT) {
-            // Show stale badge on refresh button
-            const dot = document.getElementById("refresh-dot");
-            if (dot) dot.style.display = "block";
-        }
-    }, 30 * 1000); // check every 30s
+        if (elapsed >= AUTO_REFRESH_MS) _autoRefresh("10 min");
+    }, 30 * 1000);
+    // Retour sur l'onglet / reconnexion : rattraper si les données sont trop vieilles
+    const catchUp = (why) => {
+        if (Date.now() - (state._lastFetch || 0) >= AUTO_REFRESH_MS) setTimeout(() => _autoRefresh(why), 800);
+    };
+    document.addEventListener("visibilitychange", () => { if (!document.hidden) catchUp("retour sur l'onglet"); });
+    window.addEventListener("online", () => catchUp("connexion rétablie"));
 })();
 
 // ─── Quick-Update (inline status change) ──────────────────────
@@ -3296,7 +3359,7 @@ async function imgOpen(styleCode, rowIndex, currentUrl) {
         if (imgWrap) {
           const lbDesc = (card.dataset.descriptionFull || "").replace(/'/g, "\\'");
           imgWrap.className = "dbs-sc-img-wrap";
-          imgWrap.innerHTML = `<img class="dbs-sc-img" src="${thumbUrl}" alt="${styleCode}" loading="lazy"
+          imgWrap.innerHTML = `<img class="dbs-sc-img" src="${thumbUrl}" alt="${styleCode}" loading="lazy" referrerpolicy="no-referrer"
             onclick="openImageLightbox(this.src, '${styleCode}', '${lbDesc}')"/>`;
         }
       });
@@ -5192,7 +5255,7 @@ function renderUserBadge() {
     badge.title = `${u.displayName || ""}\n${u.email}`;
     badge.onclick = openUserSettings;
     badge.innerHTML = u.photoURL
-        ? `<img class="user-badge-photo" src="${u.photoURL}" alt="Photo"/>`
+        ? `<img class="user-badge-photo" src="${u.photoURL}" alt="" data-name="${_orcEsc(u.displayName || u.email || "")}" referrerpolicy="no-referrer"/>`
         : `<div class="user-badge-initials">${initials}</div>`;
 
     // Insérer dans header-right avant le premier bouton
@@ -5254,7 +5317,7 @@ function openUserSettings() {
     const u = window.currentUser;
     const initials = (u.displayName || u.email || "?").trim().split(" ").filter(Boolean).map(p => p[0].toUpperCase()).slice(0, 2).join("");
     document.getElementById("usm-avatar").innerHTML = u.photoURL
-        ? `<img class="usm-photo" src="${u.photoURL}" alt="Photo"/>`
+        ? `<img class="usm-photo" src="${u.photoURL}" alt="" data-name="${_orcEsc(u.displayName || u.email || "")}" referrerpolicy="no-referrer"/>`
         : `<div class="usm-initials">${initials}</div>`;
     document.getElementById("usm-name").textContent = u.displayName || "—";
     document.getElementById("usm-email").textContent = u.email || "—";
