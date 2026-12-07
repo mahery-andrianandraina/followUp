@@ -1,176 +1,135 @@
 // ============================================================
-//  ORCHESTRA — Onglet « Mes outils »
-//  Fichier : js/my-tools.js  (charger après order-stats.js)
+//  ORCHESTRA — « Mes outils » dans l'en-tête
+//  Fichier : js/my-tools.js  (charger après header-google.js)
 //
-//  Regroupe les outils externes de Mahery. Chaque outil s'ouvre
+//  Une icône 🛠 à côté de la cloche ouvre une grille de tuiles
+//  (comme le lanceur d'applications Google). Chaque outil s'ouvre
 //  dans un nouvel onglet du navigateur.
 //
 //  POUR AJOUTER / MODIFIER UN OUTIL : éditer la liste TOOLS ci-dessous.
 //    icon  : nom d'icône Tabler (https://tabler.io/icons), ex. "ti-file"
-//    color : couleur de la pastille
+//    bg / fg : couleurs de la tuile (fond / icône)
 //    internal : true si le lien ne marche que sur le réseau Socota
 // ============================================================
 
 (function initMyTools() {
 
     const TOOLS = [
-        {
-            name: "iLovePDF",
-            desc: "Fusionner, compresser, convertir et découper des PDF.",
-            url: "https://www.ilovepdf.com/fr",
-            icon: "ti-file-type-pdf",
-            color: "#e5322d"
-        },
-        {
-            name: "Coin Signature — PI",
-            desc: "Signer les PI en PDF avec ma signature et mon tampon.",
-            url: "https://mahery-andrianandraina.github.io/signature-PI/",
-            icon: "ti-signature",
-            color: "#9b72cb"
-        },
-        {
-            name: "SOCOTA IT Portal",
-            desc: "Créer et suivre mes tickets informatiques.",
-            url: "http://socota-sw:9675/portal",
-            icon: "ti-ticket",
-            color: "#1a73e8",
-            internal: true
-        },
-        {
-            name: "Training Platform",
-            desc: "Formations Socota en ligne.",
-            url: "https://training.socota.com/",
-            icon: "ti-school",
-            color: "#188038"
-        }
+        { name: "iLovePDF",          desc: "Fusionner, compresser, convertir des PDF",
+          url: "https://www.ilovepdf.com/fr",                         icon: "ti-file-type-pdf", bg: "#fce8e6", fg: "#c5221f" },
+        { name: "Signature PI",      desc: "Signer les PI avec ma signature et mon tampon",
+          url: "https://mahery-andrianandraina.github.io/signature-PI/", icon: "ti-signature",     bg: "#f3e8fd", fg: "#7b1fa2" },
+        { name: "Tickets IT",        desc: "SOCOTA IT Portal — créer et suivre mes tickets",
+          url: "http://socota-sw:9675/portal",                        icon: "ti-ticket",        bg: "#d3e3fd", fg: "#0b57d0", internal: true },
+        { name: "Training",          desc: "Training Platform — formations Socota",
+          url: "https://training.socota.com/",                        icon: "ti-school",        bg: "#c4eed0", fg: "#0d652d" }
     ];
 
     const esc = s => String(s || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
-    const host = u => { try { return new URL(u).host; } catch (_) { return u; } };
 
     // ══════════════════════════════════════════════════════════
-    //  STYLES
+    //  STYLES (même look que le lanceur ⋮⋮⋮)
     // ══════════════════════════════════════════════════════════
     function injectCSS() {
         if (document.getElementById("mt-styles")) return;
         const s = document.createElement("style");
         s.id = "mt-styles";
         s.textContent = `
-        #tools-screen { display: none; padding: 8px 24px 40px; font-family: "Google Sans", Roboto, "Segoe UI", Arial, sans-serif; color: #1f1f1f; }
-        #tools-screen.show { display: block; overflow-y: auto; }
-        .mt-head { margin: 6px 0 20px; }
-        .mt-head h2 { margin: 0; font-size: 22px; font-weight: 400; }
-        .mt-head p { margin: 4px 0 0; font-size: 14px; color: #5f6368; }
-        .mt-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 16px; max-width: 1200px; }
-        .mt-card {
-            position: relative; display: flex; flex-direction: column; gap: 14px;
-            padding: 20px; border-radius: 16px; background: #fff; border: 1px solid #e3e3e3;
-            text-decoration: none; color: inherit; cursor: pointer;
-            transition: box-shadow .2s, transform .2s, border-color .2s;
+        #mt-pop {
+            position: fixed; z-index: 10960; width: 340px;
+            background: #e9eef6; border-radius: 28px; padding: 8px;
+            box-shadow: 0 4px 8px 3px rgba(0,0,0,.15), 0 1px 3px rgba(0,0,0,.3);
+            font-family: "Google Sans", Roboto, "Segoe UI", Arial, sans-serif; color: #1f1f1f;
+            opacity: 0; transform: scale(.96); transform-origin: top right; pointer-events: none;
+            transition: opacity .15s, transform .18s cubic-bezier(.2,0,0,1);
         }
-        .mt-card:hover { box-shadow: 0 1px 3px rgba(60,64,67,.3), 0 4px 12px rgba(60,64,67,.15); transform: translateY(-2px); border-color: transparent; }
-        .mt-card:focus-visible { outline: 2px solid #0b57d0; outline-offset: 2px; }
-        .mt-ic {
-            width: 48px; height: 48px; border-radius: 14px; display: flex; align-items: center; justify-content: center;
-            color: #fff; font-size: 26px;
+        #mt-pop.open { opacity: 1; transform: none; pointer-events: auto; }
+        .mt-box { background: #f8fafd; border-radius: 22px; padding: 16px 12px 12px; }
+        .mt-h { margin: 0 8px 12px; font-size: 18px; font-weight: 500; }
+        .mt-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 4px; }
+        .mt-tile {
+            position: relative; display: flex; flex-direction: column; align-items: center; gap: 8px;
+            padding: 14px 6px 12px; border-radius: 16px; text-decoration: none; color: inherit; text-align: center;
         }
-        .mt-name { font-size: 16px; font-weight: 500; }
-        .mt-desc { font-size: 13.5px; line-height: 1.5; color: #5f6368; flex: 1; }
-        .mt-foot { display: flex; align-items: center; gap: 8px; font-size: 12px; color: #80868b; }
-        .mt-host { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; }
-        .mt-open { display: inline-flex; align-items: center; gap: 4px; color: #0b57d0; font-weight: 500; font-size: 13px; white-space: nowrap; }
-        .mt-badge {
-            position: absolute; top: 14px; right: 14px; font-size: 11px; font-weight: 500;
-            padding: 2px 8px; border-radius: 99px; background: #fef7e0; color: #7a5900;
-        }
+        .mt-tile:hover { background: #e1e8f2; }
+        .mt-tile:focus-visible { outline: 2px solid #0b57d0; outline-offset: -2px; }
+        .mt-lo { width: 52px; height: 52px; border-radius: 16px; display: flex; align-items: center; justify-content: center; font-size: 28px; }
+        .mt-nm { font-size: 13.5px; font-weight: 500; line-height: 17px; }
+        .mt-ds { font-size: 11.5px; color: #5f6368; line-height: 15px; }
+        .mt-net { position: absolute; top: 8px; right: 8px; font-size: 10px; font-weight: 500; padding: 1px 6px; border-radius: 99px; background: #fef7e0; color: #7a5900; }
+        .mt-foot { font-size: 11.5px; color: #5f6368; text-align: center; padding: 8px 8px 4px; }
         `;
         document.head.appendChild(s);
     }
 
     // ══════════════════════════════════════════════════════════
-    //  ONGLET (menu de gauche) + ÉCRAN
+    //  BOUTON DANS L'EN-TÊTE (à gauche de la cloche)
     // ══════════════════════════════════════════════════════════
-    function ensureNav() {
-        if (document.getElementById("tab-tools")) return true;
-        const after = document.getElementById("tab-prep") || document.getElementById("tab-stats") || document.getElementById("tab-dashboard");
-        if (!after) return false;
+    function ensureButton() {
+        if (document.getElementById("mt-btn")) return true;
+        const hr = document.querySelector(".header-right");
+        const bell = document.getElementById("hg-bell");
+        if (!hr || !bell) return false;
         const b = document.createElement("button");
-        b.className = "nav-item"; b.id = "tab-tools";
-        b.setAttribute("role", "tab"); b.setAttribute("aria-selected", "false");
-        b.innerHTML = `<span class="nav-icon"><i class="ti ti-tools" style="font-size:18px" aria-hidden="true"></i></span>
-                       <span class="nav-label">Mes outils</span>`;
-        b.addEventListener("click", openTools);
-        after.insertAdjacentElement("afterend", b);
+        b.id = "mt-btn"; b.className = "hg-ib";
+        b.dataset.tip = "Mes outils"; b.setAttribute("aria-label", "Mes outils");
+        b.setAttribute("aria-haspopup", "true"); b.setAttribute("aria-expanded", "false");
+        b.innerHTML = `<i class="ti ti-tools" aria-hidden="true"></i>`;
+        b.onclick = e => { e.stopPropagation(); toggle(); };
+        hr.insertBefore(b, bell);
         return true;
     }
 
-    function ensureScreen() {
-        let sc = document.getElementById("tools-screen");
-        if (sc) return sc;
-        const ds = document.getElementById("dashboard-screen");
-        if (!ds) return null;
-        sc = document.createElement("div");
-        sc.id = "tools-screen";
-        sc.setAttribute("role", "region"); sc.setAttribute("aria-label", "Mes outils");
-        ds.insertAdjacentElement("afterend", sc);
-        return sc;
-    }
-
-    function render() {
-        const sc = ensureScreen();
-        if (!sc) return;
-        sc.innerHTML = `
-          <div class="mt-head">
-            <p>Mes outils du quotidien, à portée de clic. Chacun s'ouvre dans un nouvel onglet.</p>
+    function ensurePopup() {
+        let p = document.getElementById("mt-pop");
+        if (p) return p;
+        p = document.createElement("div");
+        p.id = "mt-pop"; p.setAttribute("role", "dialog"); p.setAttribute("aria-label", "Mes outils");
+        p.innerHTML = `
+          <div class="mt-box">
+            <h4 class="mt-h">Mes outils</h4>
+            <div class="mt-grid">
+              ${TOOLS.map(t => `
+                <a class="mt-tile" href="${esc(t.url)}" target="_blank" rel="noopener noreferrer" title="${esc(t.desc)}">
+                  ${t.internal ? `<span class="mt-net" title="Accessible uniquement depuis le réseau Socota">Réseau</span>` : ""}
+                  <span class="mt-lo" style="background:${t.bg};color:${t.fg}"><i class="ti ${esc(t.icon)}" aria-hidden="true"></i></span>
+                  <span class="mt-nm">${esc(t.name)}</span>
+                  <span class="mt-ds">${esc(t.desc)}</span>
+                </a>`).join("")}
+            </div>
           </div>
-          <div class="mt-grid">
-            ${TOOLS.map(t => `
-              <a class="mt-card" href="${esc(t.url)}" target="_blank" rel="noopener noreferrer" title="Ouvrir ${esc(t.name)} dans un nouvel onglet">
-                ${t.internal ? `<span class="mt-badge" title="Accessible uniquement depuis le réseau Socota">Réseau Socota</span>` : ""}
-                <div class="mt-ic" style="background:${esc(t.color)}"><i class="ti ${esc(t.icon)}" aria-hidden="true"></i></div>
-                <div>
-                  <div class="mt-name">${esc(t.name)}</div>
-                </div>
-                <div class="mt-desc">${esc(t.desc)}</div>
-                <div class="mt-foot">
-                  <span class="mt-host">${esc(host(t.url))}</span>
-                  <span class="mt-open">Ouvrir <i class="ti ti-external-link" aria-hidden="true"></i></span>
-                </div>
-              </a>`).join("")}
-          </div>`;
+          <div class="mt-foot">S'ouvre dans un nouvel onglet</div>`;
+        p.addEventListener("click", e => { if (e.target.closest(".mt-tile")) setTimeout(close, 150); });
+        document.body.appendChild(p);
+        return p;
     }
 
-    function fitHeight() {
-        const sc = document.getElementById("tools-screen");
-        if (!sc || !sc.classList.contains("show")) return;
-        const top = Math.max(0, sc.getBoundingClientRect().top);
-        sc.style.height = Math.max(300, window.innerHeight - top) + "px";
+    function position() {
+        const p = document.getElementById("mt-pop"), b = document.getElementById("mt-btn");
+        if (!p || !b) return;
+        const r = b.getBoundingClientRect();
+        p.style.top = Math.round(r.bottom + 8) + "px";
+        p.style.right = Math.max(8, Math.round(window.innerWidth - r.right)) + "px";
     }
 
-    function openTools() {
-        if (window.state) window.state.activeView = "tools";
-        document.querySelectorAll(".nav-item").forEach(x => { x.classList.remove("active"); x.setAttribute("aria-selected", "false"); });
-        const tab = document.getElementById("tab-tools");
-        if (tab) { tab.classList.add("active"); tab.setAttribute("aria-selected", "true"); }
-
-        // Masquer les autres écrans (comme Statistiques / PSD Commitment)
-        ["dashboard-screen", "kpi-grid", "table-card-wrap", "db-filter-bar", "sample-alerts-panel"].forEach(id => {
-            const el = document.getElementById(id); if (el) el.style.display = "none";
-        });
-        const st = document.getElementById("stats-screen");
-        if (st) { st.classList.remove("show"); st.style.height = ""; }
-
-        const t = document.getElementById("header-sheet-title");
-        if (t) t.textContent = "Mes outils";
-
-        const sc = ensureScreen();
-        if (sc) { render(); sc.classList.add("show"); sc.scrollTop = 0; fitHeight(); }
+    function open() {
+        // fermer le lanceur ⋮⋮⋮ et les notifications s'ils sont ouverts
+        document.getElementById("hg-lch")?.classList.remove("open");
+        document.getElementById("hg-apps")?.classList.remove("on");
+        const p = ensurePopup();
+        position();
+        p.classList.add("open");
+        const b = document.getElementById("mt-btn");
+        if (b) { b.classList.add("on"); b.setAttribute("aria-expanded", "true"); }
     }
-
-    function closeTools() {
-        const sc = document.getElementById("tools-screen");
-        if (sc) { sc.classList.remove("show"); sc.style.height = ""; }
-        document.getElementById("tab-tools")?.classList.remove("active");
+    function close() {
+        document.getElementById("mt-pop")?.classList.remove("open");
+        const b = document.getElementById("mt-btn");
+        if (b) { b.classList.remove("on"); b.setAttribute("aria-expanded", "false"); }
+    }
+    function toggle() {
+        const p = document.getElementById("mt-pop");
+        if (p && p.classList.contains("open")) close(); else open();
     }
 
     // ══════════════════════════════════════════════════════════
@@ -178,19 +137,20 @@
     // ══════════════════════════════════════════════════════════
     function init() {
         injectCSS();
+        // l'ancien onglet du menu de gauche (version précédente) est retiré s'il existe
+        document.getElementById("tab-tools")?.remove();
+        document.getElementById("tools-screen")?.remove();
+
         let tries = 0;
-        const t = setInterval(() => {
-            if ((ensureNav() && ensureScreen()) || ++tries > 60) clearInterval(t);
-        }, 450);
+        const t = setInterval(() => { if (ensureButton() || ++tries > 80) clearInterval(t); }, 400);
 
-        // Tout autre onglet du menu ferme « Mes outils »
         document.addEventListener("click", e => {
-            const nav = e.target.closest(".nav-item, .hg-new");
-            if (nav && nav.id !== "tab-tools" && nav.id !== "hg-settings") closeTools();
-        }, true);
-
-        window.addEventListener("resize", fitHeight);
-        window.openMyTools = openTools;
+            if (!e.target.closest("#mt-pop") && !e.target.closest("#mt-btn")) close();
+            if (e.target.closest("#hg-apps, #hg-bell, #hg-avatar")) close();
+        });
+        document.addEventListener("keydown", e => { if (e.key === "Escape") close(); });
+        window.addEventListener("resize", position);
+        window.openMyTools = open;
     }
 
     if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init);
