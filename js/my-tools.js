@@ -18,6 +18,14 @@
     // (favicon du site, puis service d'icônes de Google). Si aucune ne marche,
     // l'icône Tabler (icon / bg / fg) est affichée à la place.
     const fav = d => `https://www.google.com/s2/favicons?domain=${d}&sz=128`;
+    // Logos créés pour ORCHESTRA (les sites n'en publient pas d'utilisable).
+    // Copies modifiables dans assets/tools/*.svg
+    const LOGO = {
+        sig:      "data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 48 48%22 width=%2248%22 height=%2248%22%3E%3Cpath d=%22M11 4h19l9 9v29a3 3 0 0 1-3 3H11a3 3 0 0 1-3-3V7a3 3 0 0 1 3-3z%22 fill=%22%23f3e8fd%22/%3E%3Cpath d=%22M30 4v7a2 2 0 0 0 2 2h7z%22 fill=%22%23d7aefb%22/%3E%3Cpath d=%22M13 16h12M13 21h18M13 26h14%22 stroke=%22%23c58af9%22 stroke-width=%222%22 stroke-linecap=%22round%22/%3E%3Cpath d=%22M12 37c3-5 5-7 6.5-6s-2 6 .5 6 3.5-5 5.5-4 .5 4 2.5 4 3-2 4-3%22 fill=%22none%22 stroke=%22%237b1fa2%22 stroke-width=%222.2%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22/%3E%3Ccircle cx=%2235.5%22 cy=%2235.5%22 r=%227.5%22 fill=%22%23fff%22 stroke=%22%23d93025%22 stroke-width=%222%22/%3E%3Ctext x=%2235.5%22 y=%2238.6%22 text-anchor=%22middle%22 font-family=%22Arial,sans-serif%22 font-size=%228.5%22 font-weight=%22700%22 fill=%22%23d93025%22%3EPI%3C/text%3E%3C/svg%3E",
+        it:       "data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 48 48%22 width=%2248%22 height=%2248%22%3E%3Cpath d=%22M9 9h30a3 3 0 0 1 3 3v6.5a5.5 5.5 0 0 0 0 11V36a3 3 0 0 1-3 3H9a3 3 0 0 1-3-3v-6.5a5.5 5.5 0 0 0 0-11V12a3 3 0 0 1 3-3z%22 fill=%22%231a73e8%22/%3E%3Cpath d=%22M31 11v26%22 stroke=%22%23d3e3fd%22 stroke-width=%221.6%22 stroke-dasharray=%222.4 2.4%22/%3E%3Ctext x=%2219%22 y=%2228.6%22 text-anchor=%22middle%22 font-family=%22Arial,sans-serif%22 font-size=%2213%22 font-weight=%22700%22 fill=%22%23fff%22%3EIT%3C/text%3E%3C/svg%3E",
+        training: "data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 48 48%22 width=%2248%22 height=%2248%22%3E%3Crect x=%222%22 y=%222%22 width=%2244%22 height=%2244%22 rx=%2212%22 fill=%22%23188038%22/%3E%3Cpath d=%22M24 11 6 19l18 8 18-8z%22 fill=%22%23fff%22/%3E%3Cpath d=%22M13 23v8c0 3 5 6 11 6s11-3 11-6v-8l-11 5z%22 fill=%22%23c4eed0%22/%3E%3Cpath d=%22M38 20v9%22 stroke=%22%23fff%22 stroke-width=%222%22 stroke-linecap=%22round%22/%3E%3Ccircle cx=%2238%22 cy=%2231%22 r=%222.2%22 fill=%22%23fbbc04%22/%3E%3C/svg%3E",
+        moe:      "data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 48 48%22 width=%2248%22 height=%2248%22%3E%3Crect x=%222%22 y=%222%22 width=%2244%22 height=%2244%22 rx=%2212%22 fill=%22%230b57d0%22/%3E%3Crect x=%222%22 y=%222%22 width=%2244%22 height=%2244%22 rx=%2212%22 fill=%22none%22/%3E%3Cpath d=%22M2 30h44v4a12 12 0 0 1-12 12H14A12 12 0 0 1 2 34z%22 fill=%22%230842a0%22/%3E%3Ctext x=%2224%22 y=%2226%22 text-anchor=%22middle%22 font-family=%22Arial,sans-serif%22 font-size=%2214.5%22 font-weight=%22700%22 fill=%22%23fff%22 letter-spacing=%22.5%22%3EMOE%3C/text%3E%3Cpath d=%22M12 38h24%22 stroke=%22%238ab4f8%22 stroke-width=%222.4%22 stroke-linecap=%22round%22/%3E%3Ccircle cx=%2236%22 cy=%2238%22 r=%222.4%22 fill=%22%23fbbc04%22/%3E%3C/svg%3E"
+    };
     const TOOLS = [
         { name: "iLovePDF",     desc: "Fusionner, compresser, convertir des PDF",
           url: "https://www.ilovepdf.com/fr",
@@ -25,15 +33,17 @@
           icon: "ti-file-type-pdf", bg: "#fce8e6", fg: "#c5221f" },
         { name: "Signature PI", desc: "Signer les PI avec ma signature et mon tampon",
           url: "https://mahery-andrianandraina.github.io/signature-PI/",
-          logos: ["https://mahery-andrianandraina.github.io/signature-PI/favicon.ico", fav("mahery-andrianandraina.github.io")],
+          logos: [LOGO.sig],
           icon: "ti-signature", bg: "#f3e8fd", fg: "#7b1fa2" },
         { name: "Tickets IT",   desc: "SOCOTA IT Portal — créer et suivre mes tickets",
           url: "http://socota-sw:9675/portal",
-          logos: ["http://socota-sw:9675/favicon.ico", "http://socota-sw:9675/portal/favicon.ico"],
+          // Logo intégré : rien n'est chargé depuis le serveur interne (sinon le navigateur
+          // demande l'autorisation « Accéder aux appareils du réseau local »).
+          logos: [LOGO.it],
           icon: "ti-ticket", bg: "#d3e3fd", fg: "#0b57d0", internal: true },
         { name: "Training",     desc: "Training Platform — formations Socota",
           url: "https://training.socota.com/",
-          logos: ["https://training.socota.com/favicon.ico", fav("training.socota.com"), fav("socota.com")],
+          logos: [LOGO.training],
           icon: "ti-school", bg: "#c4eed0", fg: "#0d652d" },
         { name: "GitHub",       desc: "Mes dépôts : ORCHESTRA, portfolio, outils",
           url: "https://github.com/mahery-andrianandraina",
@@ -41,7 +51,7 @@
           icon: "ti-brand-github", bg: "#e8eaed", fg: "#1f2328" },
         { name: "MOE",          desc: "MOE web app — Jaza Soft",
           url: "https://moe.jaza-soft.com/login",
-          logos: ["https://moe.jaza-soft.com/favicon.ico", fav("moe.jaza-soft.com"), fav("jaza-soft.com")],
+          logos: [LOGO.moe],
           icon: "ti-world", bg: "#e6f4ea", fg: "#137333" }
     ];
 
@@ -136,7 +146,7 @@
                 box.innerHTML = `<i class="ti ${img.dataset.icon}" aria-hidden="true"></i>`;
             };
             img.addEventListener("error", next);
-            img.addEventListener("load", () => { if (img.naturalWidth < 8) next(); });   // favicon vide
+            img.addEventListener("load", () => { if (!img.src.startsWith("data:") && img.naturalWidth > 0 && img.naturalWidth < 8) next(); });   // favicon vide
         });
         document.body.appendChild(p);
         return p;
