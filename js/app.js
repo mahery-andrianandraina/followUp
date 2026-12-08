@@ -457,7 +457,7 @@ function setupTabListeners() {
             state.searchQuery = "";
             state.filterDept = "";
             state.filterClient = "";
-            state.filterSampleStage = "all";
+            state.filterStage = "all";
             state.sortCol = null; state.sortDir = 1;
             searchInput.value = "";
             deptFilter.value = "";
@@ -1717,23 +1717,22 @@ function setupDoubleclickEditing() {
     });
 }
 
-// ─── Menu Sample : filtre par étape (en cours / reçus / envoyés / approuvés…) ───
-//  Étape d'une ligne Sample (une seule, la plus avancée) :
-//    approved  → Approval = Approved
-//    rejected  → Approval = Rejected
-//    sent      → Sending Date remplie (attente approval)
-//    received  → Received Date remplie, pas encore envoyée
-//    inline    → pas encore reçue (en production / en cours)
-//  « late » = en cours ET Ready Date dépassée.
-const SAMPLE_STAGES = [
-    { k: "all",      lbl: "Tous" },
-    { k: "inline",   lbl: "En cours",            tip: "Pas encore reçus" },
-    { k: "late",     lbl: "En retard",           tip: "En cours et Ready Date dépassée" },
-    { k: "received", lbl: "Reçus · à envoyer",   tip: "Received Date remplie, pas encore envoyés" },
-    { k: "sent",     lbl: "Envoyés · approval",  tip: "Envoyés au client, approval en attente" },
-    { k: "approved", lbl: "Approuvés" },
-    { k: "rejected", lbl: "Rejetés" }
-];
+// ─── Filtres par étape : menus Sample et Ordering ───────────────────────────
+//  SAMPLE (une seule étape par ligne, la plus avancée) :
+//    approved → Approval = Approved · rejected → Approval = Rejected
+//    sent → Sending Date remplie · received → Received Date remplie
+//    inline → pas encore reçu · late = en cours ET Ready Date dépassée
+//  ORDERING (selon Delivery Status + Comments) :
+//    delivered → « Delivered » · transit → « In Transit »
+//    pending → ni livré ni en transit · late = pas livré ET Ready Date dépassée
+//    balance → Comments / statut mentionnent un reliquat (« balance », « partial »…)
+//  NB : « Avec balance » et « En retard » peuvent recouper les autres filtres.
+function _isPastDate(v) {
+    const d = new Date(v);
+    if (!v || isNaN(d)) return false;
+    const t = new Date(); t.setHours(0, 0, 0, 0); d.setHours(0, 0, 0, 0);
+    return d < t;
+}
 function sampleStage(r) {
     const appr = String(r.Approval || "").trim().toLowerCase();
     if (appr === "approved") return "approved";
@@ -1742,35 +1741,61 @@ function sampleStage(r) {
     if (String(r["Received Date"] || "").trim()) return "received";
     return "inline";
 }
-function _sampleIsLate(r) {
-    if (sampleStage(r) !== "inline") return false;
-    const d = new Date(r["Ready Date"]);
-    if (isNaN(d)) return false;
-    const today = new Date(); today.setHours(0, 0, 0, 0); d.setHours(0, 0, 0, 0);
-    return d < today;
+function orderingStage(r) {
+    const ds = String(r["Delivery Status"] || "").toLowerCase();
+    if (/cancel|annul/.test(ds + " " + String(r.Status || "").toLowerCase())) return "cancelled";
+    if (/transit|en route|shipped|exp[ée]di/.test(ds)) return "transit";
+    if (/deliver|livr|received|re[çc]u/.test(ds)) return "delivered";
+    return "pending";
 }
-function _sampleMatch(r, k) {
-    if (!k || k === "all") return true;
-    if (k === "late") return _sampleIsLate(r);
-    return sampleStage(r) === k;
+function _orderingHasBalance(r) {
+    const txt = [r["Delivery Status"], r.Comments, r.Status].join(" ").toLowerCase();
+    return /balance|partial|partiel|reliquat|remaining|reste\s+\d/.test(txt);
 }
-function renderSampleStageChips(baseRows) {
+const STAGE_FILTERS = {
+    sample: [
+        { k: "all",      lbl: "Tous",               test: () => true },
+        { k: "inline",   lbl: "En cours",           tip: "Pas encore reçus", test: r => sampleStage(r) === "inline" },
+        { k: "late",     lbl: "En retard",          tip: "En cours et Ready Date dépassée", red: true,
+          test: r => sampleStage(r) === "inline" && _isPastDate(r["Ready Date"]) },
+        { k: "received", lbl: "Reçus · à envoyer",  tip: "Received Date remplie, pas encore envoyés", test: r => sampleStage(r) === "received" },
+        { k: "sent",     lbl: "Envoyés · approval", tip: "Envoyés au client, approval en attente", test: r => sampleStage(r) === "sent" },
+        { k: "approved", lbl: "Approuvés",          test: r => sampleStage(r) === "approved" },
+        { k: "rejected", lbl: "Rejetés",            test: r => sampleStage(r) === "rejected" }
+    ],
+    ordering: [
+        { k: "all",       lbl: "Tous",          test: r => orderingStage(r) !== "cancelled" },
+        { k: "pending",   lbl: "À livrer",      tip: "Ni livrés ni en transit", test: r => orderingStage(r) === "pending" },
+        { k: "late",      lbl: "En retard",     tip: "Pas encore livrés et Ready Date dépassée", red: true,
+          test: r => ["pending", "transit"].includes(orderingStage(r)) && _isPastDate(r["Ready Date"]) },
+        { k: "transit",   lbl: "En transit",    test: r => orderingStage(r) === "transit" },
+        { k: "balance",   lbl: "Avec balance",  tip: "Livraison partielle : un reliquat est mentionné (Comments)", amber: true,
+          test: r => orderingStage(r) !== "cancelled" && _orderingHasBalance(r) },
+        { k: "delivered", lbl: "Livrés",        test: r => orderingStage(r) === "delivered" },
+        { k: "cancelled", lbl: "Annulés",       test: r => orderingStage(r) === "cancelled" }
+    ]
+};
+function _stageMatch(sheet, r, k) {
+    const f = (STAGE_FILTERS[sheet] || []).find(x => x.k === (k || "all"));
+    return f ? f.test(r) : true;
+}
+function renderStageChips(baseRows) {
     let bar = document.getElementById("sample-stage-chips");
-    const isSample = state.activeView === "sheet" && state.activeSheet === "sample";
-    if (!isSample) { if (bar) bar.style.display = "none"; return; }
+    const defs = state.activeView === "sheet" ? STAGE_FILTERS[state.activeSheet] : null;
+    if (!defs) { if (bar) bar.style.display = "none"; return; }
     if (!bar) {
         const wrap = document.querySelector(".table-wrap");
         if (!wrap) return;
         bar = document.createElement("div");
         bar.id = "sample-stage-chips";
         bar.setAttribute("role", "toolbar");
-        bar.setAttribute("aria-label", "Filtrer les samples par étape");
+        bar.setAttribute("aria-label", "Filtrer par étape");
         bar.style.cssText = "display:flex;flex-wrap:wrap;gap:8px;padding:10px 16px 12px;";
         wrap.parentNode.insertBefore(bar, wrap);
         bar.addEventListener("click", e => {
             const b = e.target.closest("[data-stage]");
             if (!b) return;
-            state.filterSampleStage = b.dataset.stage;
+            state.filterStage = b.dataset.stage;
             applyFilters();
         });
         if (!document.getElementById("sample-stage-css")) {
@@ -1786,16 +1811,16 @@ function renderSampleStageChips(baseRows) {
             .ss-chip em { font-style: normal; font-size: 11.5px; padding: 1px 7px; border-radius: 99px; background: #f1f3f4; color: #444746; }
             .ss-chip.on em { background: #fff; }
             .ss-chip.ss-late em { background: #fce8e6; color: #c5221f; }
-            .ss-chip:disabled { opacity: .45; cursor: default; }`;
+            .ss-chip.ss-amber em { background: #fef7e0; color: #b06000; }`;
             document.head.appendChild(st);
         }
     }
     bar.style.display = "flex";
-    const cur = state.filterSampleStage || "all";
-    bar.innerHTML = SAMPLE_STAGES.map(s => {
-        const n = baseRows.filter(r => _sampleMatch(r, s.k)).length;
+    const cur = state.filterStage || "all";
+    bar.innerHTML = defs.map(s => {
+        const n = baseRows.filter(r => s.test(r)).length;
         if (s.k !== "all" && s.k !== cur && n === 0) return "";
-        return `<button class="ss-chip${cur === s.k ? " on" : ""}${s.k === "late" ? " ss-late" : ""}" data-stage="${s.k}"
+        return `<button class="ss-chip${cur === s.k ? " on" : ""}${s.red ? " ss-late" : ""}${s.amber ? " ss-amber" : ""}" data-stage="${s.k}"
                     ${s.tip ? `title="${s.tip}"` : ""}>${s.lbl} <em>${n}</em></button>`;
     }).join("");
 }
@@ -1811,10 +1836,10 @@ function applyFilters() {
         }
         return true;
     });
-    // Filtre par étape (menu Sample uniquement) — les compteurs tiennent compte des autres filtres
-    renderSampleStageChips(filtered);
-    if (state.activeSheet === "sample" && state.filterSampleStage && state.filterSampleStage !== "all") {
-        filtered = filtered.filter(r => _sampleMatch(r, state.filterSampleStage));
+    // Filtre par étape (menus Sample et Ordering) — les compteurs tiennent compte des autres filtres
+    renderStageChips(filtered);
+    if (STAGE_FILTERS[state.activeSheet] && state.filterStage && state.filterStage !== "all") {
+        filtered = filtered.filter(r => _stageMatch(state.activeSheet, r, state.filterStage));
     }
     if (state.sortCol) {
         filtered = filtered.slice().sort((a, b) => {
