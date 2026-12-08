@@ -3715,6 +3715,33 @@ function _collectTestingAlerts(key, cfg, rows) {
     return items;
 }
 
+// ─── Style description (nom du style client, ex. KAMBOURG-BG) ─────────────
+//  Dans Sample / Ordering / Pre Shipment… la colonne Style contient le code CTL
+//  (ex. ORB14172). Dans Details : CTLStyleRef = code CTL, Cust Style Ref = nom.
+//  Renvoie "" si rien trouvé ou si le nom est identique au code.
+let _styleDescCache = { src: null, map: {} };
+function _styleDescOf(code) {
+    const norm = v => String(v || "").replace(/[\s\-_]/g, "").toLowerCase();
+    const det = (window.state && state.data && state.data.details) || [];
+    if (_styleDescCache.src !== det) {
+        const map = {};
+        det.forEach(d => {
+            const name = String(d["Cust Style Ref"] || d.CustStyleRef || "").trim();
+            if (!name) return;
+            [d.CTLStyleRef, d["CTL Style Ref"], d.Style].forEach(k => { const n = norm(k); if (n && !map[n]) map[n] = name; });
+        });
+        // les lignes Sample ont aussi une colonne Description = nom du style
+        ((state.data && state.data.sample) || []).forEach(r => {
+            const n = norm(r.Style), name = String(r.Description || "").trim();
+            if (n && name && !map[n]) map[n] = name;
+        });
+        _styleDescCache = { src: det, map };
+    }
+    const c = norm(code);
+    const name = _styleDescCache.map[c] || "";
+    return norm(name) === c ? "" : name;
+}
+
 function collectAllAlerts() {
     const all = {};
 
@@ -3789,23 +3816,9 @@ function collectAllAlerts() {
     const samRows = state.data.sample || [];
     const samItems = [];
 
-    // « Style description » = nom du style client (ex. ROMEO-BG, KAMBOURG-BG).
-    // Dans Sample, la colonne Style contient le code CTL (ex. ORB14355S) :
-    // on retrouve le nom du style dans Details (colonne Style) grâce au CTL Style Ref.
-    const _normStyle = v => String(v || "").replace(/[\s\-_]/g, "").toLowerCase();
-    const _ctlToName = {};
-    (state.data.details || []).forEach(d => {
-        const name = String(d.Style || "").trim();
-        if (!name) return;
-        [d.CTLStyleRef, d["CTL Style Ref"], d["CTL Style"], d["Cust Style Ref"]].forEach(k => {
-            const n = _normStyle(k); if (n && !_ctlToName[n]) _ctlToName[n] = name;
-        });
-    });
-    const _sampleDesc = r => {
-        const ctl = _normStyle(r.Style || r.CTLStyleRef || r["CTL Style Ref"]);
-        const name = _ctlToName[ctl] || r["Style Description"] || r.StyleDescription || "";
-        return _normStyle(name) === ctl ? "" : name;          // pas de doublon avec le code CTL
-    };
+    // « Style description » (ex. KOCEAN-BG) : colonne Description de la ligne Sample,
+    // sinon retrouvée dans Details par le code CTL (voir _styleDescOf).
+    const _sampleDesc = r => r.Description || r["Style Description"] || _styleDescOf(r.Style || r.CTLStyleRef);
 
     samRows.forEach(r => {
         if (_isRowCompleted(r)) return;
@@ -4784,7 +4797,7 @@ function _renderGndFull() {
         <div class="gnd-row-info">
             <div class="gnd-row-top">
                 <span class="gnd-row-style">${esc(item.style)}</span>
-                ${item.desc ? `<span class="gnd-row-desc" title="Style description">${esc(item.desc)}</span>` : ""}
+                ${(() => { const d = item.desc || _styleDescOf(item.style); return d && d !== item.style ? `<span class="gnd-row-desc" title="Style description">${esc(d)}</span>` : ""; })()}
                 ${/* client masqué pour gagner de la place (toujours dans item.client) */ ""}
                 ${(item.sampleType || item.trims) ? `<span class="gnd-row-badge gnd-badge-type">${esc(item.sampleType || item.trims)}</span>` : ""}
                 ${item.color ? `<span class="gnd-row-badge gnd-badge-color"><span class="gnd-badge-color-dot"></span>${esc(item.color)}</span>` : ""}
