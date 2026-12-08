@@ -29,20 +29,28 @@
     let _view = "stats";     // "stats" = Statistiques · "prep" = menu fixe « PSD Commitment »
     let _prepQ = "";         // recherche dans Préparation des styles
     let _updatedAt = null;
+    let _planBy = "exfty";   // Planning des quantités : "exfty" ou "psd"
+    let _planUnit = "week";  // regroupement : "week" (semaine) ou "month" (mois)
+    const _planOpen = new Set();   // périodes dépliées
 
     function esc(s) {
         return String(s == null ? "" : s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
     }
     const norm = v => String(v || "").replace(/[\s\-_]/g, "").toLowerCase();
 
-    // ── Dates (ISO du Sheet en heure locale, YYYY-MM-DD, JJ/MM/AAAA) ──
+    // ── Dates (ISO du Sheet en heure locale, YYYY-MM-DD, MM/JJ/AAAA) ──
     function parseD(v) {
         const s = String(v == null ? "" : v).trim();
         if (!s || /invalid/i.test(s)) return null;
         let m;
         if (/^\d{4}-\d{2}-\d{2}T/.test(s)) { const d = new Date(s); return isNaN(d) ? null : new Date(d.getFullYear(), d.getMonth(), d.getDate()); }
         if ((m = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/))) return new Date(+m[1], +m[2] - 1, +m[3]);
-        if ((m = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/))) return new Date(+m[3], +m[2] - 1, +m[1]);
+        // « 12/9/2026 » dans le Sheet = MOIS/JOUR (format US du Sheet : 12/9 = 9 déc.).
+        // Si le 1er nombre est > 12, c'est forcément JOUR/MOIS (ex. 25/11/2026).
+        if ((m = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/))) {
+            const a = +m[1], b = +m[2];
+            return a > 12 ? new Date(+m[3], b - 1, a) : new Date(+m[3], a - 1, b);
+        }
         return null;
     }
     // Ordering : dates "11/30/2026" = mois/jour (sauf si le 1er nombre > 12)
@@ -154,6 +162,64 @@
         .os-cd.near { background: #d3e3fd; color: #041e49; } .os-cd.far { background: #f1f3f4; color: #444746; }
         .os-cd.done { background: #e6f4ea; color: #137333; } .os-cd.past { background: #f1f3f4; color: #5f6368; font-weight: 400; }
         .os-foot { font-size: 12px; color: #5f6368; padding: 10px 4px 0; border-top: 1px solid #e3e3e3; margin-top: 6px; }
+        /* Planning des quantités — même thème que le reste de l'app (Google : plat, blanc, bleu #1a73e8) */
+        .os-pl-h { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
+        .os-pl-h .os-bt { margin: 0; }
+        /* Boutons : même style que les filtres (chips) de l'app */
+        .os-seg { display: inline-flex; gap: 6px; }
+        .os-seg button { height: 32px; padding: 0 12px; border-radius: 8px; border: 1px solid #747775; background: #fff;
+            font: 500 13px Roboto, Arial, sans-serif; color: #444746; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; }
+        .os-seg button:hover { background: #f1f3f4; }
+        .os-seg button.on { background: #d3e3fd; border-color: #d3e3fd; color: #041e49; }
+        .os-seg button.on::before { content: "✓"; font-size: 12px; }
+        /* Chiffres : même style que les KPI du Suivi des PSS */
+        .os-pl-kpis { display: flex; gap: 8px; flex-wrap: wrap; margin: 0 0 14px; }
+        .os-pl-kpi { display: flex; align-items: baseline; gap: 6px; padding: 6px 12px; border-radius: 10px; background: #f1f3f4; font-size: 12.5px; color: #444746; }
+        .os-pl-kpi b { font-size: 18px; font-weight: 500; color: #1f1f1f; }
+        .os-pl-kpi.ok { background: #e8f0fe; } .os-pl-kpi.ok b { color: #0b57d0; }
+        .os-pl-kpi.today { background: #fef7e0; } .os-pl-kpi.today b { color: #b06000; }
+        /* Vue d'ensemble : colonnes plates */
+        .os-pl-chart { display: flex; align-items: flex-end; gap: 12px; height: 170px; padding: 8px 4px 0; border-bottom: 1px solid #dadce0; overflow-x: auto; }
+        .os-pl-col { flex: 1 0 48px; max-width: 96px; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; height: 100%; cursor: pointer; }
+        .os-pl-col .v { font-size: 11.5px; font-weight: 500; color: #444746; margin-bottom: 4px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+        .os-pl-col .b { width: 64%; min-height: 3px; border-radius: 6px 6px 0 0; background: #8ab4f8; transition: background .15s; }
+        .os-pl-col:hover .b { background: #669df6; }
+        .os-pl-col.past .b { background: #dadce0; }
+        .os-pl-col.now .b { background: #1a73e8; }
+        .os-pl-col.nodate .b { background: #e8eaed; }
+        .os-pl-col.sel .v { color: #0b57d0; }
+        .os-pl-col.sel .b { box-shadow: inset 0 0 0 2px #0b57d0; }
+        .os-pl-axis { display: flex; gap: 12px; padding: 6px 4px 12px; }
+        .os-pl-axis span { flex: 1 0 48px; max-width: 96px; text-align: center; font-size: 11px; color: #5f6368; line-height: 1.3; }
+        .os-pl-axis span b { display: block; font-weight: 500; color: #444746; font-size: 11.5px; }
+        .os-pl-axis span.now b { color: #0b57d0; }
+        .os-pl-axis span.past b { color: #9aa0a6; }
+        /* Liste : comme les lignes des calendriers (os-row) */
+        .os-pl-row { display: grid; grid-template-columns: 20px 150px minmax(0, 1fr) 90px 62px; align-items: center; gap: 12px;
+            padding: 8px 6px; border-radius: 12px; cursor: pointer; }
+        .os-pl-row:hover { background: #f1f3f4; }
+        .os-pl-row.open { background: #e8f0fe; }
+        .os-pl-row .chev { color: #5f6368; transition: transform .15s; }
+        .os-pl-row.open .chev { transform: rotate(90deg); color: #0b57d0; }
+        .os-pl-lbl { font-size: 13px; font-weight: 500; color: #1f1f1f; }
+        .os-pl-lbl small { display: block; font-size: 11.5px; color: #5f6368; font-weight: 400; }
+        .os-pl-lbl .pill { display: inline-block; margin-left: 6px; font-size: 10.5px; font-weight: 500; padding: 1px 7px; border-radius: 10px; background: #e8f0fe; color: #0b57d0; vertical-align: 1px; }
+        .os-pl-row.past .os-pl-lbl { color: #80868b; }
+        .os-pl-stack { display: flex; height: 10px; border-radius: 99px; overflow: hidden; background: #f1f3f4; gap: 1px; }
+        .os-pl-stack i { display: block; height: 100%; min-width: 3px; }
+        .os-pl-row.past .os-pl-stack i { opacity: .45; }
+        .os-pl-q { text-align: right; font-size: 13px; font-weight: 500; font-variant-numeric: tabular-nums; }
+        .os-pl-q small { display: block; font-size: 11px; color: #5f6368; font-weight: 400; }
+        .os-pl-n { text-align: right; font-size: 12px; color: #5f6368; }
+        .os-pl-list { margin: 0 6px 8px 38px; border-left: 2px solid #d3e3fd; padding-left: 12px; }
+        .os-pl-it { display: grid; grid-template-columns: 10px minmax(0, 1fr) 70px 90px; gap: 10px; align-items: center; padding: 6px 0; font-size: 12.5px; border-bottom: 1px solid #f1f3f4; }
+        .os-pl-it:last-child { border-bottom: none; }
+        .os-pl-it .dot { width: 10px; height: 10px; border-radius: 50%; }
+        .os-pl-it .s { color: #5f6368; font-size: 11.5px; }
+        .os-pl-it .d { color: #5f6368; text-align: right; }
+        .os-pl-it .q { text-align: right; font-weight: 500; font-variant-numeric: tabular-nums; }
+        .os-pl-it .q small { color: #5f6368; font-weight: 400; margin-left: 4px; }
+        @media (max-width: 700px) { .os-pl-row { grid-template-columns: 18px 110px minmax(0, 1fr) 80px; } .os-pl-n { display: none; } }
         .os-grid2 { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; margin-bottom: 12px; }
         @media (max-width: 1000px) { .os-grid2 { grid-template-columns: 1fr; } }
 
@@ -290,6 +356,9 @@
             const k = e.target.closest("[data-os]");
             if (!k) return;
             if (k.dataset.os === "alerts" && window.openHGNotifications) window.openHGNotifications("smart");
+            if (k.dataset.os === "planby")   { _planBy = k.dataset.v; _planOpen.clear(); render(); return; }
+            if (k.dataset.os === "planunit") { _planUnit = k.dataset.v; _planOpen.clear(); render(); return; }
+            if (k.dataset.os === "plangrp")  { const id = k.dataset.v; _planOpen.has(id) ? _planOpen.delete(id) : _planOpen.add(id); render(); return; }
             // Clic sur une ligne / cellule : aucune action (plus de redirection vers Details)
         });
         return sc;
@@ -574,6 +643,115 @@
             <div class="os-help"><span>Règle : PSS à envoyer ${PSS_AFTER_PSD} jours après la PSD</span><span><span class="os-cm late">date</span>Envoi en retard</span><span>Feuille « Pre Shipment » : PSS Received → PSS Sending → Approval · le style sort de la liste quand toutes ses lignes sont « Approved »</span><span>« All OK » = PSD pas encore commencée</span></div>`
             : `<div class="os-empty">Aucun PSS en cours.</div>`;
 
+        // ── Planning des quantités : styles regroupés par semaine / mois d'Ex-Fty ou de PSD ──
+        //  Quantité = Conf Total (sinon Target Qty). PSD « All OK » / « In House » et styles
+        //  sans date sont regroupés à part, en fin de liste.
+        const qtyOf = r => {
+            const v = r["Conf Total"] != null && String(r["Conf Total"]).trim() !== "" ? r["Conf Total"] : r["Target Qty"];
+            const n = parseFloat(String(v == null ? "" : v).replace(/[^0-9.\-]/g, ""));
+            return isFinite(n) ? n : 0;
+        };
+        const fmtQ = n => Math.round(n).toLocaleString("fr-FR");
+        const MONTHS = ["janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc."];
+        const planDate = r => _planBy === "psd" ? (isDoneText(r.PSD) ? null : parseD(r.PSD)) : exfty(r);
+        const periodOf = d => {
+            if (_planUnit === "month") {
+                const start = new Date(d.getFullYear(), d.getMonth(), 1);
+                return { id: "m" + d.getFullYear() + "-" + d.getMonth(), start,
+                         lbl: MONTHS[d.getMonth()].replace(/^./, c => c.toUpperCase()) + " " + d.getFullYear(), sub: "" };
+            }
+            const start = mondayOf(d), end = new Date(start); end.setDate(end.getDate() + 6);
+            return { id: "w" + start.toISOString().slice(0, 10), start, lbl: "Semaine " + isoWeek(d),
+                     sub: `${start.getDate()} ${MONTHS[start.getMonth()]} – ${end.getDate()} ${MONTHS[end.getMonth()]}` };
+        };
+        const planGroups = {}, planOther = { allok: [], nodate: [] };
+        details.forEach(r => {
+            if (_planBy === "psd" && isDoneText(r.PSD)) { planOther.allok.push(r); return; }
+            const d = planDate(r);
+            if (!d) { planOther.nodate.push(r); return; }
+            const p = periodOf(d);
+            (planGroups[p.id] = planGroups[p.id] || { ...p, items: [] }).items.push({ r, d });
+        });
+        const nowP = periodOf(today0()).id;
+        const planList = Object.values(planGroups).sort((a, b) => a.start - b.start).map(g => ({
+            ...g, qty: g.items.reduce((t, x) => t + qtyOf(x.r), 0),
+            past: g.start < periodOf(today0()).start, now: g.id === nowP
+        }));
+        [["allok", "All OK / In House", "PSD sans date (prête ou faite en interne)"], ["nodate", "Sans date", _planBy === "psd" ? "PSD non renseignée" : "Ex-Fty non renseignée"]]
+            .forEach(([k, lbl, sub]) => {
+                if (!planOther[k].length) return;
+                planList.push({ id: k, lbl, sub, nodate: true, items: planOther[k].map(r => ({ r, d: null })),
+                                qty: planOther[k].reduce((t, r) => t + qtyOf(r), 0) });
+            });
+        const planMax = Math.max(1, ...planList.map(g => g.qty));
+        const planTotalQ = planList.reduce((t, g) => t + g.qty, 0);
+        const planComing = planList.filter(g => !g.past && !g.nodate);
+        const comingQ = planComing.reduce((t, g) => t + g.qty, 0);
+        const comingN = planComing.reduce((t, g) => t + g.items.length, 0);
+        const nextG = planComing[0];
+        const PAL = ["#1a73e8", "#ea4335", "#fbbc04", "#34a853", "#8ab4f8", "#f28b82", "#fdd663", "#81c995", "#174ea6", "#a50e0e"];   // couleurs Google
+        const styleColor = {};
+        details.forEach((r, i) => { styleColor[r._rowIndex != null ? r._rowIndex : i] = PAL[i % PAL.length]; });
+        const colorOf = r => styleColor[r._rowIndex] || PAL[0];
+        const pct = n => planTotalQ ? Math.round(n / planTotalQ * 100) : 0;
+        const unitW = _planUnit === "week" ? "semaine" : "mois";
+        const chartList = planList;
+        const planHTML = `
+            <div class="os-pl">
+            <div class="os-pl-h">
+                <div>
+                    <div class="os-bt">Planning des quantités</div>
+                    <div class="os-bs" style="margin:2px 0 0">Styles et pièces (Conf Total) par ${unitW} de ${_planBy === "psd" ? "PSD" : "Ex-Fty"} · cliquer une colonne ou une ligne pour voir les styles</div>
+                </div>
+                <div style="display:flex;gap:8px;flex-wrap:wrap">
+                    <span class="os-seg" role="group" aria-label="Date utilisée">
+                        <button data-os="planby" data-v="exfty" class="${_planBy === "exfty" ? "on" : ""}">Ex-Fty</button>
+                        <button data-os="planby" data-v="psd" class="${_planBy === "psd" ? "on" : ""}">PSD</button>
+                    </span>
+                    <span class="os-seg" role="group" aria-label="Regroupement">
+                        <button data-os="planunit" data-v="week" class="${_planUnit === "week" ? "on" : ""}">Semaine</button>
+                        <button data-os="planunit" data-v="month" class="${_planUnit === "month" ? "on" : ""}">Mois</button>
+                    </span>
+                </div>
+            </div>
+            <div class="os-pl-kpis">
+                <span class="os-pl-kpi"><b>${fmtQ(planTotalQ)}</b>pièces · ${details.length} styles</span>
+                <span class="os-pl-kpi ok"><b>${fmtQ(comingQ)}</b>à venir · ${comingN} style${comingN > 1 ? "s" : ""}</span>
+                ${nextG ? `<span class="os-pl-kpi ${nextG.now ? "today" : ""}"><b>${fmtQ(nextG.qty)}</b>${nextG.now ? (_planUnit === "week" ? "cette semaine" : "ce mois-ci") : "prochaine période"} · ${esc(nextG.lbl)}</span>` : ""}
+                ${(() => { const pk = planList.filter(g => !g.nodate).sort((a, b) => b.qty - a.qty)[0];
+                    return pk ? `<span class="os-pl-kpi"><b>${fmtQ(pk.qty)}</b>pic · ${esc(pk.lbl)}</span>` : ""; })()}
+            </div>
+            ${chartList.length ? `
+            <div class="os-pl-chart" role="img" aria-label="Pièces par ${unitW}">
+                ${chartList.map(g => `<div class="os-pl-col ${g.past ? "past" : ""} ${g.now ? "now" : ""} ${g.nodate ? "nodate" : ""} ${_planOpen.has(g.id) ? "sel" : ""}"
+                        data-os="plangrp" data-v="${g.id}" title="${esc(g.lbl)} · ${fmtQ(g.qty)} pcs · ${g.items.length} style${g.items.length > 1 ? "s" : ""}">
+                        <span class="v">${g.qty >= 10000 ? (g.qty / 1000).toFixed(1).replace(".0", "") + "k" : fmtQ(g.qty)}</span>
+                        <span class="b" style="height:${Math.max(3, Math.round(g.qty / planMax * 130))}px"></span>
+                    </div>`).join("")}
+            </div>
+            <div class="os-pl-axis">${chartList.map(g => `<span class="${g.past ? "past" : ""} ${g.now ? "now" : ""}"><b>${esc(g.nodate ? (g.id === "allok" ? "All OK" : "Sans date") : _planUnit === "week" ? "S" + g.lbl.replace(/\D+/g, "") : g.lbl)}</b>${esc(g.nodate ? "" : _planUnit === "week" ? (g.sub || "").split(" – ")[0] : "")}</span>`).join("")}</div>` : ""}
+            ${planList.length ? planList.map(g => {
+                const open = _planOpen.has(g.id);
+                const cls = [open ? "open" : "", g.past ? "past" : "", g.now ? "now" : "", g.nodate ? "nodate" : ""].join(" ");
+                const items = g.items.slice().sort((a, b) => (a.d || 0) - (b.d || 0) || qtyOf(b.r) - qtyOf(a.r));
+                const gq = Math.max(1, g.qty);
+                return `<div class="os-pl-row ${cls}" data-os="plangrp" data-v="${g.id}" role="button" aria-expanded="${open}">
+                        <i class="ti ti-chevron-right chev" aria-hidden="true"></i>
+                        <div class="os-pl-lbl">${esc(g.lbl)}${g.now ? `<span class="pill">en cours</span>` : ""}<small>${esc(g.sub || "")}</small></div>
+                        <div class="os-pl-stack" style="width:${Math.max(6, Math.round(g.qty / planMax * 100))}%">${items.map(x =>
+                            `<i style="flex:${Math.max(1, qtyOf(x.r))};background:${colorOf(x.r)}" title="${esc(x.r["Cust Style Ref"] || x.r.Style || "")} · ${fmtQ(qtyOf(x.r))} pcs"></i>`).join("")}</div>
+                        <div class="os-pl-q">${fmtQ(g.qty)}<small>pcs · ${pct(g.qty)} %</small></div>
+                        <div class="os-pl-n">${g.items.length} style${g.items.length > 1 ? "s" : ""}</div>
+                    </div>` + (open ? `<div class="os-pl-list">${items.map(x => {
+                        const st = x.r["Cust Style Ref"] || x.r.Style || "—";
+                        return `<div class="os-pl-it"><span class="dot" style="background:${colorOf(x.r)}"></span>
+                            <div><b style="font-weight:500">${esc(st)}</b><span class="s"> · ${esc([x.r.CTLStyleRef, x.r["Style Type"]].filter(Boolean).join(" · "))}</span></div>
+                            <div class="d">${x.d ? fmtShort(x.d) : esc(String(x.r.PSD || "—"))}</div>
+                            <div class="q">${fmtQ(qtyOf(x.r))}<small>${Math.round(qtyOf(x.r) / gq * 100)} %</small></div></div>`;
+                    }).join("")}</div>` : "");
+            }).join("") : `<div class="os-empty">Aucun style.</div>`}
+            </div>`;
+
         const topHTML = `
             <div class="os-top">
                 <span class="os-upd">Mis à jour à ${_updatedAt.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })}${_season ? ` · ${esc(_season)}` : ""}</span>
@@ -611,6 +789,7 @@
                     ${calPsd.html}
                 </div>
             </div>
+            <div class="os-box" style="margin-bottom:12px">${planHTML}</div>
             <div class="os-box" style="margin-bottom:12px">
                 <div class="os-bt">Suivi des PSS</div>
                 <div class="os-bs">Styles dont la PSD est passée : réception, envoi puis approval du shipment sample · trié par urgence</div>
