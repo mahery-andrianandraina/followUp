@@ -4875,7 +4875,7 @@ function _renderGndFull() {
         <div class="gnd-detail-filters" id="gnd-detail-filters">
             <div class="gnd-filter-search-wrap">
                 <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor" width="13" height="13" style="color:var(--color-text-secondary,#9ca3af);flex-shrink:0"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/></svg>
-                <input id="gnd-filter-style" class="gnd-filter-style-input" placeholder="Filtrer par style..." oninput="gndApplyDetailFilters()" autocomplete="off"/>
+                <input id="gnd-filter-style" class="gnd-filter-style-input" placeholder="Rechercher : style, nom, couleur, PO, AWB, fournisseur…" title="Tapez n'importe quels mots — plusieurs mots = tous doivent correspondre" oninput="gndApplyDetailFilters()" autocomplete="off"/>
             </div>
             <div class="gnd-filter-types" id="gnd-filter-types"></div>
         </div>
@@ -4981,13 +4981,27 @@ function gndApplyDetailFilters() {
     const label = body._gndDetailLabel || "";
     if (!items || !renderRow) return;
 
-    const styleQuery = (document.getElementById("gnd-filter-style")?.value || "").toLowerCase().trim();
+    // Recherche libre : n'importe quels mots (style, nom du style, couleur, type,
+    // PO, AWB, fournisseur, fabric, size, dept, texte de l'alerte…).
+    // Plusieurs mots = tous doivent être présents, dans n'importe quel ordre.
+    // Insensible aux accents, majuscules, espaces et tirets dans les références.
+    const _fold = v => String(v || "").replace(/<[^>]*>/g, " ").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+    const words = _fold(document.getElementById("gnd-filter-style")?.value || "").split(/[\s,;]+/).filter(Boolean);
     const activeTypes = body._gndActiveTypes || new Set();
 
     const filtered = items.filter(item => {
-        const matchStyle = !styleQuery || (item.style || "").toLowerCase().includes(styleQuery);
+        let matchText = true;
+        if (words.length) {
+            if (item._searchText == null) {
+                const desc = item.desc || (typeof _styleDescOf === "function" ? _styleDescOf(item.style) : "");
+                const raw = _fold([item.style, desc, item.client, item.sampleType, item.trims, item.color,
+                                   item.tagLabel, item.title, item.action, item.meta].join(" "));
+                item._searchText = raw + " " + raw.replace(/[\s\-_.\/]/g, "");   // aussi sans séparateurs
+            }
+            matchText = words.every(w => item._searchText.includes(w) || item._searchText.includes(w.replace(/[\-_.\/]/g, "")));
+        }
         const matchType = activeTypes.size === 0 || activeTypes.has(item.dotCls);
-        return matchStyle && matchType;
+        return matchText && matchType;
     });
 
     const rowsEl = document.getElementById("gnd-detail-rows");
