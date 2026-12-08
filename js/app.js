@@ -1749,6 +1749,31 @@ function orderingStage(r) {
     if (/deliver|livr|received|re[çc]u/.test(ds)) return "delivered";
     return "pending";
 }
+// PRE SHIPMENT (une seule étape par ligne, la plus avancée) — mêmes règles que Statistiques › Suivi des PSS :
+//    approved → Approval = Approved · rejected → Approval = Rejected
+//    sent → PSS Sending rempli · received → PSS Received rempli · torecv → pas encore reçu
+//    late = pas encore envoyé ET PSD + 4 jours dépassée
+const PSS_AFTER_PSD_DAYS = 4;
+function preshipStage(r) {
+    const appr = String(r.Approval || "").trim().toLowerCase();
+    if (appr.startsWith("approv")) return "approved";
+    if (appr.startsWith("reject")) return "rejected";
+    if (String(r["PSS Sending"] || "").trim()) return "sent";
+    if (String(r["PSS Received"] || "").trim()) return "received";
+    return "torecv";
+}
+function _preshipIsLate(r) {
+    if (!["torecv", "received"].includes(preshipStage(r))) return false;
+    const raw = String(r.PSD || "").trim();
+    let d = null, m;
+    if ((m = raw.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/))) {          // 12/9/2026 = mois/jour (format du Sheet)
+        const a = +m[1], b = +m[2]; d = a > 12 ? new Date(+m[3], b - 1, a) : new Date(+m[3], a - 1, b);
+    } else if (raw) d = new Date(raw);
+    if (!d || isNaN(d)) return false;
+    d.setDate(d.getDate() + PSS_AFTER_PSD_DAYS);
+    return _isPastDate(d);
+}
+
 function _orderingHasBalance(r) {
     const txt = [r["Delivery Status"], r.Comments, r.Status].join(" ").toLowerCase();
     return /balance|partial|partiel|reliquat|remaining|reste\s+\d/.test(txt);
@@ -1763,6 +1788,15 @@ const STAGE_FILTERS = {
         { k: "sent",     lbl: "Envoyés · approval", tip: "Envoyés au client, approval en attente", test: r => sampleStage(r) === "sent" },
         { k: "approved", lbl: "Approuvés",          test: r => sampleStage(r) === "approved" },
         { k: "rejected", lbl: "Rejetés",            test: r => sampleStage(r) === "rejected" }
+    ],
+    preship: [
+        { k: "all",      lbl: "Tous",               test: () => true },
+        { k: "torecv",   lbl: "À recevoir",         tip: "PSS Received vide", test: r => preshipStage(r) === "torecv" },
+        { k: "late",     lbl: "En retard",          tip: `Pas encore envoyé et PSD + ${PSS_AFTER_PSD_DAYS} jours dépassée`, red: true, test: _preshipIsLate },
+        { k: "received", lbl: "Reçus · à envoyer",  tip: "PSS Received rempli, PSS Sending vide", test: r => preshipStage(r) === "received" },
+        { k: "sent",     lbl: "Envoyés · approval", tip: "PSS Sending rempli, approval en attente", test: r => preshipStage(r) === "sent" },
+        { k: "approved", lbl: "Approuvés",          test: r => preshipStage(r) === "approved" },
+        { k: "rejected", lbl: "Rejetés",            test: r => preshipStage(r) === "rejected" }
     ],
     ordering: [
         { k: "all",       lbl: "Tous",          test: r => orderingStage(r) !== "cancelled" },
