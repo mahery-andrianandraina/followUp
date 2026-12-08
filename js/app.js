@@ -1724,7 +1724,8 @@ function setupDoubleclickEditing() {
 //    inline → pas encore reçu · late = en cours ET Ready Date dépassée
 //  ORDERING (selon Delivery Status + Comments) :
 //    delivered → « Delivered » · transit → « In Transit »
-//    pending → ni livré ni en transit · late = pas livré ET Ready Date dépassée
+//    pending → ni livré ni en transit · late = À LIVRER (pas encore expédié) ET Ready Date dépassée
+//    (une commande « In Transit » est déjà partie : elle n'est jamais comptée en retard)
 //    balance → Comments / statut mentionnent un reliquat (« balance », « partial »…)
 //  NB : « Avec balance » et « En retard » peuvent recouper les autres filtres.
 function _isPastDate(v) {
@@ -1766,8 +1767,8 @@ const STAGE_FILTERS = {
     ordering: [
         { k: "all",       lbl: "Tous",          test: r => orderingStage(r) !== "cancelled" },
         { k: "pending",   lbl: "À livrer",      tip: "Ni livrés ni en transit", test: r => orderingStage(r) === "pending" },
-        { k: "late",      lbl: "En retard",     tip: "Pas encore livrés et Ready Date dépassée", red: true,
-          test: r => ["pending", "transit"].includes(orderingStage(r)) && _isPastDate(r["Ready Date"]) },
+        { k: "late",      lbl: "En retard",     tip: "Pas encore expédiés et Ready Date dépassée (hors « In Transit »)", red: true,
+          test: r => orderingStage(r) === "pending" && _isPastDate(r["Ready Date"]) },
         { k: "transit",   lbl: "En transit",    test: r => orderingStage(r) === "transit" },
         { k: "balance",   lbl: "Avec balance",  tip: "Livraison partielle : un reliquat est mentionné (Comments)", amber: true,
           test: r => orderingStage(r) !== "cancelled" && _orderingHasBalance(r) },
