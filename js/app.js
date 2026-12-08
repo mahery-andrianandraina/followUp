@@ -457,6 +457,7 @@ function setupTabListeners() {
             state.searchQuery = "";
             state.filterDept = "";
             state.filterClient = "";
+            state.filterSampleStage = "all";
             state.sortCol = null; state.sortDir = 1;
             searchInput.value = "";
             deptFilter.value = "";
@@ -1716,6 +1717,89 @@ function setupDoubleclickEditing() {
     });
 }
 
+// ─── Menu Sample : filtre par étape (en cours / reçus / envoyés / approuvés…) ───
+//  Étape d'une ligne Sample (une seule, la plus avancée) :
+//    approved  → Approval = Approved
+//    rejected  → Approval = Rejected
+//    sent      → Sending Date remplie (attente approval)
+//    received  → Received Date remplie, pas encore envoyée
+//    inline    → pas encore reçue (en production / en cours)
+//  « late » = en cours ET Ready Date dépassée.
+const SAMPLE_STAGES = [
+    { k: "all",      lbl: "Tous" },
+    { k: "inline",   lbl: "En cours",            tip: "Pas encore reçus" },
+    { k: "late",     lbl: "En retard",           tip: "En cours et Ready Date dépassée" },
+    { k: "received", lbl: "Reçus · à envoyer",   tip: "Received Date remplie, pas encore envoyés" },
+    { k: "sent",     lbl: "Envoyés · approval",  tip: "Envoyés au client, approval en attente" },
+    { k: "approved", lbl: "Approuvés" },
+    { k: "rejected", lbl: "Rejetés" }
+];
+function sampleStage(r) {
+    const appr = String(r.Approval || "").trim().toLowerCase();
+    if (appr === "approved") return "approved";
+    if (appr === "rejected") return "rejected";
+    if (String(r["Sending Date"] || "").trim()) return "sent";
+    if (String(r["Received Date"] || "").trim()) return "received";
+    return "inline";
+}
+function _sampleIsLate(r) {
+    if (sampleStage(r) !== "inline") return false;
+    const d = new Date(r["Ready Date"]);
+    if (isNaN(d)) return false;
+    const today = new Date(); today.setHours(0, 0, 0, 0); d.setHours(0, 0, 0, 0);
+    return d < today;
+}
+function _sampleMatch(r, k) {
+    if (!k || k === "all") return true;
+    if (k === "late") return _sampleIsLate(r);
+    return sampleStage(r) === k;
+}
+function renderSampleStageChips(baseRows) {
+    let bar = document.getElementById("sample-stage-chips");
+    const isSample = state.activeView === "sheet" && state.activeSheet === "sample";
+    if (!isSample) { if (bar) bar.style.display = "none"; return; }
+    if (!bar) {
+        const wrap = document.querySelector(".table-wrap");
+        if (!wrap) return;
+        bar = document.createElement("div");
+        bar.id = "sample-stage-chips";
+        bar.setAttribute("role", "toolbar");
+        bar.setAttribute("aria-label", "Filtrer les samples par étape");
+        bar.style.cssText = "display:flex;flex-wrap:wrap;gap:8px;padding:10px 16px 12px;";
+        wrap.parentNode.insertBefore(bar, wrap);
+        bar.addEventListener("click", e => {
+            const b = e.target.closest("[data-stage]");
+            if (!b) return;
+            state.filterSampleStage = b.dataset.stage;
+            applyFilters();
+        });
+        if (!document.getElementById("sample-stage-css")) {
+            const st = document.createElement("style");
+            st.id = "sample-stage-css";
+            st.textContent = `
+            .ss-chip { height: 32px; padding: 0 12px; border-radius: 8px; border: 1px solid #c4c7c5; background: #fff;
+                font: 500 13px 'Google Sans', Roboto, Arial, sans-serif; color: #444746; cursor: pointer;
+                display: inline-flex; align-items: center; gap: 6px; transition: background .15s; }
+            .ss-chip:hover { background: #f1f3f4; }
+            .ss-chip.on { background: #d3e3fd; border-color: #d3e3fd; color: #041e49; }
+            .ss-chip.on::before { content: "✓"; font-size: 12px; }
+            .ss-chip em { font-style: normal; font-size: 11.5px; padding: 1px 7px; border-radius: 99px; background: #f1f3f4; color: #444746; }
+            .ss-chip.on em { background: #fff; }
+            .ss-chip.ss-late em { background: #fce8e6; color: #c5221f; }
+            .ss-chip:disabled { opacity: .45; cursor: default; }`;
+            document.head.appendChild(st);
+        }
+    }
+    bar.style.display = "flex";
+    const cur = state.filterSampleStage || "all";
+    bar.innerHTML = SAMPLE_STAGES.map(s => {
+        const n = baseRows.filter(r => _sampleMatch(r, s.k)).length;
+        if (s.k !== "all" && s.k !== cur && n === 0) return "";
+        return `<button class="ss-chip${cur === s.k ? " on" : ""}${s.k === "late" ? " ss-late" : ""}" data-stage="${s.k}"
+                    ${s.tip ? `title="${s.tip}"` : ""}>${s.lbl} <em>${n}</em></button>`;
+    }).join("");
+}
+
 function applyFilters() {
     const rows = state.data[state.activeSheet] || [];
     let filtered = rows.filter(row => {
@@ -1727,6 +1811,11 @@ function applyFilters() {
         }
         return true;
     });
+    // Filtre par étape (menu Sample uniquement) — les compteurs tiennent compte des autres filtres
+    renderSampleStageChips(filtered);
+    if (state.activeSheet === "sample" && state.filterSampleStage && state.filterSampleStage !== "all") {
+        filtered = filtered.filter(r => _sampleMatch(r, state.filterSampleStage));
+    }
     if (state.sortCol) {
         filtered = filtered.slice().sort((a, b) => {
             const av = String(a[state.sortCol] || ""), bv = String(b[state.sortCol] || "");
