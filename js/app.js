@@ -3789,6 +3789,24 @@ function collectAllAlerts() {
     const samRows = state.data.sample || [];
     const samItems = [];
 
+    // « Style description » = nom du style client (ex. ROMEO-BG, KAMBOURG-BG).
+    // Dans Sample, la colonne Style contient le code CTL (ex. ORB14355S) :
+    // on retrouve le nom du style dans Details (colonne Style) grâce au CTL Style Ref.
+    const _normStyle = v => String(v || "").replace(/[\s\-_]/g, "").toLowerCase();
+    const _ctlToName = {};
+    (state.data.details || []).forEach(d => {
+        const name = String(d.Style || "").trim();
+        if (!name) return;
+        [d.CTLStyleRef, d["CTL Style Ref"], d["CTL Style"], d["Cust Style Ref"]].forEach(k => {
+            const n = _normStyle(k); if (n && !_ctlToName[n]) _ctlToName[n] = name;
+        });
+    });
+    const _sampleDesc = r => {
+        const ctl = _normStyle(r.Style || r.CTLStyleRef || r["CTL Style Ref"]);
+        const name = _ctlToName[ctl] || r["Style Description"] || r.StyleDescription || "";
+        return _normStyle(name) === ctl ? "" : name;          // pas de doublon avec le code CTL
+    };
+
     samRows.forEach(r => {
         if (_isRowCompleted(r)) return;
 
@@ -3808,6 +3826,7 @@ function collectAllAlerts() {
         const _sizeLabel = _samSize ? ` · Size : ${_samSize}` : "";
         const _deptLabel = _samDept ? ` · Dept : ${_samDept}` : "";
         const _typeLabel = _samType ? ` · ${_samType}` : "";
+        const _samDesc = _sampleDesc(r);
 
         if (hasSending) {
             const days = Math.abs(_daysDiff(r["Sending Date"]));
@@ -3823,7 +3842,7 @@ function collectAllAlerts() {
                         ? `Envoyé il y a ${days}j — envoyer un rappel au client${_colorLabel}`
                         : `Envoyé il y a ${days}j — attendre ou envoyer un suivi${_colorLabel}`,
                 style: r.Style || "—", client: r.Client || "",
-                sampleType: _samType, color: _samColor,
+                sampleType: _samType, color: _samColor, desc: _samDesc,
                 meta: `Envoyé le : ${_fmtDate(r["Sending Date"])}${awbPart}${_typeLabel}${_colorLabel}${_fabricLabel}${_sizeLabel}${_deptLabel}`,
                 urgency, sheet: "sample", rowIndex: r._rowIndex
             });
@@ -3839,7 +3858,7 @@ function collectAllAlerts() {
                 title: `Sample reçue — à envoyer au client${_colorLabel}${_typeLabel}`,
                 action: `Sample ${daysLabel} — organiser l'envoi et renseigner la Sending Date${_colorLabel}`,
                 style: r.Style || "—", client: r.Client || "",
-                sampleType: _samType, color: _samColor,
+                sampleType: _samType, color: _samColor, desc: _samDesc,
                 meta: `Reçue le : ${_fmtDate(r["Received Date"])}${_typeLabel}${_colorLabel}${_fabricLabel}${_sizeLabel}${_deptLabel}`,
                 urgency: days >= 3 ? "mid" : "low", sheet: "sample", rowIndex: r._rowIndex
             });
@@ -3856,7 +3875,7 @@ function collectAllAlerts() {
                 title: `Sample non reçue — Ready Date dépassée de ${days} jour${days > 1 ? "s" : ""}${_colorLabel}${_typeLabel}`,
                 action: `Relancer la factory pour confirmer l'avancement de la sample${_colorLabel}`,
                 style: r.Style || "—", client: r.Client || "",
-                sampleType: _samType, color: _samColor,
+                sampleType: _samType, color: _samColor, desc: _samDesc,
                 meta: `Ready Date : ${_fmtDate(r["Ready Date"])}${_typeLabel}${_colorLabel}${_fabricLabel}${_sizeLabel}${_deptLabel}`,
                 urgency: "high", sheet: "sample", rowIndex: r._rowIndex
             });
@@ -3867,7 +3886,7 @@ function collectAllAlerts() {
                 title: `Sample attendue aujourd'hui — prévoir la réception${_colorLabel}${_typeLabel}`,
                 action: `Confirmer la réception dès réception de la sample${_colorLabel}`,
                 style: r.Style || "—", client: r.Client || "",
-                sampleType: _samType, color: _samColor,
+                sampleType: _samType, color: _samColor, desc: _samDesc,
                 meta: `Ready Date : ${_fmtDate(r["Ready Date"])}${_typeLabel}${_colorLabel}${_fabricLabel}${_sizeLabel}${_deptLabel}`,
                 urgency: "low", sheet: "sample", rowIndex: r._rowIndex
             });
@@ -4765,7 +4784,8 @@ function _renderGndFull() {
         <div class="gnd-row-info">
             <div class="gnd-row-top">
                 <span class="gnd-row-style">${esc(item.style)}</span>
-                ${item.client ? `<span class="gnd-row-client">${esc(item.client)}</span>` : ""}
+                ${item.desc ? `<span class="gnd-row-desc" title="Style description">${esc(item.desc)}</span>` : ""}
+                ${/* client masqué pour gagner de la place (toujours dans item.client) */ ""}
                 ${(item.sampleType || item.trims) ? `<span class="gnd-row-badge gnd-badge-type">${esc(item.sampleType || item.trims)}</span>` : ""}
                 ${item.color ? `<span class="gnd-row-badge gnd-badge-color"><span class="gnd-badge-color-dot"></span>${esc(item.color)}</span>` : ""}
                 <span class="gnd-row-tag ${item.tagCls}">${item.tagLabel}</span>
