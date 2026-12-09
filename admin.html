@@ -1398,6 +1398,10 @@
         function renderTicketHead(t) {
             const h = $("tk-head"); if (!h) return;
             const [tone, lab] = TK_ST[t.status] || TK_ST.open;
+            const hint = document.querySelector(".tk-hint");
+            if (hint) hint.textContent = t.status === "closed"
+                ? "Demande résolue · l'utilisateur ne peut plus répondre, sauf s'il la rouvre. Si vous écrivez, la demande sera rouverte."
+                : "Entrée pour envoyer · Maj + Entrée pour aller à la ligne · la réponse s'ouvre chez l'utilisateur dans une fenêtre où il peut vous répondre";
             h.innerHTML = `${avatar(t.name || t.email, t.photo)}
                 <div class="who"><div class="who-name">${esc(t.subject)}</div>
                 <div class="who-mail">${esc(t.name || "")} · ${esc(t.email)} · ${esc(t.ref || "")}</div></div>
@@ -1434,10 +1438,11 @@
                 const cur = tickets.find(x => x.id === id) || t;
                 const th = $("tk-thread"); if (!th) return;
                 th.innerHTML = tkMsgs.map(m => {
+                    if (m.from === "system") return `<div class="tk-sys">${esc(m.text.replace(/^Vous avez/, (cur.name || "L'utilisateur").split(" ")[0] + " a"))} · ${fmtDateTime(m.at)}</div>`;
                     const mine = m.from === "admin";
                     return `<div class="tk-msg ${mine ? "me" : ""}">${mine ? "" : avatar(cur.name || cur.email, cur.photo)}<div class="tk-bub">${esc(m.text)}</div></div>
                             <div class="tk-time ${mine ? "me" : ""}">${mine ? "Vous" : esc((cur.name || cur.email).split(" ")[0])} · ${fmtDateTime(m.at)}${mine && m === tkMsgs[tkMsgs.length - 1] && cur.unreadUser === false && cur.lastFrom === "admin" ? " · <b style='color:#188038'>vu</b>" : ""}</div>`;
-                }).join("") + (cur.status === "closed" ? `<div class="tk-sys">Demande marquée comme résolue</div>` : "");
+                }).join("");
                 th.scrollTop = th.scrollHeight;
             }, err => { const th = $("tk-thread"); if (th) th.innerHTML = errorHTML(err); });
             const ta = $("tk-rep"), send = $("tk-send");
@@ -1465,7 +1470,10 @@
         async function setTicketStatus(id, status) {
             try {
                 const now = Date.now(), ref = db.collection("tickets").doc(id), batch = db.batch();
-                batch.update(ref, { status, updatedAt: now });
+                const sys = status === "closed" ? "Demande marquée comme résolue par l'assistance" : "Demande rouverte par l'assistance";
+                batch.set(ref.collection("msgs").doc(), { from: "system", text: sys, at: now, name: "Assistance ORCHESTRA" });
+                // l'utilisateur est prévenu (fenêtre « Votre demande est résolue », avec « Ce n'est pas résolu »)
+                batch.update(ref, { status: status === "open" ? "answered" : status, updatedAt: now, lastFrom: "admin", lastText: (status === "closed" ? "✓ " : "↺ ") + sys, unreadUser: true, unreadAdmin: false });
                 await batch.commit();
                 showToast(status === "closed" ? "Demande marquée comme résolue" : "Demande rouverte", "success");
             } catch (err) { console.error(err); showToast("Erreur", "error"); }
