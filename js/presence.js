@@ -51,6 +51,17 @@
         } catch (_) { return "Accueil"; }
     }
 
+    // Empreinte de version (même calcul que whats-new.js et admin.html)
+    function buildPrint() {
+        const out = [];
+        document.querySelectorAll("script[src], link[rel='stylesheet'][href]").forEach(el => {
+            const u = el.getAttribute("src") || el.getAttribute("href") || "";
+            const m = u.match(/([\w.-]+\.(?:js|css))\?v=([^&"']+)/);
+            if (m) out.push(m[1] + "=" + m[2]);
+        });
+        return out.sort().join("|");
+    }
+
     function appVersion() {
         const s = document.querySelector('script[src*="js/app.js"]');
         const m = s && s.getAttribute("src").match(/[?&]v=([^&]+)/);
@@ -72,6 +83,8 @@
             view,
             device:       device(),
             version:      appVersion(),
+            build:        buildPrint(),
+            role:         (typeof window.orcRole === "function") ? window.orcRole() : "",
             online:       navigator.onLine,
             lastSeen:     ts(),
             lastSeenMs:   Date.now(),
