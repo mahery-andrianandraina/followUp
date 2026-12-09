@@ -105,28 +105,106 @@
         try { sessionStorage.setItem(HANDLED_KEY, JSON.stringify(h.slice(-30))); } catch (_) {}
     }
 
+    // ── Message de l'admin : « Assistance ORCHESTRA » ────────────
+    // Animation : une bulle étincelle (style Gemini) apparaît au centre,
+    // tourne puis s'agrandit en fenêtre ; le contenu arrive ligne par ligne.
+    const SPARK = "M12 0C12 6.6 17.4 12 24 12C17.4 12 12 17.4 12 24C12 17.4 6.6 12 0 12C6.6 12 12 6.6 12 0Z";
+    const HEADSET = "M12 1a9 9 0 00-9 9v7c0 1.66 1.34 3 3 3h3v-8H5v-2a7 7 0 0114 0v2h-4v8h4v1h-7v2h6c1.66 0 3-1.34 3-3V10a9 9 0 00-9-9z";
+
+    function injectMsgCSS() {
+        if (document.getElementById("orc-am-css")) return;
+        const st = document.createElement("style");
+        st.id = "orc-am-css";
+        st.textContent = `
+        #orc-admin-msg{position:fixed;inset:0;z-index:100000;display:flex;align-items:center;justify-content:center;padding:16px;
+            background:rgba(32,33,36,0);transition:background .35s;font-family:'Google Sans',Roboto,Arial,sans-serif;}
+        #orc-admin-msg.show{background:rgba(32,33,36,.42);}
+        #orc-admin-msg.out{background:rgba(32,33,36,0);}
+        .am-box{position:relative;width:72px;height:72px;border-radius:36px;background:#fff;overflow:hidden;
+            box-shadow:0 8px 28px rgba(0,0,0,.22);transform:scale(0);opacity:0;
+            transition:width .55s cubic-bezier(.3,1.25,.5,1),height .55s cubic-bezier(.3,1.25,.5,1),border-radius .55s ease,transform .3s,opacity .3s;}
+        .am-box.pop{animation:amPop .5s cubic-bezier(.2,1.6,.4,1) forwards;}
+        @keyframes amPop{0%{transform:scale(0) rotate(-40deg);opacity:0}100%{transform:scale(1) rotate(0);opacity:1}}
+        .am-box.open{transform:scale(1);opacity:1;}
+        .am-spark{position:absolute;left:50%;top:50%;width:40px;height:40px;margin:-20px 0 0 -20px;
+            animation:amSpin 1.1s cubic-bezier(.4,0,.2,1) infinite;transition:opacity .25s,transform .35s;}
+        .am-spark svg{width:100%;height:100%;display:block;}
+        @keyframes amSpin{0%{transform:rotate(0) scale(1)}50%{transform:rotate(180deg) scale(.78)}100%{transform:rotate(360deg) scale(1)}}
+        .am-box.open .am-spark{opacity:0;transform:scale(.3);animation:none;}
+        .am-in{width:min(420px,calc(100vw - 32px));padding:24px 24px 18px;text-align:center;opacity:0;transition:opacity .2s .15s;}
+        .am-box.open .am-in{opacity:1;}
+        .am-ic{width:52px;height:52px;margin:0 auto 12px;border-radius:50%;background:#e8f0fe;display:flex;align-items:center;justify-content:center;position:relative;}
+        .am-ic svg{width:26px;height:26px;fill:#0b57d0;}
+        .am-ic::after{content:"";position:absolute;inset:-5px;border-radius:50%;border:2px solid #1a73e8;opacity:0;}
+        .am-box.open .am-ic::after{animation:amRing 1.6s ease-out .5s 2;}
+        @keyframes amRing{0%{transform:scale(.8);opacity:.7}100%{transform:scale(1.35);opacity:0}}
+        .am-l{opacity:0;transform:translateY(8px);}
+        .am-box.open .am-l{animation:amLine .4s cubic-bezier(.2,.9,.3,1) forwards;}
+        @keyframes amLine{to{opacity:1;transform:none}}
+        .am-t{font-size:20px;line-height:28px;color:#1f1f1f;}
+        .am-s{font-size:12px;color:#5f6368;margin:2px 0 14px;display:inline-flex;align-items:center;gap:6px;}
+        .am-s svg{width:12px;height:12px;}
+        .am-m{font-size:14px;line-height:21px;color:#444746;white-space:pre-wrap;text-align:left;background:#f0f4f9;border-radius:4px 16px 16px 16px;padding:12px 14px;}
+        .am-a{display:flex;justify-content:flex-end;margin-top:16px;}
+        .am-a button{border:none;background:#0b57d0;color:#fff;font:500 14px 'Google Sans',Roboto,Arial,sans-serif;padding:10px 22px;border-radius:20px;cursor:pointer;outline:none;transition:box-shadow .15s;}
+        .am-a button:hover,.am-a button:focus-visible{box-shadow:0 1px 3px rgba(60,64,67,.3),0 4px 8px 3px rgba(60,64,67,.15);}
+        .am-box.close{transform:scale(.9);opacity:0;transition:transform .2s ease-in,opacity .2s ease-in;}
+        @media (prefers-reduced-motion:reduce){.am-box,.am-box *{animation:none!important;transition:none!important}}`;
+        document.head.appendChild(st);
+    }
+
     function showAdminMessage(text) {
         document.getElementById("orc-admin-msg")?.remove();
-        const box = document.createElement("div");
-        box.id = "orc-admin-msg";
-        box.style.cssText = "position:fixed;inset:0;z-index:100000;display:flex;align-items:center;justify-content:center;background:rgba(32,33,36,.45);font-family:'Google Sans',Roboto,Arial,sans-serif;";
+        injectMsgCSS();
         const safe = String(text || "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
-        box.innerHTML = `
-          <div style="background:#fff;border-radius:16px;max-width:420px;width:90vw;padding:22px 24px;box-shadow:0 8px 28px rgba(0,0,0,.28);">
-            <div style="display:flex;align-items:center;gap:10px;margin-bottom:12px;">
-              <span style="width:36px;height:36px;border-radius:50%;background:#e8f0fe;color:#1a73e8;display:flex;align-items:center;justify-content:center;font-size:18px;">📣</span>
-              <div>
-                <div style="font-size:16px;font-weight:500;color:#202124;">Message de l'administrateur</div>
-                <div style="font-size:12px;color:#5f6368;">${new Date().toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })}</div>
-              </div>
-            </div>
-            <div style="font-size:14px;color:#3c4043;line-height:1.5;white-space:pre-wrap;">${safe}</div>
-            <div style="text-align:right;margin-top:18px;">
-              <button style="background:#1a73e8;color:#fff;border:none;border-radius:18px;padding:8px 20px;font-size:14px;cursor:pointer;">OK, compris</button>
+        const time = new Date().toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
+        const gid = "amg" + Date.now();
+        const ov = document.createElement("div");
+        ov.id = "orc-admin-msg";
+        ov.setAttribute("role", "alertdialog");
+        ov.setAttribute("aria-modal", "true");
+        ov.setAttribute("aria-label", "Message de l'assistance ORCHESTRA");
+        ov.innerHTML = `
+          <div class="am-box">
+            <div class="am-spark"><svg viewBox="0 0 24 24" aria-hidden="true">
+              <defs><linearGradient id="${gid}" x1="0" y1="0" x2="1" y2="1">
+                <stop offset="0" stop-color="#4285F4"/><stop offset=".55" stop-color="#9B72CB"/><stop offset="1" stop-color="#D96570"/></linearGradient></defs>
+              <path d="${SPARK}" fill="url(#${gid})"/></svg></div>
+            <div class="am-in">
+              <div class="am-ic am-l" style="animation-delay:.05s"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${HEADSET}"/></svg></div>
+              <div class="am-t am-l" style="animation-delay:.15s">Un message pour vous</div>
+              <div class="am-s am-l" style="animation-delay:.22s">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="${SPARK}" fill="url(#${gid})"/></svg>Assistance ORCHESTRA · ${time}</div>
+              <div class="am-m am-l" style="animation-delay:.32s">${safe}</div>
+              <div class="am-a am-l" style="animation-delay:.45s"><button type="button">Compris</button></div>
             </div>
           </div>`;
-        box.querySelector("button").onclick = () => box.remove();
-        document.body.appendChild(box);
+        document.body.appendChild(ov);
+        const box = ov.querySelector(".am-box"), inner = ov.querySelector(".am-in"), btn = ov.querySelector("button");
+
+        // 1) fond + bulle étincelle
+        requestAnimationFrame(() => { ov.classList.add("show"); box.classList.add("pop"); });
+        // 2) la bulle s'agrandit jusqu'à la taille du message
+        setTimeout(() => {
+            const w = inner.offsetWidth, h = inner.offsetHeight;
+            box.classList.remove("pop");
+            box.classList.add("open");
+            box.style.width = w + "px";
+            box.style.height = h + "px";
+            box.style.borderRadius = "28px";
+            setTimeout(() => { box.style.height = "auto"; btn.focus({ preventScroll: true }); }, 650);
+        }, 1150);
+
+        // Fermeture animée
+        const close = () => {
+            document.removeEventListener("keydown", onKey);
+            box.classList.add("close"); ov.classList.add("out");
+            setTimeout(() => ov.remove(), 260);
+        };
+        const onKey = e => { if (e.key === "Escape" || (e.key === "Enter" && box.classList.contains("open"))) close(); };
+        btn.onclick = close;
+        ov.addEventListener("click", e => { if (e.target === ov && box.classList.contains("open")) close(); });
+        document.addEventListener("keydown", onKey);
     }
 
     function runCommand(cmd, ack) {
