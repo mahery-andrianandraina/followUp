@@ -6,7 +6,7 @@
 //
 //  • S'ouvre automatiquement UNE fois quand une nouvelle version
 //    est publiée (mémorisé dans le navigateur)
-//  • Une slide par fonctionnalité, avec mini démo animée 
+//  • Une slide par fonctionnalité, avec mini démo animée
 //  • « Voir dans l'app » : met en lumière l'élément réel de l'interface
 //  • Bouton ✨ dans le header pour revoir les nouveautés à tout moment
 //
@@ -26,6 +26,57 @@
     //  action : fonction appelée par le bouton d'action (optionnel)
     // ══════════════════════════════════════════════════════════
     const RELEASES = [
+        {
+            id:    "2026-12-09a",
+            date:  "9 déc. 2026",
+            title: "L'assistance ORCHESTRA",
+            features: [
+                {
+                    tag:     "Nouveau",
+                    title:   "Contactez l'assistance",
+                    text:    "Un problème, une question, un besoin d'accès ? Envoyez une demande à Mahery directement depuis l'app et suivez la réponse dans une conversation.",
+                    bullets: [
+                        "Bouton casque en haut à droite, à côté de « Mes outils »",
+                        "Choisissez le type : problème, question, accès / droits, suggestion",
+                        "Quand l'assistance répond, une fenêtre s'ouvre : répondez directement",
+                        "Demande résolue ? Elle se ferme. « Ce n'est pas résolu » la rouvre"
+                    ],
+                    demo:    "none",
+                    target:  "#sp-btn",
+                    targetText: "Vos demandes d'assistance sont ici.",
+                    action:  { label: "Ouvrir mes demandes", run: () => window.orcSupportList && window.orcSupportList() }
+                },
+                {
+                    tag:     "Nouveau",
+                    title:   "Des messages de l'assistance",
+                    text:    "Les annonces importantes (mise à jour, rappel PSD, réunion…) s'affichent au centre de l'écran, une fois l'app chargée. Cliquez « Compris » pour les fermer.",
+                    demo:    "none"
+                },
+                {
+                    tag:     "Nouveau",
+                    title:   "Votre rôle dans l'app",
+                    text:    "Chaque compte a un rôle : Lecture seule, Éditeur ou Admin. Vous le voyez dans votre profil (clic sur votre photo). Si une action n'est pas permise, une fenêtre vous l'explique.",
+                    demo:    "none"
+                },
+                {
+                    tag:     "Amélioré",
+                    title:   "Une page de maintenance utile",
+                    text:    "Pendant une mise à jour, vous voyez l'heure de retour prévue et vous pouvez patienter utilement.",
+                    bullets: [
+                        "Télécharger les données en Excel pour travailler hors ligne",
+                        "Consulter l'app en lecture seule",
+                        "Être prévenu quand l'app est de nouveau disponible"
+                    ],
+                    demo:    "none"
+                },
+                {
+                    tag:     "Amélioré",
+                    title:   "Import PSD plus sûr",
+                    text:    "Une PSD déjà saisie dans Details n'est plus remplacée par « All OK » ou un autre texte lors de l'import Excel. Une nouvelle date la met toujours à jour.",
+                    demo:    "none"
+                }
+            ]
+        },
         {
             id:    "2026-12-04a",
             date:  "4 déc. 2026",
