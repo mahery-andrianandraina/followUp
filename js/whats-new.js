@@ -241,6 +241,23 @@
         }
     ];
 
+    // ── Pour l'admin : liste des nouveautés (titres) + affichage à la demande ──
+    window.orcWhatsNewData = RELEASES.map(r => ({ id: r.id, date: r.date, title: r.title,
+        features: r.features.map((f, i) => ({ i, tag: f.tag, title: f.title })) }));
+    let _onCloseOnce = null;
+    // Afficher une sélection de nouveautés (envoyée par l'admin)
+    window.orcShowWhatsNew = function (releaseId, featureIdx, opts) {
+        const rel = RELEASES.find(r => r.id === releaseId);
+        if (!rel) return false;
+        const feats = Array.isArray(featureIdx) && featureIdx.length ? rel.features.filter((_, i) => featureIdx.includes(i)) : rel.features;
+        if (!feats.length) return false;
+        _onCloseOnce = opts && typeof opts.onClose === "function" ? opts.onClose : null;
+        _rel = Object.assign({}, rel, { features: feats });
+        _idx = 0;
+        closeSpotlight(); ensureOverlay(); renderSlide();
+        return true;
+    };
+
     const STORAGE_KEY = "aw27_whatsnew_seen_v1";
 
     // ── Stockage ─────────────────────────────────────────────
@@ -545,6 +562,7 @@
     }
 
     function close() {
+        if (_onCloseOnce) { const cb = _onCloseOnce; _onCloseOnce = null; setTimeout(cb, 220); }
         const ov = document.getElementById("wn-overlay");
         document.removeEventListener("keydown", onKey);
         if (!ov) return;
@@ -858,6 +876,7 @@
         window.orcCheckUpdate = () => checkForUpdate(mine);   // test manuel depuis la console
     }
 
+    if (window.ORC_WN_DATA_ONLY) return;   // page admin : données seulement, pas de pop-up ni de bouton
     if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", () => { init(); watchForUpdates(); });
     else setTimeout(() => { init(); watchForUpdates(); }, 300);
 
