@@ -5,7 +5,7 @@
     <!-- Message de mise à jour (affiché aux utilisateurs qui ont l'app ouverte).
          Changez le texte à chaque publication + les ?v= des fichiers modifiés.
          orc-update-required = "yes" pour une mise à jour obligatoire. -->
-    <meta name="orc-update-note" content="Import PSD : une PSD déjà saisie dans Details n’est plus remplacée par « All OK ».">
+    <meta name="orc-update-note" content="Nouveau : l’administrateur voit qui utilise l’app en direct et peut vous envoyer des messages.">
     <meta name="orc-update-required" content="no">
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -740,6 +740,7 @@
     <!-- Auth puis App -->
     <script src="js/auth.js?v=20261203_1"></script>
     <script src="js/app.js?v=20261208_9"></script>
+    <script src="js/presence.js?v=20261209_1"></script>
 <script src="js/pss-auto.js?v=20261203_3"></script> 
     <script src="js/artwork.js"></script>
     <script src="js/ordering-ready-alerts.js"></script>
@@ -858,7 +859,7 @@
             photoBase64 = c.toDataURL('image/jpeg', 0.92);
             console.log('[PDF] ✅ Image extraite depuis la card (canvas)');
           } catch (e) {
-            console.warn('[PDF]⚠️ Canvas CORS bloqué, téléchargement via URL');
+            console.warn('[PDF⚠️ Canvas CORS bloqué, téléchargement via URL');
             photoBase64 = null; // sera téléchargé par pdfGenerator
           }
         }
