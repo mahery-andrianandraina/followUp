@@ -200,6 +200,123 @@
         return !!(maintenance && maintenance.on && role !== "admin" && !isOwner());
     }
 
+    // Page de maintenance : compte à rebours + options pour patienter utilement
+    //  • Télécharger les données en Excel (travail hors ligne, module offlineSync)
+    //  • Consulter l'app en lecture seule (la page se réduit en bandeau)
+    //  • Être prévenu à la fin (notification du navigateur)
+    //  • Accès rapide à quelques outils
+    const OFFLINE_KEY = "orc_offline_dl";
+    let _maintMin = false, _maintNotify = false, _maintTick = null;
+    const MI = {   // icônes Material (24px)
+        tool: "M22.7 19l-9.1-9.1c.9-2.3.4-5-1.5-6.9-2-2-5-2.4-7.4-1.3L9 6 6 9 1.6 4.7C.4 7.1.9 10.1 2.9 12.1c1.9 1.9 4.6 2.4 6.9 1.5l9.1 9.1c.4.4 1 .4 1.4 0l2.3-2.3c.5-.4.5-1.1.1-1.4z",
+        dl:   "M5 20h14v-2H5v2zM19 9h-4V3H9v6H5l7 7 7-7z",
+        eye:  ROLE_INFO.viewer.svg,
+        bell: "M12 22c1.1 0 2-.9 2-2h-4c0 1.1.9 2 2 2zm6-6v-5c0-3.07-1.63-5.64-4.5-6.32V4c0-.83-.67-1.5-1.5-1.5s-1.5.67-1.5 1.5v.68C7.64 5.36 6 7.92 6 11v5l-2 2v1h16v-1l-2-2z",
+        check:"M9 16.17L4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z",
+        chev: "M10 6L8.59 7.41 13.17 12l-4.58 4.59L10 18l6-6z",
+        up:   "M7.41 15.41L12 10.83l4.59 4.58L18 14l-6-6-6 6z"
+    };
+    const ico = (d, c, sz) => `<svg viewBox="0 0 24 24" width="${sz || 24}" height="${sz || 24}" style="fill:${c};flex-shrink:0;display:block"><path d="${d}"/></svg>`;
+    const escH = t => String(t || "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+    const hm = d => d.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
+
+    function maintTiming() {
+        const until = maintenance && maintenance.until ? new Date(maintenance.until) : null;
+        const since = maintenance && maintenance.since ? maintenance.since : null;
+        if (!until || isNaN(until)) return { txt: "Retour dès que possible", pct: null };
+        const left = Math.round((until - Date.now()) / 60000);
+        const pct = since ? Math.min(100, Math.max(3, ((Date.now() - since) / (until - since)) * 100)) : null;
+        if (left <= 0) return { txt: `Presque terminé… (prévu vers ${hm(until)})`, pct: null, late: true };
+        const l = left < 60 ? `${left} min` : `${Math.floor(left / 60)} h ${String(left % 60).padStart(2, "0")}`;
+        return { txt: `Retour dans <b>${l}</b> · vers ${hm(until)}`, pct };
+    }
+
+    function injectMaintCSS() {
+        if (document.getElementById("orc-maint-css")) return;
+        const st = document.createElement("style");
+        st.id = "orc-maint-css";
+        st.textContent = `
+        #orc-maint{position:fixed;inset:0;z-index:100001;display:flex;align-items:center;justify-content:center;padding:16px;
+            background:linear-gradient(180deg,#f8fafd 0%,#eef3fc 100%);font-family:'Google Sans',Roboto,Arial,sans-serif;overflow:auto;}
+        #orc-maint *{box-sizing:border-box;}
+        .om-card{width:min(560px,100%);background:#fff;border-radius:28px;padding:32px 28px 22px;box-shadow:0 1px 3px rgba(60,64,67,.15),0 4px 16px rgba(60,64,67,.12);
+            animation:omIn .35s cubic-bezier(.2,.9,.3,1.1);}
+        @keyframes omIn{from{opacity:0;transform:translateY(14px) scale(.98)}to{opacity:1;transform:none}}
+        .om-hero{width:72px;height:72px;margin:0 auto 16px;border-radius:50%;background:#fef7e0;display:flex;align-items:center;justify-content:center;}
+        .om-hero svg{animation:omWrench 2.6s ease-in-out infinite;transform-origin:50% 50%;}
+        @keyframes omWrench{0%,100%{transform:rotate(0)}40%{transform:rotate(-22deg)}60%{transform:rotate(8deg)}}
+        .om-title{font-size:28px;line-height:36px;color:#1f1f1f;text-align:center;margin-bottom:8px;}
+        .om-msg{font-size:15px;line-height:22px;color:#444746;text-align:center;}
+        .om-time{display:flex;align-items:center;justify-content:center;gap:8px;margin:18px 0 8px;font-size:14px;color:#1f1f1f;}
+        .om-dot{width:8px;height:8px;border-radius:50%;background:#e37400;animation:omPulse 1.6s infinite;}
+        @keyframes omPulse{0%{box-shadow:0 0 0 0 rgba(227,116,0,.5)}70%{box-shadow:0 0 0 8px rgba(227,116,0,0)}100%{box-shadow:0 0 0 0 rgba(227,116,0,0)}}
+        .om-bar{height:4px;border-radius:2px;background:#e8eaed;overflow:hidden;margin:0 6px 22px;position:relative;}
+        .om-bar i{position:absolute;left:0;top:0;bottom:0;background:#1a73e8;border-radius:2px;transition:width .6s;}
+        .om-bar.indet i{width:35% !important;animation:omIndet 1.4s ease-in-out infinite;}
+        @keyframes omIndet{0%{left:-35%}100%{left:100%}}
+        .om-sub{font-size:14px;font-weight:500;color:#1f1f1f;margin:0 4px 8px;}
+        .om-list{border:1px solid #e3e3e3;border-radius:16px;overflow:hidden;}
+        .om-row{display:flex;align-items:center;gap:16px;width:100%;padding:14px 16px;border:none;background:#fff;cursor:pointer;text-align:left;
+            font-family:inherit;transition:background .15s;}
+        .om-row + .om-row{border-top:1px solid #e3e3e3;}
+        .om-row:hover{background:#f0f4f9;} .om-row:focus-visible{outline:2px solid #0b57d0;outline-offset:-2px;}
+        .om-ic{width:40px;height:40px;border-radius:50%;display:flex;align-items:center;justify-content:center;flex-shrink:0;}
+        .om-tx{flex:1;min-width:0;} .om-t1{font-size:15px;color:#1f1f1f;} .om-t2{font-size:13px;line-height:18px;color:#444746;margin-top:2px;}
+        .om-row.done .om-t1{color:#137333;}
+        .om-tools{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin-top:18px;}
+        .om-chip{display:inline-flex;align-items:center;height:32px;padding:0 14px;border-radius:8px;border:1px solid #c4c7c5;background:#fff;
+            color:#444746;font:500 13px 'Google Sans',Roboto,Arial,sans-serif;text-decoration:none;}
+        .om-chip:hover{background:#f0f4f9;}
+        .om-foot{font-size:12px;color:#5f6368;text-align:center;margin-top:16px;}
+        #orc-maint-bar.om-mini{position:fixed;top:10px;left:50%;transform:translateX(-50%);z-index:100001;display:flex;align-items:center;gap:10px;
+            padding:6px 6px 6px 14px;border-radius:24px;background:#fef7e0;border:1px solid #f9ab00;color:#5f3b00;
+            font:500 13px 'Google Sans',Roboto,Arial,sans-serif;box-shadow:0 2px 8px rgba(60,64,67,.25);white-space:nowrap;}
+        #orc-maint-bar.om-mini button{border:none;background:#fff;color:#0b57d0;border-radius:16px;height:28px;padding:0 12px;
+            font:500 13px 'Google Sans',Roboto,Arial,sans-serif;cursor:pointer;display:inline-flex;align-items:center;gap:4px;}
+        #orc-maint-bar.om-mini button:hover{background:#eef3fd;}
+        @media (max-width:520px){.om-card{padding:24px 16px 16px}.om-title{font-size:24px}}`;
+        document.head.appendChild(st);
+    }
+
+    function minimizeMaint() {
+        _maintMin = true;
+        renderMaintenance(true);
+    }
+    window.orcMaintReopen = () => { _maintMin = false; renderMaintenance(true); };
+
+    function maintDownload() {
+        try { localStorage.setItem(OFFLINE_KEY, String(Date.now())); } catch (_) {}
+        minimizeMaint();
+        if (typeof window.openSyncDownload === "function") window.openSyncDownload();
+        else deny("Le module de téléchargement n'est pas disponible. Rafraîchissez la page puis réessayez.");
+    }
+
+    function maintNotify(btn) {
+        const ok = () => {
+            _maintNotify = true;
+            btn.classList.add("done");
+            btn.querySelector(".om-ic").innerHTML = ico(MI.check, "#137333");
+            btn.querySelector(".om-t1").textContent = "Vous serez prévenu";
+            btn.querySelector(".om-t2").textContent = "Une notification s'affichera dès que l'app sera de nouveau disponible.";
+        };
+        try {
+            if (!("Notification" in window)) { _maintNotify = true; ok(); return; }
+            if (Notification.permission === "granted") ok();
+            else Notification.requestPermission().then(p => { if (p === "granted") ok(); else { _maintNotify = true; ok();
+                btn.querySelector(".om-t2").textContent = "Notifications refusées par le navigateur : l'app se rouvrira quand même toute seule."; } });
+        } catch (_) { ok(); }
+    }
+
+    function tickMaint() {
+        const t = maintTiming();
+        const time = document.getElementById("om-time-txt");
+        if (time) time.innerHTML = t.txt;
+        const bar = document.getElementById("om-bar");
+        if (bar) { bar.classList.toggle("indet", t.pct === null); bar.firstElementChild.style.width = (t.pct || 0) + "%"; }
+        const mini = document.getElementById("om-mini-time");
+        if (mini) mini.innerHTML = t.txt.replace(/<\/?b>/g, "");
+    }
+
     function renderMaintenance(prevOn) {
         const on = !!(maintenance && maintenance.on);
         let ov = document.getElementById("orc-maint");
@@ -207,46 +324,117 @@
 
         if (!on) {
             ov && ov.remove(); bar && bar.remove();
+            clearInterval(_maintTick); _maintTick = null; _maintMin = false;
             if (prevOn && !(role === "admin" || isOwner())) {
-                // fin de maintenance → recharger pour prendre la nouvelle version
+                try {
+                    if (_maintNotify && "Notification" in window && Notification.permission === "granted")
+                        new Notification("ORCHESTRA est de nouveau disponible", { body: "La maintenance est terminée.", icon: "assets/orchestra-favicon.png" });
+                } catch (_) {}
                 if (typeof window.showToast === "function") window.showToast("✅ L'app est de nouveau disponible. Rechargement…", "success", 2500);
                 setTimeout(() => location.reload(), 1800);
             }
             return;
         }
-        const until = maintenance.until ? new Date(maintenance.until) : null;
-        const untilTxt = until && !isNaN(until)
-            ? `Retour prévu vers <b>${until.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })}</b>.` : "";
-        const esc = t => String(t || "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+        injectMaintCSS();
+        if (!_maintTick) _maintTick = setInterval(tickMaint, 20000);
 
+        // Admins : simple bandeau, ils continuent à travailler
         if (role === "admin" || isOwner()) {
             ov && ov.remove();
-            if (!bar) {
-                bar = document.createElement("div");
-                bar.id = "orc-maint-bar";
-                bar.style.cssText = "position:fixed;top:0;left:50%;transform:translateX(-50%);z-index:10060;background:#e37400;color:#fff;" +
-                    "font:500 12px 'Google Sans',Roboto,Arial,sans-serif;padding:4px 14px;border-radius:0 0 10px 10px;box-shadow:0 2px 6px rgba(0,0,0,.2);";
-                document.body.appendChild(bar);
-            }
+            if (!bar) { bar = document.createElement("div"); bar.id = "orc-maint-bar"; document.body.appendChild(bar); }
+            bar.className = "";
+            bar.style.cssText = "position:fixed;top:0;left:50%;transform:translateX(-50%);z-index:10060;background:#e37400;color:#fff;" +
+                "font:500 12px 'Google Sans',Roboto,Arial,sans-serif;padding:4px 14px;border-radius:0 0 10px 10px;box-shadow:0 2px 6px rgba(0,0,0,.2);";
             bar.innerHTML = `🛠 Maintenance active — les autres utilisateurs sont bloqués. <a href="admin.html" target="_blank" style="color:#fff;text-decoration:underline;margin-left:6px">Gérer</a>`;
             return;
         }
-        if (!ov) {
-            ov = document.createElement("div");
-            ov.id = "orc-maint";
-            ov.style.cssText = "position:fixed;inset:0;z-index:100001;display:flex;align-items:center;justify-content:center;" +
-                "background:rgba(248,249,250,.97);backdrop-filter:blur(4px);font-family:'Google Sans',Roboto,Arial,sans-serif;";
-            document.body.appendChild(ov);
+
+        // Réduit en bandeau (lecture seule / téléchargement en cours)
+        if (_maintMin) {
+            ov && ov.remove();
+            if (!bar) { bar = document.createElement("div"); bar.id = "orc-maint-bar"; document.body.appendChild(bar); }
+            bar.style.cssText = "";
+            bar.className = "om-mini";
+            bar.innerHTML = `${ico(MI.tool, "#e37400", 18)}<span>Maintenance · lecture seule · <span id="om-mini-time"></span></span>
+                <button type="button" onclick="orcMaintReopen()">${ico(MI.up, "#0b57d0", 18)}Afficher</button>`;
+            tickMaint();
+            return;
         }
+
+        bar && bar.remove();
+        if (!ov) { ov = document.createElement("div"); ov.id = "orc-maint"; document.body.appendChild(ov); }
+        const hasSync = typeof window.openSyncDownload === "function";
         ov.innerHTML = `
-          <div style="text-align:center;max-width:440px;padding:28px;">
-            <div style="width:72px;height:72px;margin:0 auto 18px;border-radius:50%;background:#fef7e0;display:flex;align-items:center;justify-content:center;font-size:34px;
-                 animation:orcMaintSpin 3s ease-in-out infinite;">🛠</div>
-            <div style="font-size:22px;color:#202124;margin-bottom:8px;">App en maintenance</div>
-            <div style="font-size:14px;color:#5f6368;line-height:1.55;">${esc(maintenance.message) || "Une mise à jour est en cours."}<br>${untilTxt}</div>
-            <div style="font-size:12px;color:#80868b;margin-top:18px;">Cette page se rouvrira toute seule à la fin de la maintenance.</div>
-          </div>
-          <style>@keyframes orcMaintSpin{0%,100%{transform:rotate(0)}50%{transform:rotate(-18deg)}}</style>`;
+          <div class="om-card" role="dialog" aria-labelledby="om-title">
+            <div class="om-hero">${ico(MI.tool, "#e37400", 34)}</div>
+            <div class="om-title" id="om-title">App en maintenance</div>
+            <div class="om-msg">${escH(maintenance.message) || "Une mise à jour est en cours pour améliorer ORCHESTRA."}</div>
+            <div class="om-time"><span class="om-dot"></span><span id="om-time-txt"></span></div>
+            <div class="om-bar" id="om-bar"><i></i></div>
+
+            <div class="om-sub">En attendant, vous pouvez :</div>
+            <div class="om-list">
+              ${hasSync ? `<button type="button" class="om-row" data-om="dl">
+                <span class="om-ic" style="background:#e6f4ea">${ico(MI.dl, "#188038")}</span>
+                <span class="om-tx"><div class="om-t1">Télécharger les données en Excel</div>
+                  <div class="om-t2">Travaillez hors ligne. À la fin de la maintenance, l'app vous proposera de renvoyer vos modifications.</div></span>
+                ${ico(MI.chev, "#444746")}</button>` : ""}
+              <button type="button" class="om-row" data-om="view">
+                <span class="om-ic" style="background:#e8f0fe">${ico(MI.eye, "#1a73e8")}</span>
+                <span class="om-tx"><div class="om-t1">Consulter l'app en lecture seule</div>
+                  <div class="om-t2">Voir les styles, PSD, commandes… sans pouvoir modifier.</div></span>
+                ${ico(MI.chev, "#444746")}</button>
+              <button type="button" class="om-row${_maintNotify ? " done" : ""}" data-om="notify">
+                <span class="om-ic" style="background:#fce8e6">${ico(_maintNotify ? MI.check : MI.bell, _maintNotify ? "#137333" : "#d93025")}</span>
+                <span class="om-tx"><div class="om-t1">${_maintNotify ? "Vous serez prévenu" : "Me prévenir à la fin"}</div>
+                  <div class="om-t2">${_maintNotify ? "Une notification s'affichera dès que l'app sera de nouveau disponible." : "Une notification s'affiche quand l'app rouvre, même si l'onglet est en arrière-plan."}</div></span>
+                ${_maintNotify ? "" : ico(MI.chev, "#444746")}</button>
+            </div>
+
+            <div class="om-tools">
+              <a class="om-chip" href="https://www.dhl.com/mg-fr/home/tracking.html" target="_blank" rel="noopener">DHL Tracking</a>
+              <a class="om-chip" href="https://www.ilovepdf.com/fr" target="_blank" rel="noopener">iLovePDF</a>
+              <a class="om-chip" href="https://mahery-andrianandraina.github.io/signature-PI/" target="_blank" rel="noopener">Signature PI</a>
+            </div>
+            <div class="om-foot">Cette page se rouvrira toute seule à la fin de la maintenance.</div>
+          </div>`;
+        ov.querySelectorAll("[data-om]").forEach(b => b.addEventListener("click", () => {
+            const k = b.dataset.om;
+            if (k === "dl") maintDownload();
+            else if (k === "view") minimizeMaint();
+            else if (k === "notify" && !_maintNotify) maintNotify(b);
+        }));
+        tickMaint();
+    }
+
+    // Après la maintenance : proposer de renvoyer le travail fait hors ligne
+    function offerOfflineUpload() {
+        let t = 0;
+        try { t = +localStorage.getItem(OFFLINE_KEY) || 0; } catch (_) {}
+        if (!t) return;
+        if (Date.now() - t > 3 * 86400000) { try { localStorage.removeItem(OFFLINE_KEY); } catch (_) {} return; }
+        if (role === "viewer" || typeof window.openSyncUpload !== "function") return;
+        if (document.getElementById("orc-offline-ask")) return;
+        const ov = document.createElement("div");
+        ov.id = "orc-offline-ask";
+        ov.style.cssText = "position:fixed;inset:0;z-index:100002;display:flex;align-items:center;justify-content:center;background:rgba(32,33,36,.4);font-family:'Google Sans',Roboto,Arial,sans-serif;";
+        ov.innerHTML = `
+          <div style="background:#fff;border-radius:28px;width:min(400px,90vw);padding:24px;text-align:center;box-shadow:0 8px 28px rgba(0,0,0,.28);">
+            <div style="width:48px;height:48px;margin:0 auto 14px;border-radius:50%;background:#e6f4ea;display:flex;align-items:center;justify-content:center;">
+              ${ico("M19.35 10.04C18.67 6.59 15.64 4 12 4 9.11 4 6.6 5.64 5.35 8.04 2.34 8.36 0 10.91 0 14c0 3.31 2.69 6 6 6h13c2.76 0 5-2.24 5-5 0-2.64-2.05-4.78-4.65-4.96zM14 13v4h-4v-4H7l5-5 5 5h-3z", "#188038")}
+            </div>
+            <div style="font-size:22px;line-height:28px;color:#1f1f1f;margin-bottom:10px;">Renvoyer votre travail hors ligne ?</div>
+            <div style="font-size:14px;line-height:20px;color:#444746;">Vous avez téléchargé les données le ${new Date(t).toLocaleDateString("fr-FR")} à ${hm(new Date(t))}.
+              Si vous avez modifié le fichier Excel, importez-le maintenant pour mettre l'app à jour.</div>
+            <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:22px;">
+              <button data-a="later" style="border:none;background:transparent;color:#0b57d0;font:500 14px 'Google Sans',Roboto,Arial,sans-serif;padding:10px 14px;border-radius:20px;cursor:pointer;">Pas de modification</button>
+              <button data-a="up" style="border:none;background:#0b57d0;color:#fff;font:500 14px 'Google Sans',Roboto,Arial,sans-serif;padding:10px 20px;border-radius:20px;cursor:pointer;">Importer mon fichier</button>
+            </div>
+          </div>`;
+        const done = () => { try { localStorage.removeItem(OFFLINE_KEY); } catch (_) {} ov.remove(); };
+        ov.querySelector('[data-a="later"]').onclick = done;
+        ov.querySelector('[data-a="up"]').onclick = () => { done(); window.openSyncUpload(); };
+        document.body.appendChild(ov);
     }
 
     // ── 3. Demandes d'accès (admin) ─────────────────────────────
@@ -304,6 +492,7 @@
             const prevOn = !!(maintenance && maintenance.on);
             maintenance = (doc.exists && doc.data().maintenance) || null;
             renderMaintenance(prevOn);
+            if (!(maintenance && maintenance.on)) setTimeout(offerOfflineUpload, 2500);
         }, e => console.warn("[Maintenance]", e.code || e));
 
         // Demandes d'accès (admin seulement)
