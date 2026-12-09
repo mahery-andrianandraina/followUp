@@ -178,11 +178,12 @@
         document.head.appendChild(st);
     }
 
-    function showAdminMessage(text) {
+    function showAdminMessage(text, opts) {
+        opts = opts || {};
         document.getElementById("orc-admin-msg")?.remove();
         injectMsgCSS();
         const safe = String(text || "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
-        const time = new Date().toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
+        const time = new Date(opts.at || Date.now()).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
         const gid = "amg" + Date.now();
         const ov = document.createElement("div");
         ov.id = "orc-admin-msg";
@@ -223,15 +224,82 @@
         }, 1150);
 
         // Fermeture animée
+        let closed = false;
         const close = () => {
+            if (closed) return; closed = true;
             document.removeEventListener("keydown", onKey);
+            if (typeof opts.onRead === "function") { try { opts.onRead(); } catch (_) {} }
             box.classList.add("close"); ov.classList.add("out");
-            setTimeout(() => ov.remove(), 260);
+            setTimeout(() => { ov.remove(); if (typeof opts.onClosed === "function") opts.onClosed(); }, 260);
         };
         const onKey = e => { if (e.key === "Escape" || (e.key === "Enter" && box.classList.contains("open"))) close(); };
         btn.onclick = close;
         ov.addEventListener("click", e => { if (e.target === ov && box.classList.contains("open")) close(); });
         document.addEventListener("keydown", onKey);
+    }
+
+    // ══════════════════════════════════════════════════════════
+    //  MESSAGES DE L'ADMIN (collection « messages »)
+    //  • ciblés : tout le monde, une liste d'emails…
+    //  • programmés : showAt dans le futur → affichés à l'heure prévue
+    //  • accusé de lecture : messages/{id}/reads/{email} écrit au clic « Compris »
+    // ══════════════════════════════════════════════════════════
+    const READ_KEY = "orc_msg_read";
+    const msgQueue = [], msgTimers = {};
+    let msgShowing = false;
+    const localRead = () => { try { return JSON.parse(localStorage.getItem(READ_KEY) || "[]"); } catch (_) { return []; } };
+    const markLocalRead = id => { const r = localRead(); if (!r.includes(id)) r.push(id); try { localStorage.setItem(READ_KEY, JSON.stringify(r.slice(-200))); } catch (_) {} };
+
+    function nextMessage() {
+        if (msgShowing || !msgQueue.length) return;
+        msgShowing = true;
+        const m = msgQueue.shift();
+        const go = () => showAdminMessage(m.text, {
+            at: m.showAt || m.createdAt,
+            onRead: () => {
+                markLocalRead(m.id);
+                const u = window.currentUser || {};
+                firebase.firestore().collection("messages").doc(m.id).collection("reads").doc(u.email)
+                    .set({ readAt: Date.now(), name: u.displayName || "", email: u.email })
+                    .catch(e => console.warn("[Messages] accusé de lecture :", e.code || e));
+            },
+            onClosed: () => { msgShowing = false; setTimeout(nextMessage, 600); }
+        });
+        if (typeof window.orcWhenAppReady === "function") window.orcWhenAppReady(go); else go();
+    }
+
+    function queueMessage(m) {
+        if (msgQueue.some(x => x.id === m.id)) return;
+        msgQueue.push(m);
+        msgQueue.sort((a, b) => (a.showAt || a.createdAt) - (b.showAt || b.createdAt));
+        nextMessage();
+    }
+
+    function startMessages(db, email) {
+        const seenCheck = {};
+        db.collection("messages").where("expiresAt", ">", Date.now()).onSnapshot(snap => {
+            snap.docChanges().forEach(ch => {
+                const id = ch.doc.id;
+                if (ch.type === "removed") { clearTimeout(msgTimers[id]); const i = msgQueue.findIndex(x => x.id === id); if (i >= 0) msgQueue.splice(i, 1); return; }
+                const m = { id, ...ch.doc.data() };
+                const forMe = m.to === "*" || (Array.isArray(m.to) && m.to.includes(email));
+                if (!forMe || m.cancelled || localRead().includes(id)) return;
+                const due = m.showAt || m.createdAt || 0;
+                const schedule = () => {
+                    clearTimeout(msgTimers[id]);
+                    const wait = due - Date.now();
+                    if (wait > 0) {
+                        if (wait < 2 ** 31 - 1) msgTimers[id] = setTimeout(() => queueMessage(m), wait);
+                    } else queueMessage(m);
+                };
+                if (seenCheck[id]) { schedule(); return; }
+                seenCheck[id] = true;
+                // Déjà lu sur un autre appareil ?
+                db.collection("messages").doc(id).collection("reads").doc(email).get()
+                    .then(d => { if (d.exists) markLocalRead(id); else schedule(); })
+                    .catch(() => schedule());
+            });
+        }, e => console.warn("[Messages] écoute :", e.code || e));
     }
 
     function runCommand(cmd, ack) {
@@ -287,6 +355,7 @@
             if (d && d.cmd) runCommand(d.cmd, d.cmdAck);
         }, e => console.warn("[Presence] écoute :", e.code || e));
 
+        startMessages(db, u.email);
         console.log("[ORCHESTRA] Présence temps réel ✓", u.email);
     }
 
