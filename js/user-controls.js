@@ -46,21 +46,61 @@
     const isOwner = () => me() === ADMIN_EMAIL;
     window.orcRole = () => role;
 
-    // ── Toast (limité : pas de rafale) ───────────────────────────
-    let _lastToast = 0;
+    // ── Pop-up « action impossible » (centré, style Google) ─────
+    // Une seule fenêtre à la fois : plusieurs envois bloqués d'affilée = 1 pop-up.
     function deny(msg) {
-        if (Date.now() - _lastToast < 2500) return;
-        _lastToast = Date.now();
-        if (typeof window.showToast === "function") window.showToast(msg, "error", 4500);
-        else alert(msg);
+        if (document.getElementById("orc-deny")) return;
+        const text = String(msg || "").replace(/^[^\p{L}\p{N}]+/u, "");   // retire l'emoji de tête
+        const maint = /maintenance/i.test(text);
+        const kind = maint ? "maint" : role === "viewer" ? "viewer" : "editor";
+        const K = {
+            viewer: { title: "Lecture seule", ic: "#e37400", bg: "#fef7e0",
+                      svg: ROLE_INFO.viewer.svg },
+            editor: { title: "Action non autorisée", ic: "#1a73e8", bg: "#e8f0fe",
+                      svg: "M12 1a5 5 0 00-5 5v3H6a2 2 0 00-2 2v9a2 2 0 002 2h12a2 2 0 002-2v-9a2 2 0 00-2-2h-1V6a5 5 0 00-5-5zm-3 8V6a3 3 0 016 0v3H9zm3 4a2 2 0 011 3.73V19h-2v-2.27A2 2 0 0112 13z" },
+            maint:  { title: "App en maintenance", ic: "#e37400", bg: "#fef7e0",
+                      svg: "M22.7 19l-9.1-9.1c.9-2.3.4-5-1.5-6.9-2-2-5-2.4-7.4-1.3L9 6 6 9 1.6 4.7C.4 7.1.9 10.1 2.9 12.1c1.9 1.9 4.6 2.4 6.9 1.5l9.1 9.1c.4.4 1 .4 1.4 0l2.3-2.3c.5-.4.5-1.1.1-1.4z" }
+        }[kind];
+        const esc = t => t.replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+
+        const ov = document.createElement("div");
+        ov.id = "orc-deny";
+        ov.setAttribute("role", "alertdialog");
+        ov.setAttribute("aria-modal", "true");
+        ov.style.cssText = "position:fixed;inset:0;z-index:100002;display:flex;align-items:center;justify-content:center;" +
+            "background:rgba(32,33,36,.4);opacity:0;transition:opacity .18s;font-family:'Google Sans',Roboto,Arial,sans-serif;";
+        ov.innerHTML = `
+          <div style="background:#fff;border-radius:28px;width:min(380px,90vw);padding:24px 24px 20px;text-align:center;
+               box-shadow:0 8px 28px rgba(0,0,0,.28);transform:scale(.92);transition:transform .2s cubic-bezier(.2,.9,.3,1.2);">
+            <div style="width:48px;height:48px;margin:0 auto 14px;border-radius:50%;background:${K.bg};display:flex;align-items:center;justify-content:center;">
+              <svg viewBox="0 0 24 24" width="24" height="24" style="fill:${K.ic}"><path d="${K.svg}"/></svg>
+            </div>
+            <div style="font-size:22px;line-height:28px;color:#1f1f1f;margin-bottom:10px;">${K.title}</div>
+            <div style="font-size:14px;line-height:20px;color:#444746;">${esc(text)}</div>
+            <div style="display:flex;justify-content:flex-end;margin-top:22px;">
+              <button type="button" style="border:none;background:transparent;color:#0b57d0;font:500 14px 'Google Sans',Roboto,Arial,sans-serif;
+                   padding:10px 14px;border-radius:20px;cursor:pointer;outline:none;">Compris</button>
+            </div>
+          </div>`;
+        const close = () => { ov.style.opacity = "0"; setTimeout(() => ov.remove(), 180); document.removeEventListener("keydown", onKey); };
+        const onKey = e => { if (e.key === "Escape" || e.key === "Enter") close(); };
+        const btn = ov.querySelector("button");
+        btn.onmouseenter = () => btn.style.background = "#eef3fd";
+        btn.onmouseleave = () => btn.style.background = document.activeElement === btn ? "#eef3fd" : "transparent";
+        btn.onfocus = () => btn.style.background = "#eef3fd";
+        btn.onclick = close;
+        ov.addEventListener("click", e => { if (e.target === ov) close(); });
+        document.addEventListener("keydown", onKey);
+        document.body.appendChild(ov);
+        requestAnimationFrame(() => { ov.style.opacity = "1"; ov.firstElementChild.style.transform = "scale(1)"; btn.focus(); });
     }
 
     function blockReason(action) {
         if (!action || role === "admin") return "";
         if (role === "viewer" && !READ_ONLY_OK.test(action))
-            return "👁 Vous êtes en lecture seule : modification non enregistrée. Demandez l'accès éditeur à Mahery.";
+            return "Vous pouvez consulter l'app, mais pas la modifier : votre changement n'a pas été enregistré. Demandez l'accès Éditeur à Mahery.";
         if (role === "editor" && EDITOR_BLOCKED.has(action))
-            return "✏️ Votre rôle Éditeur ne permet pas cette action (import, suppression ou gestion des menus).";
+            return "Avec le rôle Éditeur, vous pouvez modifier les lignes, mais pas importer de fichier Excel, supprimer ni gérer les menus. Demandez à Mahery si vous en avez besoin.";
         return "";
     }
 
@@ -73,7 +113,7 @@
             if (method === "POST" && /script\.google(usercontent)?\.com/.test(url) && init && typeof init.body === "string") {
                 let action = "";
                 try { action = (JSON.parse(init.body) || {}).action || ""; } catch (_) {}
-                const why = maintenanceBlocks() ? "🛠 L'app est en maintenance : modification non enregistrée." : blockReason(action);
+                const why = maintenanceBlocks() ? "L'app est en maintenance : votre modification n'a pas été enregistrée. Réessayez à la fin de la maintenance." : blockReason(action);
                 if (why) {
                     deny(why);
                     console.warn("[Rôle]", role, "→ action bloquée :", action);
@@ -112,11 +152,13 @@
             "white-space:nowrap !important;opacity:1 !important;filter:none !important;text-shadow:none !important;" +
             "flex-shrink:0 !important;text-decoration:none !important;transition:background .15s !important;";
         st.textContent =
-            "#orc-role-chip *,#orc-req-chip *{opacity:1 !important;filter:none !important;text-shadow:none !important;}" +
-            "#orc-role-chip{" + base + "cursor:default !important;}" +
-            "#orc-role-chip .orc-chip-txt{color:#444746 !important;}" +
-            "#orc-role-chip svg,#orc-req-chip svg{width:18px !important;height:18px !important;flex-shrink:0 !important;display:block !important;}" +
-            Object.entries(ROLE_INFO).map(([k, r]) => `#orc-role-chip.orc-role-chip-${k} svg{fill:${r.ic} !important;}`).join("") +
+            ".orc-role-pill *,#orc-req-chip *{opacity:1 !important;filter:none !important;text-shadow:none !important;}" +
+            ".orc-role-box{display:flex;flex-direction:column;align-items:center;gap:6px;margin:-4px 0 14px;}" +
+            ".orc-role-pill{" + base + "margin-right:0 !important;cursor:default !important;}" +
+            ".orc-role-pill .orc-chip-txt{color:#444746 !important;}" +
+            ".orc-role-desc{font:400 12px/16px Roboto,Arial,sans-serif;color:#444746;}" +
+            ".orc-role-pill svg,#orc-req-chip svg{width:18px !important;height:18px !important;flex-shrink:0 !important;display:block !important;}" +
+            Object.entries(ROLE_INFO).map(([k, r]) => `.orc-role-pill.orc-role-${k} svg{fill:${r.ic} !important;}`).join("") +
             "#orc-req-chip{" + base + "cursor:pointer !important;}" +
             "#orc-req-chip:hover{background:#f1f3f4 !important;}" +
             "#orc-req-chip svg{fill:#d93025 !important;}" +
@@ -126,25 +168,31 @@
         document.head.appendChild(st);
     }
 
+    // Le rôle s'affiche dans la carte du profil (clic sur l'avatar), pas dans l'en-tête.
+    const ROLE_DESC = {
+        viewer: "Vous pouvez consulter, pas modifier",
+        editor: "Modifier les lignes · pas d'import ni de suppression",
+        admin:  "Tous les droits dans l'app"
+    };
+    function roleChipHTML() {
+        injectChipCSS();
+        const r = ROLE_INFO[role];
+        return `<div class="orc-role-box" data-role="${role}">
+            <span class="orc-role-pill orc-role-${role}" title="${ROLE_DESC[role]}">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="${r.svg}"/></svg>
+                <span class="orc-chip-txt">${r.label}</span>
+            </span>
+            <div class="orc-role-desc">${ROLE_DESC[role]}</div>
+        </div>`;
+    }
+    window.orcRoleChipHTML = roleChipHTML;
+
     function renderRoleChip() {
         document.body.classList.remove("orc-role-viewer", "orc-role-editor", "orc-role-admin");
         document.body.classList.add("orc-role-" + role);
-        let chip = document.getElementById("orc-role-chip");
-        if (role === "admin" && isOwner()) { chip && chip.remove(); return; }
-        const host = document.querySelector(".header-right");
-        if (!host) return;
-        if (!chip) {
-            chip = document.createElement("span");
-            chip.id = "orc-role-chip";
-            host.insertBefore(chip, host.firstChild);
-        }
-        const r = ROLE_INFO[role];
-        chip.title = role === "viewer" ? "Vous pouvez consulter, pas modifier"
-                   : role === "editor" ? "Vous pouvez modifier, mais pas importer ni supprimer"
-                   : "Tous les droits dans l'app";
-        chip.className = "orc-role-chip-" + role;
-        injectChipCSS();
-        chip.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${r.svg}"/></svg><span class="orc-chip-txt">${r.label}</span>`;
+        document.getElementById("orc-role-chip")?.remove();          // ancien badge d'en-tête
+        // Carte du profil ouverte → mise à jour immédiate
+        document.querySelectorAll(".orc-role-box").forEach(el => el.outerHTML = roleChipHTML());
     }
 
     // ── 2. Maintenance ───────────────────────────────────────────
@@ -269,10 +317,6 @@
             }, e => console.warn("[Demandes]", e.code || e));
         }
 
-        // Le header peut être reconstruit : remettre les pastilles
-        setInterval(() => {
-            if (!document.getElementById("orc-role-chip") && !(role === "admin" && isOwner())) renderRoleChip();
-        }, 4000);
         console.log("[ORCHESTRA] Contrôles utilisateur ✓ rôle =", role);
     }
     let _started = false;
