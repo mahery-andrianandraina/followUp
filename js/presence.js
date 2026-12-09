@@ -257,17 +257,20 @@
         if (msgShowing || !msgQueue.length) return;
         msgShowing = true;
         const m = msgQueue.shift();
-        const go = () => showAdminMessage(m.text, {
-            at: m.showAt || m.createdAt,
-            onRead: () => {
-                markLocalRead(m.id);
-                const u = window.currentUser || {};
-                firebase.firestore().collection("messages").doc(m.id).collection("reads").doc(u.email)
-                    .set({ readAt: Date.now(), name: u.displayName || "", email: u.email })
-                    .catch(e => console.warn("[Messages] accusé de lecture :", e.code || e));
-            },
-            onClosed: () => { msgShowing = false; setTimeout(nextMessage, 600); }
-        });
+        const onRead = () => {
+            markLocalRead(m.id);
+            const u = window.currentUser || {};
+            firebase.firestore().collection("messages").doc(m.id).collection("reads").doc(u.email)
+                .set({ readAt: Date.now(), name: u.displayName || "", email: u.email })
+                .catch(e => console.warn("[Messages] accusé de lecture :", e.code || e));
+        };
+        const done = () => { msgShowing = false; setTimeout(nextMessage, 600); };
+        const go = () => {
+            // Nouveautés envoyées par l'admin → fenêtre « Nouveautés » avec les fonctions choisies
+            if (m.type === "whatsnew" && typeof window.orcShowWhatsNew === "function" &&
+                window.orcShowWhatsNew(m.release, m.features, { onClose: () => { onRead(); done(); } })) return;
+            showAdminMessage(m.text, { at: m.showAt || m.createdAt, onRead, onClosed: done });
+        };
         if (typeof window.orcWhenAppReady === "function") window.orcWhenAppReady(go); else go();
     }
 
