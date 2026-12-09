@@ -86,6 +86,11 @@
         .psd-badge-same {
             font-size: 10.5px; color: var(--text-muted, #9ca3af); font-style: italic;
         }
+        .psd-badge-locked {
+            display: inline-block; font-size: 11px; font-weight: 600;
+            padding: 1px 7px; border-radius: 10px;
+            background: #f1f3f4; color: #5f6368; border: 1px solid #dadce0;
+        }
         .psd-badge-notfound {
             display: inline-block; padding: 2px 8px; border-radius: 20px;
             font-size: 10.5px; font-weight: 600;
@@ -279,6 +284,17 @@
         if (kind === "date") return "psd-badge-new";
         if (kind === "inhouse" || kind === "allok") return "psd-badge-allok";
         return "psd-badge-text"; // tout autre texte
+    }
+
+    // ── PSD protégée ──────────────────────────────────────────
+    // Une PSD déjà saisie (une date) dans Details ne doit plus être écrasée
+    // par l'import Excel :
+    //  • jamais remplacée par un texte (All OK, In House, TBC…) ;
+    //  • une nouvelle date dans l'Excel la met à jour (même si l'ancienne est dépassée).
+    function isPSDLocked(oldRaw, newCls) {
+        const old = classifyValue(oldRaw);
+        if (old.kind !== "date") return false;           // vide / texte → mise à jour normale
+        return newCls.kind !== "date";                   // date → All OK / In House / texte : bloqué
     }
 
     // ══════════════════════════════════════════════════════════
@@ -555,9 +571,11 @@
                 const same    = newVal !== null && sameValue(newVal, oldRaw);
                 const colIdx  = item.match?.cols?.[SRC_KEY[f.id]];
                 const colLetter = colIdx === undefined ? "?" : colToLetter(colIdx);
-                fields[f.id]  = { col: f.col, label: f.label, oldRaw, cls, newVal, same, colLetter };
+                // 🔒 PSD déjà saisie dans Details : protégée contre l'import
+                const locked  = f.id === "PSD" && newVal !== null && !same && isPSDLocked(oldRaw, cls);
+                fields[f.id]  = { col: f.col, label: f.label, oldRaw, cls, newVal, same, locked, colLetter };
             });
-            const changes    = Object.values(fields).filter(x => x.newVal !== null && !x.same);
+            const changes    = Object.values(fields).filter(x => x.newVal !== null && !x.same && !x.locked);
             return {
                 ...item, detRow, fields,
                 found:      item.inExcel,
@@ -581,6 +599,8 @@
                     newHTML = `<span style="color:#d1d5db;font-size:11px;">—</span>`;
                 } else if (x.same) {
                     newHTML = `<span class="psd-badge-same">inchangé</span>`;
+                } else if (x.locked) {
+                    newHTML = `<span class="psd-badge-locked" title="PSD déjà saisie dans Details : l'import ne la remplace pas">🔒 gardée</span>`;
                 } else {
                     newHTML = `<span class="${badgeClass(x.cls.kind)}">${displayValue(x.newVal)}</span>`;
                 }
@@ -670,7 +690,8 @@
                     <div style="font-size:11px;color:var(--text-muted,#9ca3af);">
                         <span style="color:#166534;font-weight:600;">■</span> Date &nbsp;
                         <span style="color:#1e40af;font-weight:600;">■</span> In House / All OK &nbsp;
-                        <span style="color:#92400e;font-weight:600;">■</span> Autre texte
+                        <span style="color:#92400e;font-weight:600;">■</span> Autre texte &nbsp;
+                        🔒 PSD saisie gardée
                     </div>
                 </div>
 
@@ -760,7 +781,7 @@
         for (const item of toUpdate) {
             try {
                 for (const x of Object.values(item.fields)) {
-                    if (x.newVal === null || x.same) continue;
+                    if (x.newVal === null || x.same || x.locked) continue;
 
                     if (x.col === "PSD" || x.col === "Possible etd") {
                         // PSD et Ex-Fty (Possible etd) via quickUpdate (colonnes existantes)
@@ -896,7 +917,7 @@
             }
         };
         tryInject();
-        console.log("[AW27] PSD Updater v6 ✓ (PSD + commitments + Ex-Fty)");
+        console.log("[AW27] PSD Updater v7 ✓ (PSD saisie protégée + commitments + Ex-Fty)");
     }
 
     if (document.readyState === "loading") {
