@@ -62,6 +62,9 @@
         return out.sort().join("|");
     }
 
+    // Contexte joint aux tickets d'assistance (support.js)
+    window.orcPresenceInfo = () => ({ view: currentView(), device: device().label, mobile: device().mobile, version: appVersion() });
+
     function appVersion() {
         const s = document.querySelector('script[src*="js/app.js"]');
         const m = s && s.getAttribute("src").match(/[?&]v=([^&]+)/);
