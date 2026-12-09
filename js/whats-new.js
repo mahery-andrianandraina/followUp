@@ -7,7 +7,7 @@
 //  • S'ouvre automatiquement UNE fois quand une nouvelle version
 //    est publiée (mémorisé dans le navigateur)
 //  • Une slide par fonctionnalité, avec mini démo animée
-//  • « Voir dans l'app » : met en lumière l'élément réel de l'interface
+//  • « Voir dans l'app » : met en lumière l'élément réel de  l'interface
 //  • Bouton ✨ dans le header pour revoir les nouveautés à tout moment
 //
 //  POUR ANNONCER DE NOUVELLES FONCTIONNALITÉS :
