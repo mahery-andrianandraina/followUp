@@ -773,6 +773,32 @@
         .live-modal-box textarea { background:var(--bg); border:1px solid var(--border); color:var(--text);
             border-radius:6px; padding:.6rem; font:inherit; font-size:.85rem; min-height:110px; resize:vertical; }
         #live-list { display:flex; flex-direction:column; gap:.5rem; }
+        .role-sel { font-family:"IBM Plex Mono",monospace; font-size:.66rem; padding:.3rem .4rem; border-radius:5px;
+            border:1px solid var(--border-light); background:var(--bg3); color:var(--text); cursor:pointer; }
+        .role-sel.viewer { color:var(--yellow); border-color:rgba(210,153,34,.45); }
+        .role-sel.editor { color:var(--accent); border-color:rgba(88,166,255,.4); }
+        .role-sel.admin  { color:var(--green); border-color:rgba(63,185,80,.45); }
+        .ctl-grid { display:grid; grid-template-columns:1.4fr 1fr; gap:1rem; }
+        .ctl-box { background:var(--bg2); border:1px solid var(--border); border-radius:var(--radius); padding:1rem 1.1rem;
+            display:flex; flex-direction:column; gap:.6rem; }
+        .ctl-box.on { border-color:rgba(227,116,0,.7); box-shadow:0 0 0 1px rgba(227,116,0,.35) inset; }
+        .ctl-title { display:flex; align-items:center; justify-content:space-between; gap:.5rem;
+            font-family:"IBM Plex Mono",monospace; font-size:.72rem; text-transform:uppercase; letter-spacing:.08em; color:var(--text-muted); }
+        .ctl-row { display:flex; gap:.5rem; flex-wrap:wrap; align-items:center; }
+        .ctl-row input, .ctl-row select { background:var(--bg); border:1px solid var(--border); color:var(--text); border-radius:6px;
+            padding:.45rem .6rem; font:inherit; font-size:.78rem; }
+        .ctl-row input { flex:1; min-width:180px; }
+        .ctl-note { font-size:.72rem; color:var(--text-muted); line-height:1.45; }
+        .switch { position:relative; width:38px; height:21px; flex-shrink:0; }
+        .switch input { opacity:0; width:0; height:0; }
+        .switch span { position:absolute; inset:0; background:var(--bg3); border:1px solid var(--border-light); border-radius:21px; cursor:pointer; transition:.2s; }
+        .switch span::after { content:""; position:absolute; left:2px; top:2px; width:15px; height:15px; border-radius:50%; background:var(--text-muted); transition:.2s; }
+        .switch input:checked + span { background:#e37400; border-color:#e37400; }
+        .switch input:checked + span::after { left:19px; background:#fff; }
+        .ver-tag { font-family:"IBM Plex Mono",monospace; font-size:.66rem; padding:.12rem .45rem; border-radius:4px; }
+        .ver-tag.old { color:var(--red); background:var(--red-dim); }
+        .ver-tag.ok { color:var(--green); background:var(--green-dim); }
+        @media (max-width:900px){ .ctl-grid{grid-template-columns:1fr;} }
         .live-group { font-family:"IBM Plex Mono",monospace; font-size:.68rem; color:var(--text-dim);
             text-transform:uppercase; letter-spacing:.08em; margin:.6rem 0 .1rem; }
         @media (max-width:900px){ .live-stats{grid-template-columns:repeat(2,1fr);} .live-card{flex-wrap:wrap;} }
@@ -923,6 +949,11 @@
                         </div>
                         <div class="preapprove-row">
                             <input id="preapprove-email" type="email" required placeholder="prenom.nom@exemple.com" autocomplete="off" aria-label="Email à autoriser">
+                            <select id="preapprove-role" class="role-sel editor" onchange="this.className='role-sel '+this.value" title="Rôle">
+                                <option value="viewer">👁 Lecture seule</option>
+                                <option value="editor" selected>✏️ Éditeur</option>
+                                <option value="admin">★ Admin</option>
+                            </select>
                             <button type="submit" class="btn-approve">✓ Autoriser</button>
                         </div>
                     </form>
@@ -941,6 +972,30 @@
                     <div class="stat-card"><div class="stat-label">Absents (onglet caché)</div><div class="stat-value yellow" id="live-away">—</div></div>
                     <div class="stat-card"><div class="stat-label">Vus aujourd'hui</div><div class="stat-value blue" id="live-today">—</div></div>
                     <div class="stat-card"><div class="stat-label">Jamais connectés</div><div class="stat-value" id="live-never" style="color:var(--text-muted)">—</div></div>
+                </div>
+                <div class="ctl-grid">
+                    <div class="ctl-box" id="maint-box">
+                        <div class="ctl-title">
+                            <span>🛠 Mode maintenance <span id="maint-state" class="ver-tag ok">désactivé</span></span>
+                            <label class="switch" title="Activer / désactiver"><input type="checkbox" id="maint-toggle" onchange="toggleMaintenance(this.checked)"><span></span></label>
+                        </div>
+                        <div class="ctl-row">
+                            <input id="maint-msg" placeholder="Message affiché (ex. : Mise à jour en cours, merci de patienter)">
+                            <select id="maint-dur" title="Retour prévu">
+                                <option value="15">15 min</option><option value="30" selected>30 min</option>
+                                <option value="60">1 h</option><option value="120">2 h</option><option value="0">Sans heure</option>
+                            </select>
+                        </div>
+                        <div class="ctl-note" id="maint-note">Bloque l'app pour tout le monde sauf les admins. À la fin, l'app se recharge toute seule chez chacun.</div>
+                    </div>
+                    <div class="ctl-box">
+                        <div class="ctl-title"><span>🔄 Version de l'app</span><span id="ver-online" class="ver-tag ok">—</span></div>
+                        <div class="ctl-note" id="ver-note">Comparaison avec la version en ligne…</div>
+                        <div class="ctl-row">
+                            <button class="btn-mini" id="ver-force" onclick="forceUpdateStale()" disabled>↻ Forcer la mise à jour des connectés en retard</button>
+                            <button class="btn-mini" onclick="loadLiveBuild(true)" title="Relire la version en ligne">⟳</button>
+                        </div>
+                    </div>
                 </div>
                 <div class="section">
                     <div class="section-header">
@@ -1200,6 +1255,11 @@
                     approvedAt: firebase.firestore.FieldValue.serverTimestamp()
                 };
                 if (adminGasUrl) whitelistData.gasUrl = adminGasUrl;
+                // Rôle par défaut : Éditeur (on garde le rôle existant s'il y en a un)
+                try {
+                    const cur = await db.collection("whitelist").doc(email).get();
+                    if (!cur.exists || !cur.data().role) whitelistData.role = "editor";
+                } catch (_) { whitelistData.role = "editor"; }
 
                 await db.collection("whitelist").doc(email).set(whitelistData, { merge: true });
 
@@ -1228,7 +1288,8 @@
                 const whitelistData = {
                     status: "approved",
                     approvedAt: firebase.firestore.FieldValue.serverTimestamp(),
-                    addedDirectly: true
+                    addedDirectly: true,
+                    role: (document.getElementById("preapprove-role") || {}).value || "editor"
                 };
                 if (adminGasUrl) whitelistData.gasUrl = adminGasUrl;
                 await db.collection("whitelist").doc(email).set(whitelistData, { merge: true });
@@ -1309,7 +1370,7 @@
                     <div class="req-meta">Approuvé le ${date}</div>
                 </div>
                 <div class="req-actions">
-                    <span class="status-badge approved">actif</span>
+                    ${u.id === ADMIN_EMAIL ? `<span class="status-badge approved">propriétaire</span>` : roleSelectHTML(u.id, u.role)}
                     <button class="btn-revoke" onclick="revokeRequest('${u.id}')">Révoquer</button>
                 </div>
             </div>`;
@@ -1366,6 +1427,158 @@
                 renderLive();
             }, err => console.warn("[Admin] whitelist live :", err));
             setInterval(renderLive, 15000);   // met à jour « il y a … » et les états expirés
+
+            // Maintenance (temps réel)
+            db.collection("settings").doc("app").onSnapshot(doc => {
+                liveMaint = (doc.exists && doc.data().maintenance) || null;
+                renderMaintBox();
+            }, err => console.warn("[Admin] settings :", err));
+
+            // Version en ligne (relue toutes les 5 min)
+            loadLiveBuild();
+            setInterval(loadLiveBuild, 5 * 60 * 1000);
+
+            // Nouvelles demandes d'accès → notification + liste à jour
+            try { if ("Notification" in window && Notification.permission === "default") Notification.requestPermission(); } catch (_) {}
+            let seen = null;
+            db.collection("access_requests").onSnapshot(snap => {
+                const pend = snap.docs.filter(d => d.data().status === "pending");
+                if (seen) pend.filter(d => !seen.has(d.id)).forEach(d => notifyRequest(d.id, d.data()));
+                seen = new Set(pend.map(d => d.id));
+                document.title = (pend.length ? `(${pend.length}) ` : "") + "ORCHESTRA – Admin";
+                loadData();
+            }, err => console.warn("[Admin] demandes live :", err));
+        }
+
+        // ── Rôles ─────────────────────────────────────────────────────
+        const ROLE_LABEL = { viewer: "👁 Lecture seule", editor: "✏️ Éditeur", admin: "★ Admin" };
+        function roleSelectHTML(email, role) {
+            const r = ROLE_LABEL[role] ? role : "editor";
+            return `<select class="role-sel ${r}" title="Rôle dans l'app" onchange="setRole('${esc(email)}', this)">
+                ${Object.entries(ROLE_LABEL).map(([k, v]) => `<option value="${k}" ${k === r ? "selected" : ""}>${v}</option>`).join("")}
+            </select>`;
+        }
+        async function setRole(email, sel) {
+            const role = sel.value;
+            sel.className = "role-sel " + role;
+            try {
+                await db.collection("whitelist").doc(email).set({ role }, { merge: true });
+                showToast(`✓ ${email} → ${ROLE_LABEL[role]}`, "success");
+            } catch (err) {
+                console.error(err);
+                showToast("Erreur : rôle non enregistré", "error");
+            }
+        }
+
+        // ── Maintenance ───────────────────────────────────────────────
+        let liveMaint = null;
+        function renderMaintBox() {
+            const on = !!(liveMaint && liveMaint.on);
+            const box = document.getElementById("maint-box"); if (!box) return;
+            box.classList.toggle("on", on);
+            document.getElementById("maint-toggle").checked = on;
+            const st = document.getElementById("maint-state");
+            st.textContent = on ? "ACTIVE" : "désactivé";
+            st.className = "ver-tag " + (on ? "old" : "ok");
+            if (on && liveMaint.message && document.activeElement?.id !== "maint-msg") document.getElementById("maint-msg").value = liveMaint.message;
+            const until = on && liveMaint.until ? new Date(liveMaint.until) : null;
+            document.getElementById("maint-note").innerHTML = on
+                ? `Les utilisateurs voient l'écran de maintenance${until ? ` (retour prévu vers <b>${until.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })}</b>)` : ""}. Activée ${liveMaint.since ? ago(liveMaint.since) : ""}. Désactive-la pour rouvrir l'app.`
+                : "Bloque l'app pour tout le monde sauf les admins. À la fin, l'app se recharge toute seule chez chacun.";
+        }
+        async function toggleMaintenance(on) {
+            if (on && !confirm("Activer la maintenance ? Tous les utilisateurs (sauf admins) seront bloqués.")) {
+                document.getElementById("maint-toggle").checked = false; return;
+            }
+            const min = +document.getElementById("maint-dur").value;
+            const maintenance = on
+                ? { on: true, message: document.getElementById("maint-msg").value.trim(), since: Date.now(),
+                    until: min ? Date.now() + min * 60000 : null, by: ADMIN_EMAIL }
+                : { on: false, endedAt: Date.now() };
+            try {
+                await db.collection("settings").doc("app").set({ maintenance }, { merge: true });
+                showToast(on ? "🛠 Maintenance activée" : "✅ Maintenance terminée — l'app se rouvre", on ? "error" : "success");
+            } catch (err) {
+                console.error(err);
+                document.getElementById("maint-toggle").checked = !on;
+                showToast(err.code === "permission-denied" ? "Refusé : ajoute la règle « settings » dans Firestore" : "Erreur maintenance", "error");
+            }
+        }
+
+        // ── Version en ligne vs version des utilisateurs ──────────────
+        let liveBuild = "", liveBuildLabel = "";
+        function printOf(doc) {
+            const out = [];
+            doc.querySelectorAll("script[src], link[rel='stylesheet'][href]").forEach(el => {
+                const u = el.getAttribute("src") || el.getAttribute("href") || "";
+                const m = u.match(/([\w.-]+\.(?:js|css))\?v=([^&"']+)/);
+                if (m) out.push(m[1] + "=" + m[2]);
+            });
+            return out.sort().join("|");
+        }
+        async function loadLiveBuild(manual) {
+            try {
+                const html = await (await fetch("index.html?_=" + Date.now(), { cache: "no-store" })).text();
+                const doc = new DOMParser().parseFromString(html, "text/html");
+                liveBuild = printOf(doc);
+                const m = html.match(/js\/app\.js\?v=([^"'&]+)/);
+                liveBuildLabel = m ? m[1] : "";
+                document.getElementById("ver-online").textContent = liveBuildLabel ? "en ligne : v" + liveBuildLabel : "en ligne";
+                if (manual) showToast("Version en ligne relue", "success");
+                renderLive();
+            } catch (e) {
+                console.warn("[Admin] version :", e);
+                document.getElementById("ver-note").textContent = "Impossible de lire la version en ligne (index.html).";
+            }
+        }
+        const isStale = p => !!(liveBuild && p && p.build && p.build !== liveBuild);
+        function verTag(p) {
+            if (!liveBuild || !p || !p.build) return "";
+            return isStale(p) ? `<span class="ver-tag old" title="N'a pas rafraîchi depuis la dernière mise à jour">⚠ ancienne version</span>`
+                              : `<span class="ver-tag ok">à jour</span>`;
+        }
+        function staleOnline() {
+            return Object.keys(livePresence).filter(k => ["online", "away"].includes(liveStatus(livePresence[k])) && isStale(livePresence[k]));
+        }
+        function renderVersionBox() {
+            const note = document.getElementById("ver-note"), btn = document.getElementById("ver-force");
+            if (!note || !liveBuild) return;
+            const stale = staleOnline();
+            const all = Object.values(livePresence).filter(isStale).length;
+            note.innerHTML = stale.length
+                ? `<b style="color:var(--red)">${stale.length} connecté${stale.length > 1 ? "s" : ""}</b> utilise${stale.length > 1 ? "nt" : ""} une ancienne version${all > stale.length ? ` (et ${all - stale.length} hors ligne)` : ""}.`
+                : `Tous les connectés sont à jour ✓${all ? ` · ${all} hors ligne en retard (mis à jour à leur prochaine ouverture)` : ""}`;
+            btn.disabled = !stale.length;
+            btn.textContent = stale.length ? `↻ Forcer la mise à jour (${stale.length})` : "↻ Forcer la mise à jour des connectés en retard";
+        }
+        async function forceUpdateStale() {
+            const list = staleOnline();
+            if (!list.length) return;
+            if (!confirm(`Rafraîchir l'app chez ${list.length} utilisateur(s) en retard ?`)) return;
+            const cmd = { id: Date.now() + "-upd", type: "reload", at: Date.now(), by: ADMIN_EMAIL };
+            try {
+                await Promise.all(list.map(e => db.collection("presence").doc(e).set({ cmd }, { merge: true })));
+                showToast(`✓ Mise à jour envoyée à ${list.length} utilisateur(s)`, "success");
+            } catch (err) { console.error(err); showToast("Erreur d'envoi", "error"); }
+        }
+
+        // ── Notification nouvelle demande ─────────────────────────────
+        function notifyRequest(email, d) {
+            const who = d.name ? `${d.name} (${email})` : email;
+            showToast("🔔 Nouvelle demande d'accès : " + who, "success");
+            try {
+                if ("Notification" in window && Notification.permission === "granted") {
+                    const n = new Notification("ORCHESTRA — demande d'accès", { body: who + (d.reason ? "\n« " + d.reason + " »" : "") });
+                    n.onclick = () => { window.focus(); showSection("requests"); n.close(); };
+                }
+            } catch (_) {}
+            try {   // petit « ding »
+                const ac = new (window.AudioContext || window.webkitAudioContext)();
+                const o = ac.createOscillator(), g = ac.createGain();
+                o.frequency.value = 880; g.gain.setValueAtTime(.12, ac.currentTime);
+                g.gain.exponentialRampToValueAtTime(.001, ac.currentTime + .5);
+                o.connect(g); g.connect(ac.destination); o.start(); o.stop(ac.currentTime + .5);
+            } catch (_) {}
         }
 
         function setLiveFilter(f, el) {
@@ -1389,6 +1602,7 @@
             const badge = document.getElementById("badge-live");
             if (badge) { const n = cnt("online") + cnt("away"); badge.textContent = n; badge.classList.toggle("visible", n > 0); }
 
+            renderVersionBox();
             const list = document.getElementById("live-list");
             if (!list || document.getElementById("section-live").style.display === "none") return;
 
@@ -1426,6 +1640,7 @@
                        <span>💻 ${esc(p.device?.label || "—")}${p.device?.mobile ? " (mobile)" : ""}</span>
                        ${p.sessions ? `<span>🔁 ${p.sessions} ouverture${p.sessions > 1 ? "s" : ""}</span>` : ""}
                        ${p.version ? `<span>v${esc(p.version)}</span>` : ""}
+                       ${verTag(p)}
                        ${!r.approved ? `<span style="color:var(--red)">⚠ plus dans la liste autorisée</span>` : ""}`;
                 const e = esc(r.email);
                 return `${head}
@@ -1437,6 +1652,7 @@
                         <div class="live-meta">${meta}</div>
                     </div>
                     <div class="live-actions">
+                        ${r.approved ? (r.email === ADMIN_EMAIL ? `<span class="live-state online">propriétaire</span>` : roleSelectHTML(r.email, liveWhitelist[r.email].role)) : ""}
                         <button class="btn-mini" ${r.p ? "" : "disabled"} onclick="openLiveMessage('${e}')" title="Le message s'affiche à sa prochaine présence dans l'app">📣 Message</button>
                         <button class="btn-mini" ${live ? "" : "disabled"} onclick="sendLiveCmd('${e}','reload')" title="Rafraîchit l'app chez lui">↻ Rafraîchir</button>
                         <button class="btn-mini danger" ${live ? "" : "disabled"} onclick="sendLiveCmd('${e}','logout')" title="Le déconnecte (il peut se reconnecter)">⏏ Déconnecter</button>
@@ -1492,6 +1708,10 @@
              allow read, write: if request.auth != null
                && (request.auth.token.email == email
                    || request.auth.token.email == "mcformation1@gmail.com");
+           }
+           match /settings/{doc} {
+             allow read: if request.auth != null;
+             allow write: if request.auth.token.email == "mcformation1@gmail.com";
            }
         */
 
