@@ -242,7 +242,7 @@
                 return `<button class="sp-item" data-id="${t.id}">
                     <span class="ic"><i class="ti ${c.ic}"></i></span>
                     <span class="tx"><span class="t1"><b>${esc(t.subject)}</b><span class="sp-tag ${st.cls}">${st.label}</span></span>
-                    <span class="t2">${t.lastFrom === "admin" ? "Assistance : " : "Vous : "}${esc(t.lastText || "")}</span></span>
+                    <span class="t2">${t.lastFrom === "admin" ? "Assistance : " : ""}${esc(t.lastText || "")}</span></span>
                     <span style="display:flex;flex-direction:column;align-items:flex-end;gap:6px"><span class="sp-time" style="margin:0">${when(t.updatedAt)}</span>${t.unreadUser ? `<span class="dot"></span>` : ""}</span>
                 </button>`;
             }).join("");
@@ -255,68 +255,135 @@
     // ══════════════════════════════════════════════════════════
     //  CONVERSATION (ouverte par l'utilisateur ou à la réponse de l'admin)
     // ══════════════════════════════════════════════════════════
+    let threadRefresh = null;          // met à jour la conversation ouverte quand le ticket change
+
     function openThread(id, auto) {
-        const t = tickets.find(x => x.id === id);
-        if (!t) return;
+        const t0 = tickets.find(x => x.id === id);
+        if (!t0) return;
         if (openThreadId) return;            // une seule conversation à la fois
         openThreadId = id;
-        const st = STATUS[t.status] || STATUS.open;
         const gid = "spg" + Date.now();
+        const cur = () => tickets.find(x => x.id === id) || t0;
         const m = modal(`
           <div class="sp-head">
-            <div class="sp-hic">${auto ? `<i class="ti ti-headset"></i>` : `<i class="ti ${(CATS[t.category] || CATS.question).ic}"></i>`}</div>
-            <div class="sp-ht"><b>${auto ? "L'assistance vous a répondu" : esc(t.subject)}</b>
-              <span>${auto ? esc(t.subject) + " · " : ""}${esc(t.ref || "")} <span class="sp-tag ${st.cls}" id="sp-st">${st.label}</span></span></div>
+            <div class="sp-hic">${auto ? `<i class="ti ti-headset"></i>` : `<i class="ti ${(CATS[t0.category] || CATS.question).ic}"></i>`}</div>
+            <div class="sp-ht"><b id="sp-title">${auto ? (t0.status === "closed" ? "Votre demande est résolue" : "L'assistance vous a répondu") : esc(t0.subject)}</b>
+              <span>${auto ? esc(t0.subject) + " · " : ""}${esc(t0.ref || "")} <span class="sp-tag" id="sp-st"></span></span></div>
             <button class="sp-x" data-close aria-label="Fermer"><i class="ti ti-x"></i></button>
           </div>
           <div class="sp-body" id="sp-scroll"><div class="sp-thread" id="sp-thread"><div class="sp-sys">Chargement…</div></div></div>
-          <div class="sp-foot">
-            <div class="sp-reply"><textarea id="sp-rep" rows="1" placeholder="${t.status === "closed" ? "Écrire pour rouvrir la demande…" : "Votre réponse…"}"></textarea>
-              <button class="sp-send" id="sp-send" disabled aria-label="Envoyer"><i class="ti ti-send"></i></button></div>
-            <div class="sp-hint">Entrée pour envoyer · Maj + Entrée pour aller à la ligne</div>
-          </div>`, () => { openThreadId = null; if (threadUnsub) { threadUnsub(); threadUnsub = null; } });
-        const thread = m.ov.querySelector("#sp-thread"), scroll = m.ov.querySelector("#sp-scroll");
-        const ta = m.ov.querySelector("#sp-rep"), send = m.ov.querySelector("#sp-send");
+          <div class="sp-foot" id="sp-foot"></div>`, () => { openThreadId = null; threadRefresh = null; if (threadUnsub) { threadUnsub(); threadUnsub = null; } });
+        const thread = m.ov.querySelector("#sp-thread"), scroll = m.ov.querySelector("#sp-scroll"), foot = m.ov.querySelector("#sp-foot");
+        let msgs = [], lastStatus = null, draft = "";
 
         // Lu par l'utilisateur
-        if (t.unreadUser) db.collection("tickets").doc(id).update({ unreadUser: false }).catch(() => {});
+        if (t0.unreadUser) db.collection("tickets").doc(id).update({ unreadUser: false }).catch(() => {});
 
-        threadUnsub = db.collection("tickets").doc(id).collection("msgs").orderBy("at").onSnapshot(snap => {
-            const msgs = snap.docs.map(d => d.data());
+        function drawThread() {
+            const t = cur();
             thread.innerHTML = `<div class="sp-sys">Demande ouverte le ${new Date(ms(t.createdAt)).toLocaleDateString("fr-FR", { day: "2-digit", month: "long" })}</div>` +
                 msgs.map((x, i) => {
+                    if (x.from === "system") return `<div class="sp-sys">${esc(x.text)} · ${when(x.at)}</div>`;
                     const mine = x.from === "user";
                     return `<div class="sp-msg ${mine ? "me" : ""}">${mine ? "" : sparkAv(gid + i)}<div class="sp-bub">${esc(x.text)}</div></div>
                             <div class="sp-time">${mine ? "Vous" : "Assistance ORCHESTRA"} · ${when(x.at)}</div>`;
-                }).join("") +
-                (t.status === "closed" ? `<div class="sp-sys">Demande marquée comme résolue</div>` : "");
+                }).join("");
             scroll.scrollTop = scroll.scrollHeight;
-            // si l'admin répond pendant que la fenêtre est ouverte : déjà lu
-            const cur = tickets.find(x => x.id === id);
-            if (cur && cur.unreadUser) db.collection("tickets").doc(id).update({ unreadUser: false }).catch(() => {});
-        }, e => { thread.innerHTML = `<div class="sp-sys">Conversation indisponible (${esc(e.code || "erreur")})</div>`; });
+        }
 
-        const grow = () => { ta.style.height = "auto"; ta.style.height = Math.min(120, ta.scrollHeight) + "px"; send.disabled = !ta.value.trim(); };
-        ta.oninput = grow;
-        ta.onkeydown = e => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); if (!send.disabled) send.click(); } };
-        setTimeout(() => ta.focus(), 300);
-        send.onclick = async () => {
-            const text = ta.value.trim(); if (!text) return;
-            send.disabled = true; ta.value = ""; grow();
-            try {
-                const now = Date.now();
-                const tRef = db.collection("tickets").doc(id);
-                const batch = db.batch();
-                batch.set(tRef.collection("msgs").doc(), { from: "user", text, at: now, name: me.displayName || "" });
-                batch.update(tRef, { updatedAt: now, lastFrom: "user", lastText: text.slice(0, 200), unreadAdmin: true, unreadUser: false, status: "open" });
-                await batch.commit();
-                const tag = m.ov.querySelector("#sp-st"); if (tag) { tag.className = "sp-tag amber"; tag.textContent = STATUS.open.label; }
-            } catch (e) {
-                console.error("[Assistance]", e);
-                ta.value = text; grow();
-                toast("Réponse non envoyée, réessayez", "error");
+        // Pied : zone de réponse, ou « demande résolue » (plus de réponse possible sauf réouverture)
+        function drawFoot() {
+            const t = cur();
+            const st = STATUS[t.status] || STATUS.open;
+            const tag = m.ov.querySelector("#sp-st"); tag.className = "sp-tag " + st.cls; tag.textContent = st.label;
+            if (t.status === lastStatus) return;
+            if (lastStatus !== null) { const ti = m.ov.querySelector("#sp-title"); if (ti) ti.textContent = t.subject; }   // statut changé : on affiche le sujet
+            const prev = foot.querySelector("#sp-rep"); if (prev) draft = prev.value;
+            lastStatus = t.status;
+            if (t.status === "closed") {
+                foot.innerHTML = `
+                  <div style="display:flex;align-items:center;gap:12px;background:#e6f4ea;border-radius:16px;padding:12px 14px;">
+                    <i class="ti ti-circle-check" style="font-size:24px;color:#188038"></i>
+                    <div style="flex:1;font-size:13.5px;color:#0d652d;line-height:19px"><b style="font-weight:500">Demande résolue</b><br>La conversation est fermée.</div>
+                    <button class="sp-btn text" id="sp-reopen" style="white-space:nowrap"><i class="ti ti-arrow-back-up"></i>Ce n'est pas résolu</button>
+                  </div>`;
+                foot.querySelector("#sp-reopen").onclick = reopen;
+                return;
             }
-        };
+            foot.innerHTML = `
+              <div class="sp-reply"><textarea id="sp-rep" rows="1" placeholder="Votre réponse…"></textarea>
+                <button class="sp-send" id="sp-send" disabled aria-label="Envoyer"><i class="ti ti-send"></i></button></div>
+              <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:6px">
+                <div class="sp-hint" style="margin:0 0 0 16px">Entrée pour envoyer · Maj + Entrée pour aller à la ligne</div>
+                <button class="sp-btn text" id="sp-solve" style="height:32px;font-size:13px;white-space:nowrap"><i class="ti ti-circle-check"></i>Marquer comme résolu</button>
+              </div>`;
+            const ta = foot.querySelector("#sp-rep"), send = foot.querySelector("#sp-send");
+            const grow = () => { ta.style.height = "auto"; ta.style.height = Math.min(120, ta.scrollHeight) + "px"; send.disabled = !ta.value.trim(); };
+            ta.value = draft; grow();
+            ta.oninput = grow;
+            ta.onkeydown = e => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); if (!send.disabled) send.click(); } };
+            setTimeout(() => ta.focus(), 250);
+            send.onclick = async () => {
+                const text = ta.value.trim(); if (!text) return;
+                send.disabled = true; ta.value = ""; draft = ""; grow();
+                try {
+                    const now = Date.now(), tRef = db.collection("tickets").doc(id), batch = db.batch();
+                    batch.set(tRef.collection("msgs").doc(), { from: "user", text, at: now, name: me.displayName || "" });
+                    batch.update(tRef, { updatedAt: now, lastFrom: "user", lastText: text.slice(0, 200), unreadAdmin: true, unreadUser: false, status: "open" });
+                    await batch.commit();
+                } catch (e) {
+                    console.error("[Assistance]", e);
+                    ta.value = text; grow();
+                    toast("Réponse non envoyée, réessayez", "error");
+                }
+            };
+            foot.querySelector("#sp-solve").onclick = solve;
+        }
+
+        async function setStatus(status, sysText, lastText) {
+            const now = Date.now(), tRef = db.collection("tickets").doc(id), batch = db.batch();
+            batch.set(tRef.collection("msgs").doc(), { from: "system", text: sysText, at: now, name: me.displayName || "" });
+            batch.update(tRef, { status, updatedAt: now, lastFrom: "user", lastText, unreadAdmin: true, unreadUser: false });
+            await batch.commit();
+        }
+        async function solve() {
+            try { await setStatus("closed", "Vous avez marqué la demande comme résolue", "✓ A marqué la demande comme résolue"); toast("Demande marquée comme résolue. Merci !", "success"); }
+            catch (e) { console.error(e); toast("Action impossible, réessayez", "error"); }
+        }
+        async function reopen() {
+            try { await setStatus("open", "Vous avez rouvert la demande : pas encore résolue", "↺ A rouvert la demande (pas résolu)"); }
+            catch (e) { console.error(e); toast("Action impossible, réessayez", "error"); }
+        }
+
+        threadRefresh = () => { drawFoot(); drawThread(); };
+        drawFoot();
+        threadUnsub = db.collection("tickets").doc(id).collection("msgs").orderBy("at").onSnapshot(snap => {
+            msgs = snap.docs.map(d => d.data());
+            drawThread();
+            if (cur().unreadUser) db.collection("tickets").doc(id).update({ unreadUser: false }).catch(() => {});
+        }, e => { thread.innerHTML = `<div class="sp-sys">Conversation indisponible (${esc(e.code || "erreur")})</div>`; });
+    }
+
+    // ── Bouton « Assistance » dans l'en-tête (à côté de Mes outils) ──
+    function ensureHeaderButton() {
+        if (document.getElementById("sp-btn")) return true;
+        const hr = document.querySelector(".header-right");
+        const anchor = document.getElementById("mt-btn") || document.getElementById("hg-bell");
+        if (!hr || !anchor) return false;
+        const b = document.createElement("button");
+        b.id = "sp-btn"; b.className = "hg-ib";
+        b.dataset.tip = "Assistance"; b.setAttribute("aria-label", "Assistance : mes demandes");
+        b.style.position = "relative";
+        b.innerHTML = `<i class="ti ti-headset" aria-hidden="true"></i><span id="sp-badge" style="display:none;position:absolute;top:4px;right:4px;min-width:16px;height:16px;padding:0 4px;border-radius:8px;background:#0b57d0;color:#fff;font:500 10px/16px Roboto,Arial,sans-serif;text-align:center;box-shadow:0 0 0 2px #fff"></span>`;
+        b.onclick = e => { e.stopPropagation(); openList(); };
+        hr.insertBefore(b, anchor);
+        updateBadge();
+        return true;
+    }
+    function updateBadge() {
+        const el = document.getElementById("sp-badge"); if (!el) return;
+        const n = unreadCount();
+        el.textContent = n; el.style.display = n ? "inline-block" : "none";
     }
 
     // ══════════════════════════════════════════════════════════
@@ -332,6 +399,8 @@
         db.collection("tickets").where("email", "==", me.email).onSnapshot(snap => {
             tickets = snap.docs.map(d => ({ id: d.id, ...d.data() })).sort((a, b) => ms(b.updatedAt) - ms(a.updatedAt));
             if (listRender) listRender();
+            if (threadRefresh) threadRefresh();
+            updateBadge();
             // Réponse de l'admin non lue → ouvrir la conversation (une fois par réponse)
             tickets.filter(t => t.unreadUser && t.lastFrom === "admin").forEach(t => {
                 const key = t.id + ":" + ms(t.updatedAt);
@@ -341,6 +410,9 @@
                 if (typeof window.orcWhenAppReady === "function") window.orcWhenAppReady(go); else go();
             });
         }, e => console.warn("[Assistance] écoute :", e.code || e));
+        let tries = 0;
+        const hb = setInterval(() => { if (ensureHeaderButton() || ++tries > 80) clearInterval(hb); }, 500);
+        setInterval(() => { if (!document.getElementById("sp-btn")) ensureHeaderButton(); }, 5000);   // en-tête reconstruit
         console.log("[ORCHESTRA] Assistance ✓");
     }
 
