@@ -373,6 +373,8 @@
             if (act === "close") return;
             if (act === "settings") { typeof window.spOpen === "function" ? window.spOpen() : clickEl("#topbar-settings-btn"); }
             if (act === "news")     { window.openWhatsNew && window.openWhatsNew(); }
+            if (act === "support")  { window.orcSupportNew && window.orcSupportNew(); }
+            if (act === "tickets")  { window.orcSupportList && window.orcSupportList(); }
             if (act === "density")  { window.gtToggleDensity && window.gtToggleDensity(); openAccount(); }
             if (act === "keys")     { window.gtShowShortcuts && window.gtShowShortcuts(); }
             if (act === "guide")    { openGuide(); }
@@ -396,6 +398,8 @@
             ${typeof window.orcRoleChipHTML === "function" ? window.orcRoleChipHTML() : ""}
             <button class="hg-acc-manage" data-acc="settings">Gérer les paramètres</button>
             <div class="hg-acc-card">
+                ${typeof window.orcSupportNew === "function" ? `<button class="hg-acc-row" data-acc="support"><i class="ti ti-headset" aria-hidden="true"></i>Contacter l'assistance</button>
+                <button class="hg-acc-row" data-acc="tickets"><i class="ti ti-messages" aria-hidden="true"></i>Mes demandes${(window.orcSupportUnread && window.orcSupportUnread()) ? `<span style="margin-left:auto;min-width:20px;height:20px;padding:0 6px;border-radius:10px;background:#0b57d0;color:#fff;font-size:12px;display:inline-flex;align-items:center;justify-content:center">${window.orcSupportUnread()}</span>` : ""}</button>` : ""}
                 <button class="hg-acc-row" data-acc="news"><i class="ti ti-sparkles" aria-hidden="true"></i>Nouveautés</button>
                 ${typeof window.gtDensity === "function" ? `<button class="hg-acc-row" data-acc="density"><i class="ti ti-layout-rows" aria-hidden="true"></i>Densité : ${window.gtDensity() === "compact" ? "compacte" : "confortable"}</button>` : ""}
                 ${typeof window.gtShowShortcuts === "function" ? `<button class="hg-acc-row" data-acc="keys"><i class="ti ti-keyboard" aria-hidden="true"></i>Raccourcis clavier</button>` : ""}
