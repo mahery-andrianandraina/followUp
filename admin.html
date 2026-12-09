@@ -7,1027 +7,526 @@
     <title>ORCHESTRA – Admin</title>
     <link rel="icon" type="image/svg+xml" href="assets/orchestra-favicon.svg" />
     <link rel="alternate icon" type="image/png" href="assets/orchestra-favicon.png" />
-    <link
-        href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@300;400;500;600&display=swap"
-        rel="stylesheet" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link href="https://fonts.googleapis.com/css2?family=Google+Sans:wght@400;500;700&family=Roboto:wght@400;500&display=swap" rel="stylesheet" />
     <style>
-        *,
-        *::before,
-        *::after {
-            box-sizing: border-box;
-            margin: 0;
-            padding: 0;
-        }
-
+        /* ══════════════════════════════════════════════════════════
+           ORCHESTRA Admin — thème Google (Material 3, clair)
+           ══════════════════════════════════════════════════════════ */
+        *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
         :root {
-            --bg: #0a0c10;
-            --bg2: #111418;
-            --bg3: #1a1f27;
-            --border: #2a303d;
-            --border-light: #353d4d;
-            --text: #e6edf3;
-            --text-muted: #7d8590;
-            --text-dim: #484f58;
-            --accent: #58a6ff;
-            --accent-dim: rgba(88, 166, 255, 0.1);
-            --green: #3fb950;
-            --green-dim: rgba(63, 185, 80, 0.12);
-            --red: #f85149;
-            --red-dim: rgba(248, 81, 73, 0.12);
-            --yellow: #d29922;
-            --yellow-dim: rgba(210, 153, 34, 0.12);
-            --radius: 8px;
+            --bg: #f8fafd; --surface: #fff; --surface2: #f0f4f9; --surface3: #e9eef6;
+            --line: #e3e3e3; --line2: #c4c7c5;
+            --text: #1f1f1f; --text2: #444746; --text3: #747775;
+            --blue: #0b57d0; --blue-l: #d3e3fd; --blue-xl: #e8f0fe;
+            --green: #146c2e; --green-ic: #188038; --green-l: #c4eed0; --green-xl: #e6f4ea;
+            --red: #b3261e; --red-ic: #d93025; --red-l: #f9dedc; --red-xl: #fce8e6;
+            --amber: #8a4b00; --amber-ic: #e37400; --amber-l: #ffdf99; --amber-xl: #fef7e0;
+            --r: 16px; --r-lg: 28px;
+            --sh1: 0 1px 2px rgba(60,64,67,.3), 0 1px 3px 1px rgba(60,64,67,.15);
+            --sh2: 0 1px 3px rgba(60,64,67,.3), 0 4px 8px 3px rgba(60,64,67,.15);
+            --font: "Google Sans", Roboto, Arial, sans-serif;
+        }
+        html, body { height: 100%; }
+        body { font-family: Roboto, Arial, sans-serif; background: var(--bg); color: var(--text); font-size: 14px; -webkit-font-smoothing: antialiased; }
+        button, input, select, textarea { font: inherit; color: inherit; }
+        a { color: var(--blue); }
+        /* Icônes Material dessinées en SVG (aucune police à charger) */
+        .ms { display: inline-flex; width: 1em; height: 1em; font-size: 20px; line-height: 1; flex-shrink: 0; overflow: hidden; color: inherit; vertical-align: middle; }
+        .ms:not([data-i]) { visibility: hidden; }
+        .ms svg { width: 100%; height: 100%; fill: currentColor; display: block; }
+
+        /* ── Écrans d'authentification ── */
+        .screen { position: fixed; inset: 0; display: none; align-items: center; justify-content: center; padding: 16px; background: var(--bg); z-index: 50; }
+        .screen.show { display: flex; }
+        .auth-card { width: min(420px, 100%); background: var(--surface); border-radius: var(--r-lg); padding: 40px 36px 32px; text-align: center;
+                     border: 1px solid var(--line); animation: pop .3s cubic-bezier(.2,.9,.3,1.1); }
+        @keyframes pop { from { opacity: 0; transform: translateY(10px) scale(.98); } to { opacity: 1; transform: none; } }
+        .auth-logo { width: 56px; height: 56px; margin: 0 auto 18px; }
+        .auth-title { font-family: var(--font); font-size: 24px; line-height: 32px; margin-bottom: 8px; }
+        .auth-sub { color: var(--text2); line-height: 20px; margin-bottom: 26px; }
+        .auth-sub b { color: var(--text); font-weight: 500; }
+        .auth-err { display: none; background: var(--red-xl); color: var(--red); border-radius: 12px; padding: 10px 14px; margin: -8px 0 18px; text-align: left; line-height: 19px; }
+        .auth-err.show { display: block; }
+        .btn-google { display: inline-flex; align-items: center; justify-content: center; gap: 12px; height: 44px; padding: 0 22px; border-radius: 22px;
+                      border: 1px solid var(--line2); background: #fff; font-family: var(--font); font-weight: 500; cursor: pointer; transition: background .15s, box-shadow .15s; }
+        .btn-google:hover { background: var(--surface2); box-shadow: var(--sh1); }
+        .btn-google:disabled { opacity: .6; cursor: progress; }
+        .splash-ring { width: 72px; height: 72px; margin: 0 auto 18px; position: relative; }
+        .splash-ring svg.logo { position: absolute; inset: 14px; width: 44px; height: 44px; }
+        .splash-ring svg.spin { position: absolute; inset: 0; width: 72px; height: 72px; animation: rot 1.2s linear infinite; }
+        .splash-ring svg.spin circle { stroke: var(--blue); stroke-dasharray: 140 220; stroke-linecap: round; animation: dash 1.4s ease-in-out infinite; }
+        @keyframes rot { to { transform: rotate(360deg); } }
+        @keyframes dash { 0% { stroke-dasharray: 1 220; stroke-dashoffset: 0; } 50% { stroke-dasharray: 110 220; stroke-dashoffset: -30; } 100% { stroke-dasharray: 110 220; stroke-dashoffset: -190; } }
+        .splash-txt { font-family: var(--font); color: var(--text2); }
+        .splash-step { color: var(--text3); font-size: 12px; margin-top: 6px; min-height: 16px; }
+
+        /* ── Structure ── */
+        #app { display: none; height: 100%; }
+        #app.show { display: grid; grid-template-columns: 256px 1fr; grid-template-rows: 64px 1fr; }
+        .topbar { grid-column: 1 / -1; display: flex; align-items: center; gap: 8px; padding: 0 16px 0 8px; background: var(--bg); position: sticky; top: 0; z-index: 20; }
+        .icon-btn { width: 40px; height: 40px; border-radius: 50%; border: none; background: none; display: inline-flex; align-items: center; justify-content: center;
+                    cursor: pointer; color: var(--text2); transition: background .15s; position: relative; }
+        .icon-btn:hover { background: rgba(68,71,70,.08); }
+        .brand { display: flex; align-items: center; gap: 10px; padding: 0 8px; text-decoration: none; color: var(--text); }
+        .brand-name { font-family: var(--font); font-size: 22px; color: var(--text2); }
+        .brand-name b { color: var(--text); font-weight: 500; }
+        .brand-tag { font-family: var(--font); font-size: 12px; font-weight: 500; color: var(--blue); background: var(--blue-xl); border-radius: 8px; padding: 3px 8px; }
+        .topbar .grow { flex: 1; }
+        .top-link { display: inline-flex; align-items: center; gap: 8px; height: 40px; padding: 0 16px; border-radius: 20px; color: var(--blue);
+                    font-family: var(--font); font-weight: 500; text-decoration: none; transition: background .15s; }
+        .top-link:hover { background: rgba(11,87,208,.08); }
+        .sync-ind { display: inline-flex; align-items: center; gap: 6px; color: var(--text3); font-size: 12px; margin-right: 6px; }
+        .sync-ind i { width: 8px; height: 8px; border-radius: 50%; background: var(--green-ic); }
+        .sync-ind.off i { background: var(--red-ic); }
+        .me-btn { width: 40px; height: 40px; border-radius: 50%; border: none; padding: 4px; background: none; cursor: pointer; }
+        .me-btn:hover { background: rgba(68,71,70,.08); }
+        .av { width: 32px; height: 32px; border-radius: 50%; overflow: hidden; display: inline-flex; align-items: center; justify-content: center;
+              font-family: var(--font); font-weight: 500; color: #fff; flex-shrink: 0; position: relative; font-size: 14px; }
+        .av img { width: 100%; height: 100%; object-fit: cover; }
+        .me-menu { position: fixed; top: 60px; right: 12px; width: 320px; background: var(--surface3); border-radius: var(--r-lg); padding: 16px; text-align: center;
+                   box-shadow: var(--sh2); display: none; z-index: 60; }
+        .me-menu.open { display: block; animation: pop .18s; }
+        .me-menu .av { width: 72px; height: 72px; font-size: 30px; margin: 10px auto 10px; }
+        .me-mail { font-size: 14px; font-weight: 500; }
+        .me-hi { font-family: var(--font); font-size: 20px; margin: 6px 0 4px; }
+        .me-role { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--green); background: var(--green-xl); border-radius: 8px; padding: 4px 10px; margin-bottom: 14px; }
+        .me-out { width: 100%; height: 48px; border: none; border-radius: 24px; background: var(--surface); cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 10px; font-family: var(--font); font-weight: 500; }
+        .me-out:hover { background: var(--surface2); }
+
+        /* Navigation */
+        .nav { padding: 8px 12px 16px 0; display: flex; flex-direction: column; gap: 2px; overflow: auto; }
+        .nav-item { display: flex; align-items: center; gap: 14px; height: 48px; padding: 0 16px 0 24px; border-radius: 0 24px 24px 0; border: none; background: none;
+                    color: var(--text2); font-family: var(--font); font-weight: 500; cursor: pointer; text-align: left; transition: background .15s; }
+        .nav-item:hover { background: rgba(68,71,70,.08); }
+        .nav-item.active { background: var(--blue-l); color: #041e49; }
+        .nav-item .lbl { flex: 1; }
+        .nav-count { font-size: 12px; font-weight: 500; min-width: 22px; height: 20px; padding: 0 7px; border-radius: 10px; display: none; align-items: center; justify-content: center; }
+        .nav-count.show { display: inline-flex; }
+        .nav-count.red { background: var(--red-ic); color: #fff; }
+        .nav-count.green { background: var(--green-l); color: #072711; }
+        .nav-count.amber { background: var(--amber-l); color: #2b1700; }
+        .nav-sep { height: 1px; background: var(--line); margin: 10px 0 10px 24px; }
+        .nav-foot { margin-top: auto; padding: 12px 24px 0; color: var(--text3); font-size: 12px; line-height: 18px; }
+
+        /* Contenu */
+        main { overflow: auto; padding: 4px 24px 40px 8px; }
+        .panel { background: var(--surface); border-radius: var(--r-lg); min-height: calc(100% - 8px); padding: 24px 28px 28px; }
+        .page-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; flex-wrap: wrap; margin-bottom: 20px; }
+        .page-title { font-family: var(--font); font-size: 28px; line-height: 36px; }
+        .page-sub { color: var(--text2); margin-top: 4px; }
+        section.view { display: none; flex-direction: column; gap: 20px; }
+        section.view.show { display: flex; animation: fade .2s; }
+        @keyframes fade { from { opacity: 0; } to { opacity: 1; } }
+
+        /* KPI */
+        .kpis { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
+        .kpi { border: 1px solid var(--line); border-radius: var(--r); padding: 16px 18px; display: flex; align-items: center; gap: 14px; background: var(--surface); }
+        .kpi-ic { width: 44px; height: 44px; border-radius: 50%; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+        .kpi-v { font-family: var(--font); font-size: 28px; line-height: 32px; }
+        .kpi-l { color: var(--text2); font-size: 13px; }
+        .ic-green { background: var(--green-xl); color: var(--green-ic); }
+        .ic-amber { background: var(--amber-xl); color: var(--amber-ic); }
+        .ic-blue { background: var(--blue-xl); color: #1a73e8; }
+        .ic-red { background: var(--red-xl); color: var(--red-ic); }
+        .ic-grey { background: var(--surface2); color: var(--text2); }
+
+        /* Carte / bloc */
+        .card { border: 1px solid var(--line); border-radius: var(--r); background: var(--surface); }
+        .card-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 16px 20px; flex-wrap: wrap; }
+        .card-title { font-family: var(--font); font-size: 16px; font-weight: 500; display: flex; align-items: center; gap: 10px; }
+        .card-body { padding: 0 20px 18px; }
+
+        /* Barre d'outils */
+        .toolbar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 0 20px 14px; }
+        .search { flex: 1; min-width: 220px; display: flex; align-items: center; gap: 10px; height: 44px; padding: 0 16px; border-radius: 22px; background: var(--surface2);
+                  transition: background .15s, box-shadow .15s; }
+        .search:focus-within { background: #fff; box-shadow: var(--sh1); }
+        .search input { flex: 1; border: none; background: none; outline: none; font-size: 15px; }
+        .chip { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 14px; border-radius: 8px; border: 1px solid var(--line2); background: #fff;
+                color: var(--text2); font-family: var(--font); font-weight: 500; font-size: 13px; cursor: pointer; transition: background .15s; }
+        .chip:hover { background: var(--surface2); }
+        .chip.on { background: var(--blue-l); border-color: transparent; color: #041e49; }
+        .chip.on::before { content: ""; width: 18px; height: 18px; margin-left: -4px; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%23041e49' d='M9 16.17L4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z'/%3E%3C/svg%3E") center / contain no-repeat; }
+        .chip .n { color: var(--text3); font-weight: 400; }
+
+        /* Boutons */
+        .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 40px; padding: 0 20px; border-radius: 20px; border: none;
+               font-family: var(--font); font-weight: 500; cursor: pointer; white-space: nowrap; text-decoration: none; transition: background .15s, box-shadow .15s; }
+        .btn .ms { font-size: 18px; }
+        .btn-fill { background: var(--blue); color: #fff; } .btn-fill:hover { box-shadow: var(--sh1); background: #0a4fbd; }
+        .btn-tonal { background: var(--blue-l); color: #041e49; } .btn-tonal:hover { box-shadow: var(--sh1); }
+        .btn-out { background: #fff; border: 1px solid var(--line2); color: var(--blue); } .btn-out:hover { background: rgba(11,87,208,.06); }
+        .btn-text { background: none; color: var(--blue); padding: 0 12px; } .btn-text:hover { background: rgba(11,87,208,.08); }
+        .btn-danger { background: none; color: var(--red); padding: 0 12px; } .btn-danger:hover { background: rgba(179,38,30,.08); }
+        .btn-green { background: var(--green-ic); color: #fff; } .btn-green:hover { box-shadow: var(--sh1); }
+        .btn:disabled { opacity: .38; cursor: not-allowed; box-shadow: none !important; }
+        .btn-sm { height: 32px; padding: 0 14px; font-size: 13px; border-radius: 16px; }
+        .btn-icon { width: 36px; height: 36px; border-radius: 50%; border: none; background: none; color: var(--text2); cursor: pointer; display: inline-flex; align-items: center; justify-content: center; }
+        .btn-icon:hover { background: rgba(68,71,70,.08); }
+        .btn-icon.danger:hover { background: rgba(179,38,30,.08); color: var(--red); }
+        .btn-icon:disabled { opacity: .3; cursor: not-allowed; background: none; color: var(--text2); }
+
+        /* Liste de personnes */
+        .rows { display: flex; flex-direction: column; }
+        .grp { font-family: var(--font); font-size: 12px; font-weight: 500; color: var(--text2); padding: 14px 20px 6px; letter-spacing: .1px; }
+        .row { display: flex; align-items: center; gap: 16px; padding: 12px 20px; border-top: 1px solid var(--line); transition: background .15s; }
+        .rows > .row:first-child, .grp + .row { border-top: none; }
+        .row:hover { background: #f8fafd; }
+        .row .av { width: 40px; height: 40px; font-size: 16px; }
+        .st { position: absolute; right: -1px; bottom: -1px; width: 13px; height: 13px; border-radius: 50%; border: 2px solid #fff; background: #bdc1c6; }
+        .avw { position: relative; flex-shrink: 0; }
+        .st.online { background: #1e8e3e; } .st.away { background: #f9ab00; } .st.never { background: transparent; border-color: transparent; }
+        .who { flex: 1; min-width: 0; }
+        .who-name { font-weight: 500; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+        .who-mail { color: var(--text2); font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .meta { display: flex; flex-wrap: wrap; gap: 4px 14px; color: var(--text2); font-size: 12.5px; margin-top: 4px; }
+        .meta span { display: inline-flex; align-items: center; gap: 4px; }
+        .meta .ms { font-size: 16px; color: var(--text3); }
+        .meta b { color: var(--text); font-weight: 500; }
+        .acts { display: flex; align-items: center; gap: 2px; flex-shrink: 0; }
+        .tag { display: inline-flex; align-items: center; gap: 4px; height: 22px; padding: 0 8px; border-radius: 6px; font-size: 12px; font-weight: 500; white-space: nowrap; }
+        .tag.green { background: var(--green-xl); color: var(--green); }
+        .tag.amber { background: var(--amber-xl); color: var(--amber); }
+        .tag.red { background: var(--red-xl); color: var(--red); }
+        .tag.grey { background: var(--surface2); color: var(--text2); }
+        .tag.blue { background: var(--blue-xl); color: var(--blue); }
+        .reason { margin-top: 6px; padding: 8px 12px; border-radius: 12px; background: var(--surface2); color: var(--text2); font-size: 13px; line-height: 18px; }
+        .empty { padding: 40px 20px; text-align: center; color: var(--text2); }
+        .empty .ms { font-size: 40px; color: var(--text3); display: block; margin: 0 auto 8px; }
+        .empty-err { text-align: left; background: var(--red-xl); border-radius: 12px; margin: 0 20px 18px; padding: 14px 16px; color: var(--text); line-height: 20px; }
+        .empty-err b { color: var(--red); }
+        .skel { height: 64px; margin: 6px 20px; border-radius: 12px; background: linear-gradient(90deg, var(--surface2) 0%, #f8fafd 50%, var(--surface2) 100%); background-size: 200% 100%; animation: shim 1.3s infinite; }
+        @keyframes shim { to { background-position: -200% 0; } }
+
+        /* Sélecteur de rôle */
+        .role-sel { height: 32px; border-radius: 8px; border: 1px solid var(--line2); background: #fff; padding: 0 30px 0 10px; font-family: var(--font);
+                    font-weight: 500; font-size: 13px; cursor: pointer; appearance: none; -webkit-appearance: none;
+                    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='20' height='20' viewBox='0 0 24 24'%3E%3Cpath fill='%23444746' d='M7 10l5 5 5-5z'/%3E%3C/svg%3E");
+                    background-repeat: no-repeat; background-position: right 6px center; }
+        .role-sel:hover { background-color: var(--surface2); }
+        .role-sel.viewer { color: var(--amber); } .role-sel.editor { color: var(--blue); } .role-sel.admin { color: var(--green); }
+
+        /* Formulaire « autoriser directement » */
+        .pre { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 16px 20px; margin: 0 20px 6px; border-radius: var(--r); background: var(--surface2); }
+        .pre-txt { flex: 1 1 240px; color: var(--text2); line-height: 19px; font-size: 13px; }
+        .pre-txt b { color: var(--text); display: block; font-family: var(--font); font-size: 14px; font-weight: 500; margin-bottom: 2px; }
+        .field { height: 40px; border-radius: 8px; border: 1px solid var(--line2); background: #fff; padding: 0 12px; outline: none; min-width: 240px; }
+        .field:focus { border-color: var(--blue); box-shadow: 0 0 0 1px var(--blue); }
+
+        /* Onglets */
+        .tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--line); padding: 0 12px; }
+        .tab { position: relative; height: 48px; padding: 0 16px; border: none; background: none; cursor: pointer; color: var(--text2); font-family: var(--font); font-weight: 500; display: inline-flex; align-items: center; gap: 8px; }
+        .tab:hover { background: rgba(68,71,70,.06); }
+        .tab.on { color: var(--blue); }
+        .tab.on::after { content: ""; position: absolute; left: 12px; right: 12px; bottom: 0; height: 3px; border-radius: 3px 3px 0 0; background: var(--blue); }
+
+        /* Contrôles (maintenance / version) */
+        .ctl-grid { display: grid; grid-template-columns: 1.3fr 1fr; gap: 16px; align-items: start; }
+        .ctl { border: 1px solid var(--line); border-radius: var(--r); padding: 20px; display: flex; flex-direction: column; gap: 14px; transition: border-color .2s, background .2s; }
+        .ctl.on { border-color: #f9ab00; background: #fffbf0; }
+        .ctl-head { display: flex; align-items: center; gap: 14px; }
+        .ctl-head .t { flex: 1; }
+        .ctl-head .t > b { font-family: var(--font); font-size: 16px; font-weight: 500; display: block; }
+        .ctl-head .t > span { color: var(--text2); font-size: 13px; }
+        .ctl label.fl { font-size: 12px; color: var(--text2); display: block; margin-bottom: 6px; font-weight: 500; }
+        .ctl textarea { width: 100%; min-height: 70px; border-radius: 8px; border: 1px solid var(--line2); padding: 10px 12px; resize: vertical; outline: none; background: #fff; }
+        .ctl textarea:focus { border-color: var(--blue); box-shadow: 0 0 0 1px var(--blue); }
+        .seg { display: inline-flex; border: 1px solid var(--line2); border-radius: 20px; overflow: hidden; }
+        .seg button { height: 36px; padding: 0 14px; border: none; background: #fff; font-family: var(--font); font-weight: 500; font-size: 13px; color: var(--text); cursor: pointer; display: inline-flex; align-items: center; gap: 4px; }
+        .seg button + button { border-left: 1px solid var(--line2); }
+        .seg button.on { background: var(--blue-l); color: #041e49; }
+        .seg button.on::before { content: ""; width: 16px; height: 16px; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%23041e49' d='M9 16.17L4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z'/%3E%3C/svg%3E") center / contain no-repeat; }
+        .note { color: var(--text2); font-size: 13px; line-height: 19px; }
+        .ver-big { font-family: var(--font); font-size: 22px; }
+        .ver-bar { height: 8px; border-radius: 4px; background: var(--surface2); overflow: hidden; display: flex; }
+        .ver-bar i { display: block; height: 100%; }
+
+        /* Interrupteur Material 3 */
+        .switch { position: relative; width: 52px; height: 32px; flex-shrink: 0; cursor: pointer; }
+        .switch input { opacity: 0; width: 0; height: 0; position: absolute; }
+        .switch .tr { position: absolute; inset: 0; border-radius: 16px; background: var(--surface3); border: 2px solid var(--text3); transition: .2s; }
+        .switch .th { position: absolute; top: 8px; left: 8px; width: 16px; height: 16px; border-radius: 50%; background: var(--text3); transition: .2s; }
+        .switch input:checked ~ .tr { background: #e37400; border-color: #e37400; }
+        .switch input:checked ~ .th { left: 24px; top: 4px; width: 24px; height: 24px; background: #fff; }
+
+        /* Dialogue */
+        .dlg-bg { position: fixed; inset: 0; background: rgba(32,33,36,.4); display: flex; align-items: center; justify-content: center; z-index: 80; padding: 16px; animation: fade .15s; }
+        .dlg { width: min(460px, 100%); background: #fff; border-radius: var(--r-lg); padding: 24px; box-shadow: var(--sh2); animation: pop .2s; }
+        .dlg-ic { width: 48px; height: 48px; border-radius: 50%; margin: 0 auto 14px; display: flex; align-items: center; justify-content: center; }
+        .dlg h3 { font-family: var(--font); font-size: 22px; font-weight: 400; text-align: center; margin-bottom: 10px; }
+        .dlg p { color: var(--text2); line-height: 20px; text-align: center; }
+        .dlg textarea { width: 100%; min-height: 110px; margin-top: 14px; border-radius: 8px; border: 1px solid var(--line2); padding: 12px; resize: vertical; outline: none; }
+        .dlg textarea:focus { border-color: var(--blue); box-shadow: 0 0 0 1px var(--blue); }
+        .dlg-acts { display: flex; justify-content: flex-end; gap: 8px; margin-top: 22px; }
+
+        /* Snackbar */
+        .snack { position: fixed; left: 24px; bottom: 24px; max-width: 520px; background: #303030; color: #f2f2f2; border-radius: 8px; padding: 14px 16px;
+                 box-shadow: var(--sh2); display: flex; align-items: center; gap: 10px; transform: translateY(20px); opacity: 0; visibility: hidden; transition: transform .25s cubic-bezier(.2,.9,.3,1), opacity .2s, visibility .2s; z-index: 90; }
+        .snack.show { transform: none; opacity: 1; visibility: visible; }
+        .snack .ms { font-size: 20px; }
+        .snack.success .ms { color: #6dd58c; } .snack.error .ms { color: #f2b8b5; } .snack.info .ms { color: #a8c7fa; }
+
+        /* Responsive */
+        @media (max-width: 1100px) { .kpis { grid-template-columns: repeat(2, 1fr); } .ctl-grid { grid-template-columns: 1fr; } }
+        @media (max-width: 820px) {
+            #app.show { grid-template-columns: 1fr; grid-template-rows: 64px auto 1fr; }
+            .nav { flex-direction: row; padding: 0 8px 8px; overflow-x: auto; }
+            .nav-item { border-radius: 20px; height: 40px; padding: 0 14px; white-space: nowrap; }
+            .nav-sep, .nav-foot, .brand-name, .sync-ind, .top-link span:last-child { display: none; }
+            main { padding: 0 8px 24px; }
+            .panel { padding: 18px 14px; }
+            .row { flex-wrap: wrap; }
+            .acts { width: 100%; justify-content: flex-end; }
         }
-
-        body {
-            font-family: "IBM Plex Sans", sans-serif;
-            background: var(--bg);
-            color: var(--text);
-            min-height: 100vh;
-        }
-
-        /* ── Scanline overlay ── */
-        body::before {
-            content: "";
-            position: fixed;
-            inset: 0;
-            z-index: 0;
-            pointer-events: none;
-            background: repeating-linear-gradient(0deg,
-                    transparent,
-                    transparent 2px,
-                    rgba(0, 0, 0, 0.03) 2px,
-                    rgba(0, 0, 0, 0.03) 4px);
-        }
-
-        /* ── Layout ── */
-        .layout {
-            position: relative;
-            z-index: 1;
-            display: flex;
-            min-height: 100vh;
-        }
-
-        /* ── Sidebar ── */
-        .sidebar {
-            width: 220px;
-            flex-shrink: 0;
-            background: var(--bg2);
-            border-right: 1px solid var(--border);
-            padding: 1.5rem 1rem;
-            display: flex;
-            flex-direction: column;
-            gap: 0.25rem;
-            position: sticky;
-            top: 0;
-            height: 100vh;
-        }
-
-        .sidebar-brand {
-            display: flex;
-            align-items: center;
-            gap: 0.6rem;
-            padding: 0.5rem 0.75rem 1.25rem;
-            border-bottom: 1px solid var(--border);
-            margin-bottom: 0.5rem;
-        }
-
-        .sidebar-logo {
-            width: 30px;
-            height: 30px;
-            background: var(--accent);
-            border-radius: 6px;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            font-family: "IBM Plex Mono", monospace;
-            font-size: 0.6rem;
-            font-weight: 600;
-            color: var(--bg);
-            flex-shrink: 0;
-        }
-
-        .sidebar-title {
-            font-size: 0.82rem;
-            font-weight: 600;
-            color: var(--text);
-        }
-
-        .sidebar-sub {
-            font-size: 0.62rem;
-            color: var(--text-muted);
-            font-family: "IBM Plex Mono", monospace;
-        }
-
-        .nav-item {
-            display: flex;
-            align-items: center;
-            gap: 0.6rem;
-            padding: 0.5rem 0.75rem;
-            border-radius: var(--radius);
-            font-size: 0.8rem;
-            font-weight: 500;
-            color: var(--text-muted);
-            cursor: pointer;
-            transition: all 0.15s;
-            border: 1px solid transparent;
-        }
-
-        .nav-item:hover {
-            background: var(--bg3);
-            color: var(--text);
-        }
-
-        .nav-item.active {
-            background: var(--accent-dim);
-            color: var(--accent);
-            border-color: rgba(88, 166, 255, 0.2);
-        }
-
-        .nav-item .badge {
-            margin-left: auto;
-            background: var(--red);
-            color: #fff;
-            font-size: 0.6rem;
-            font-weight: 700;
-            padding: 0.1rem 0.4rem;
-            border-radius: 10px;
-            font-family: "IBM Plex Mono", monospace;
-            display: none;
-        }
-
-        .nav-item .badge.visible {
-            display: inline;
-        }
-
-        .sidebar-footer {
-            margin-top: auto;
-            padding-top: 1rem;
-            border-top: 1px solid var(--border);
-        }
-
-        .admin-info {
-            display: flex;
-            align-items: center;
-            gap: 0.6rem;
-            padding: 0.5rem 0.75rem;
-        }
-
-        .admin-avatar {
-            width: 28px;
-            height: 28px;
-            border-radius: 50%;
-            background: var(--accent);
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            font-size: 0.7rem;
-            font-weight: 700;
-            color: var(--bg);
-            flex-shrink: 0;
-            overflow: hidden;
-        }
-
-        .admin-avatar img {
-            width: 100%;
-            height: 100%;
-            object-fit: cover;
-        }
-
-        .admin-name {
-            font-size: 0.75rem;
-            font-weight: 500;
-            color: var(--text);
-        }
-
-        .admin-role {
-            font-size: 0.62rem;
-            color: var(--accent);
-            font-family: "IBM Plex Mono", monospace;
-        }
-
-        .btn-signout {
-            width: 100%;
-            padding: 0.45rem;
-            background: transparent;
-            border: 1px solid var(--border);
-            border-radius: var(--radius);
-            color: var(--text-muted);
-            font-size: 0.75rem;
-            font-family: "IBM Plex Sans", sans-serif;
-            cursor: pointer;
-            margin-top: 0.5rem;
-            transition: all 0.15s;
-        }
-
-        .btn-signout:hover {
-            border-color: var(--red);
-            color: var(--red);
-        }
-
-        /* ── Main ── */
-        .main {
-            flex: 1;
-            padding: 2rem;
-            display: flex;
-            flex-direction: column;
-            gap: 1.5rem;
-            overflow-y: auto;
-        }
-
-        /* ── Page header ── */
-        .page-header {
-            display: flex;
-            align-items: flex-start;
-            justify-content: space-between;
-            padding-bottom: 1.25rem;
-            border-bottom: 1px solid var(--border);
-        }
-
-        .page-title {
-            font-family: "IBM Plex Mono", monospace;
-            font-size: 1.1rem;
-            font-weight: 600;
-            color: var(--text);
-            letter-spacing: -0.3px;
-        }
-
-        .page-sub {
-            font-size: 0.78rem;
-            color: var(--text-muted);
-            margin-top: 0.2rem;
-        }
-
-        .last-refresh {
-            font-family: "IBM Plex Mono", monospace;
-            font-size: 0.68rem;
-            color: var(--text-dim);
-        }
-
-        /* ── Stats row ── */
-        .stats-row {
-            display: grid;
-            grid-template-columns: repeat(3, 1fr);
-            gap: 1rem;
-        }
-
-        .stat-card {
-            background: var(--bg2);
-            border: 1px solid var(--border);
-            border-radius: var(--radius);
-            padding: 1rem 1.25rem;
-            display: flex;
-            flex-direction: column;
-            gap: 0.35rem;
-        }
-
-        .stat-label {
-            font-size: 0.68rem;
-            font-weight: 500;
-            color: var(--text-muted);
-            text-transform: uppercase;
-            letter-spacing: 0.08em;
-            font-family: "IBM Plex Mono", monospace;
-        }
-
-        .stat-value {
-            font-family: "IBM Plex Mono", monospace;
-            font-size: 1.6rem;
-            font-weight: 600;
-            line-height: 1;
-        }
-
-        .stat-value.yellow {
-            color: var(--yellow);
-        }
-
-        .stat-value.green {
-            color: var(--green);
-        }
-
-        .stat-value.blue {
-            color: var(--accent);
-        }
-
-        /* ── Section ── */
-        .section {
-            display: flex;
-            flex-direction: column;
-            gap: 0.75rem;
-        }
-
-        .section-header {
-            display: flex;
-            align-items: center;
-            justify-content: space-between;
-        }
-
-        .section-title {
-            font-family: "IBM Plex Mono", monospace;
-            font-size: 0.78rem;
-            font-weight: 600;
-            color: var(--text-muted);
-            text-transform: uppercase;
-            letter-spacing: 0.1em;
-            display: flex;
-            align-items: center;
-            gap: 0.5rem;
-        }
-
-        .section-title::before {
-            content: "";
-            width: 3px;
-            height: 12px;
-            border-radius: 2px;
-        }
-
-        .section-title.pending::before {
-            background: var(--yellow);
-        }
-
-        .section-title.approved::before {
-            background: var(--green);
-        }
-
-        /* ── Request card ── */
-        .request-card {
-            background: var(--bg2);
-            border: 1px solid var(--border);
-            border-radius: var(--radius);
-            padding: 1rem 1.25rem;
-            display: flex;
-            align-items: center;
-            gap: 1rem;
-            transition: border-color 0.15s;
-            animation: fadeIn 0.3s ease;
-        }
-
-        @keyframes fadeIn {
-            from {
-                opacity: 0;
-                transform: translateY(6px);
-            }
-
-            to {
-                opacity: 1;
-                transform: none;
-            }
-        }
-
-        .request-card:hover {
-            border-color: var(--border-light);
-        }
-
-        .request-card.pending {
-            border-left: 3px solid var(--yellow);
-        }
-
-        .request-card.approved {
-            border-left: 3px solid var(--green);
-        }
-
-        .request-card.rejected {
-            border-left: 3px solid var(--red);
-            opacity: 0.6;
-        }
-
-        .req-avatar {
-            width: 38px;
-            height: 38px;
-            border-radius: 50%;
-            background: var(--bg3);
-            border: 1px solid var(--border);
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            font-size: 0.85rem;
-            font-weight: 600;
-            color: var(--accent);
-            flex-shrink: 0;
-            overflow: hidden;
-            font-family: "IBM Plex Mono", monospace;
-        }
-
-        .req-avatar img {
-            width: 100%;
-            height: 100%;
-            object-fit: cover;
-        }
-
-        .req-info {
-            flex: 1;
-            min-width: 0;
-        }
-
-        .req-name {
-            font-size: 0.85rem;
-            font-weight: 600;
-            color: var(--text);
-        }
-
-        .req-email {
-            font-family: "IBM Plex Mono", monospace;
-            font-size: 0.72rem;
-            color: var(--text-muted);
-            margin-top: 0.1rem;
-        }
-
-        .req-reason {
-            font-size: 0.75rem;
-            color: var(--text-muted);
-            margin-top: 0.35rem;
-            line-height: 1.5;
-            background: var(--bg3);
-            padding: 0.35rem 0.6rem;
-            border-radius: 5px;
-            border: 1px solid var(--border);
-            font-style: italic;
-        }
-
-        .req-meta {
-            font-family: "IBM Plex Mono", monospace;
-            font-size: 0.65rem;
-            color: var(--text-dim);
-            margin-top: 0.3rem;
-        }
-
-        .req-actions {
-            display: flex;
-            gap: 0.5rem;
-            flex-shrink: 0;
-        }
-
-        .btn-approve,
-        .btn-reject,
-        .btn-revoke {
-            padding: 0.4rem 0.85rem;
-            border-radius: 6px;
-            border: 1px solid;
-            font-size: 0.75rem;
-            font-weight: 600;
-            font-family: "IBM Plex Sans", sans-serif;
-            cursor: pointer;
-            transition: all 0.15s;
-            white-space: nowrap;
-        }
-
-        .preapprove {
-            display: flex; align-items: center; justify-content: space-between; gap: 1rem; flex-wrap: wrap;
-            margin: 0.9rem 0 1rem; padding: 0.9rem 1rem; border: 1px dashed var(--border-light); border-radius: 10px;
-        }
-        .preapprove-text { display: flex; flex-direction: column; gap: 0.2rem; font-size: 0.8rem; color: var(--text); max-width: 460px; }
-        .preapprove-text span { color: var(--text-muted, #8b949e); font-size: 0.75rem; line-height: 1.4; }
-        .preapprove-row { display: flex; gap: 0.5rem; }
-        .preapprove-row input {
-            min-width: 260px; padding: 0.45rem 0.7rem; border-radius: 6px; border: 1px solid var(--border-light);
-            background: transparent; color: var(--text); font: inherit; font-size: 0.8rem;
-        }
-        .preapprove-row input:focus { outline: none; border-color: var(--green); }
-
-        .btn-approve {
-            background: var(--green-dim);
-            border-color: var(--green);
-            color: var(--green);
-        }
-
-        .btn-approve:hover {
-            background: var(--green);
-            color: var(--bg);
-        }
-
-        .btn-reject {
-            background: var(--red-dim);
-            border-color: var(--red);
-            color: var(--red);
-        }
-
-        .btn-reject:hover {
-            background: var(--red);
-            color: #fff;
-        }
-
-        .btn-revoke {
-            background: transparent;
-            border-color: var(--border);
-            color: var(--text-muted);
-        }
-
-        .btn-revoke:hover {
-            border-color: var(--red);
-            color: var(--red);
-        }
-
-        .status-badge {
-            padding: 0.2rem 0.55rem;
-            border-radius: 20px;
-            font-size: 0.65rem;
-            font-weight: 600;
-            font-family: "IBM Plex Mono", monospace;
-            text-transform: uppercase;
-            letter-spacing: 0.05em;
-        }
-
-        .status-badge.approved {
-            background: var(--green-dim);
-            color: var(--green);
-            border: 1px solid rgba(63, 185, 80, 0.3);
-        }
-
-        .status-badge.rejected {
-            background: var(--red-dim);
-            color: var(--red);
-            border: 1px solid rgba(248, 81, 73, 0.3);
-        }
-
-        .status-badge.pending {
-            background: var(--yellow-dim);
-            color: var(--yellow);
-            border: 1px solid rgba(210, 153, 34, 0.3);
-        }
-
-        /* ── Empty state ── */
-        .empty {
-            padding: 2.5rem;
-            text-align: center;
-            background: var(--bg2);
-            border: 1px dashed var(--border);
-            border-radius: var(--radius);
-            color: var(--text-dim);
-            font-size: 0.8rem;
-            font-family: "IBM Plex Mono", monospace;
-        }
-
-        /* ── Loading ── */
-        .loading-row {
-            display: flex;
-            align-items: center;
-            gap: 0.75rem;
-            padding: 1.5rem;
-            color: var(--text-muted);
-            font-size: 0.8rem;
-            font-family: "IBM Plex Mono", monospace;
-        }
-
-        .spinner {
-            width: 16px;
-            height: 16px;
-            border: 2px solid var(--border);
-            border-top-color: var(--accent);
-            border-radius: 50%;
-            animation: spin 0.7s linear infinite;
-        }
-
-        @keyframes spin {
-            to {
-                transform: rotate(360deg);
-            }
-        }
-
-        /* ── Toast ── */
-        .toast {
-            position: fixed;
-            bottom: 1.5rem;
-            right: 1.5rem;
-            z-index: 999;
-            padding: 0.7rem 1.1rem;
-            border-radius: var(--radius);
-            font-size: 0.8rem;
-            font-weight: 500;
-            background: var(--bg3);
-            border: 1px solid var(--border);
-            color: var(--text);
-            transform: translateY(20px);
-            opacity: 0;
-            transition: all 0.25s ease;
-            pointer-events: none;
-            font-family: "IBM Plex Mono", monospace;
-        }
-
-        .toast.show {
-            transform: none;
-            opacity: 1;
-        }
-
-        .toast.success {
-            border-color: var(--green);
-            color: var(--green);
-        }
-
-        .toast.error {
-            border-color: var(--red);
-            color: var(--red);
-        }
-
-        /* ── Auth gate ── */
-        #auth-gate {
-            position: fixed;
-            inset: 0;
-            z-index: 100;
-            background: var(--bg);
-            display: flex;
-            align-items: center;
-            justify-content: center;
-        }
-
-        .gate-card {
-            background: var(--bg2);
-            border: 1px solid var(--border);
-            border-radius: 12px;
-            padding: 2.5rem 2rem;
-            width: 100%;
-            max-width: 380px;
-            text-align: center;
-            display: flex;
-            flex-direction: column;
-            gap: 1rem;
-            align-items: center;
-        }
-
-        .gate-icon {
-            font-size: 2rem;
-            width: 64px;
-            height: 64px;
-            background: var(--bg3);
-            border-radius: 12px;
-            border: 1px solid var(--border);
-            display: flex;
-            align-items: center;
-            justify-content: center;
-        }
-
-        .gate-title {
-            font-family: "IBM Plex Mono", monospace;
-            font-size: 1rem;
-            font-weight: 600;
-            color: var(--text);
-        }
-
-        .gate-sub {
-            font-size: 0.78rem;
-            color: var(--text-muted);
-            line-height: 1.5;
-        }
-
-        .gate-error {
-            font-size: 0.75rem;
-            color: var(--red);
-            display: none;
-        }
-
-        .btn-gate-login {
-            width: 100%;
-            padding: 0.7rem;
-            background: var(--accent);
-            border: none;
-            border-radius: var(--radius);
-            color: var(--bg);
-            font-size: 0.85rem;
-            font-weight: 600;
-            font-family: "IBM Plex Sans", sans-serif;
-            cursor: pointer;
-            transition: opacity 0.15s;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            gap: 0.5rem;
-        }
-
-        .btn-gate-login:hover {
-            opacity: 0.85;
-        }
-
-        .btn-gate-login:disabled {
-            opacity: 0.5;
-            cursor: not-allowed;
-        }
-
-        /* Tabs */
-        .tabs {
-            display: flex;
-            gap: 0.25rem;
-        }
-
-        .tab {
-            padding: 0.35rem 0.85rem;
-            border-radius: 6px;
-            border: 1px solid transparent;
-            font-size: 0.75rem;
-            font-weight: 500;
-            color: var(--text-muted);
-            cursor: pointer;
-            font-family: "IBM Plex Mono", monospace;
-            transition: all 0.15s;
-        }
-
-        .tab:hover {
-            color: var(--text);
-        }
-
-        .tab.active {
-            background: var(--bg3);
-            border-color: var(--border);
-            color: var(--text);
-        }
-        /* ── En direct (présence temps réel) ── */
-        .live-dot { width:8px;height:8px;border-radius:50%;background:var(--green);display:inline-block;
-            box-shadow:0 0 0 0 rgba(63,185,80,.6);animation:livePulse 1.8s infinite; }
-        @keyframes livePulse { 0%{box-shadow:0 0 0 0 rgba(63,185,80,.55)} 70%{box-shadow:0 0 0 7px rgba(63,185,80,0)} 100%{box-shadow:0 0 0 0 rgba(63,185,80,0)} }
-        .nav-item .badge.live { background:var(--green-dim); color:var(--green); }
-        .live-stats { display:grid; grid-template-columns:repeat(4,1fr); gap:1rem; }
-        .live-toolbar { display:flex; gap:.5rem; align-items:center; flex-wrap:wrap; }
-        .live-toolbar input { flex:1; min-width:200px; background:var(--bg2); border:1px solid var(--border);
-            color:var(--text); border-radius:6px; padding:.5rem .7rem; font:inherit; font-size:.8rem; }
-        .live-chip { font-family:"IBM Plex Mono",monospace; font-size:.68rem; padding:.3rem .6rem; border-radius:20px;
-            border:1px solid var(--border); color:var(--text-muted); cursor:pointer; background:transparent; }
-        .live-chip.active { border-color:var(--accent); color:var(--accent); background:var(--accent-dim); }
-        .live-card { display:flex; align-items:center; gap:.9rem; background:var(--bg2); border:1px solid var(--border);
-            border-radius:var(--radius); padding:.8rem 1rem; transition:border-color .2s; }
-        .live-card.online { border-left:3px solid var(--green); }
-        .live-card.away { border-left:3px solid var(--yellow); }
-        .live-card.offline { border-left:3px solid var(--border-light); opacity:.85; }
-        .live-card.never { border-left:3px dashed var(--border-light); opacity:.7; }
-        .live-av { position:relative; width:38px; height:38px; flex-shrink:0; }
-        .live-av .req-avatar { width:38px; height:38px; }
-        .live-av .st { position:absolute; right:-1px; bottom:-1px; width:11px; height:11px; border-radius:50%;
-            border:2px solid var(--bg2); background:var(--text-dim); }
-        .live-av .st.online { background:var(--green); } .live-av .st.away { background:var(--yellow); }
-        .live-info { flex:1; min-width:0; }
-        .live-name { font-size:.85rem; font-weight:600; }
-        .live-mail { font-family:"IBM Plex Mono",monospace; font-size:.7rem; color:var(--text-muted); }
-        .live-meta { display:flex; flex-wrap:wrap; gap:.35rem .9rem; margin-top:.35rem; font-size:.7rem; color:var(--text-muted); }
-        .live-meta b { color:var(--text); font-weight:500; }
-        .live-state { font-family:"IBM Plex Mono",monospace; font-size:.66rem; padding:.15rem .5rem; border-radius:4px; }
-        .live-state.online { color:var(--green); background:var(--green-dim); }
-        .live-state.away { color:var(--yellow); background:var(--yellow-dim); }
-        .live-state.offline, .live-state.never { color:var(--text-muted); background:var(--bg3); }
-        .live-actions { display:flex; gap:.35rem; flex-wrap:wrap; justify-content:flex-end; }
-        .btn-mini { font-family:"IBM Plex Mono",monospace; font-size:.66rem; padding:.35rem .6rem; border-radius:5px;
-            border:1px solid var(--border-light); background:var(--bg3); color:var(--text); cursor:pointer; }
-        .btn-mini:hover { border-color:var(--accent); color:var(--accent); }
-        .btn-mini.danger:hover { border-color:var(--red); color:var(--red); }
-        .btn-mini[disabled] { opacity:.35; cursor:not-allowed; }
-        .live-modal { position:fixed; inset:0; background:rgba(0,0,0,.6); display:flex; align-items:center;
-            justify-content:center; z-index:1000; }
-        .live-modal-box { background:var(--bg2); border:1px solid var(--border); border-radius:10px; padding:1.2rem;
-            width:min(440px,92vw); display:flex; flex-direction:column; gap:.7rem; }
-        .live-modal-box textarea { background:var(--bg); border:1px solid var(--border); color:var(--text);
-            border-radius:6px; padding:.6rem; font:inherit; font-size:.85rem; min-height:110px; resize:vertical; }
-        #live-list { display:flex; flex-direction:column; gap:.5rem; }
-        .role-sel { font-family:"IBM Plex Mono",monospace; font-size:.66rem; padding:.3rem .4rem; border-radius:5px;
-            border:1px solid var(--border-light); background:var(--bg3); color:var(--text); cursor:pointer; }
-        .role-sel.viewer { color:var(--yellow); border-color:rgba(210,153,34,.45); }
-        .role-sel.editor { color:var(--accent); border-color:rgba(88,166,255,.4); }
-        .role-sel.admin  { color:var(--green); border-color:rgba(63,185,80,.45); }
-        .ctl-grid { display:grid; grid-template-columns:1.4fr 1fr; gap:1rem; }
-        .ctl-box { background:var(--bg2); border:1px solid var(--border); border-radius:var(--radius); padding:1rem 1.1rem;
-            display:flex; flex-direction:column; gap:.6rem; }
-        .ctl-box.on { border-color:rgba(227,116,0,.7); box-shadow:0 0 0 1px rgba(227,116,0,.35) inset; }
-        .ctl-title { display:flex; align-items:center; justify-content:space-between; gap:.5rem;
-            font-family:"IBM Plex Mono",monospace; font-size:.72rem; text-transform:uppercase; letter-spacing:.08em; color:var(--text-muted); }
-        .ctl-row { display:flex; gap:.5rem; flex-wrap:wrap; align-items:center; }
-        .ctl-row input, .ctl-row select { background:var(--bg); border:1px solid var(--border); color:var(--text); border-radius:6px;
-            padding:.45rem .6rem; font:inherit; font-size:.78rem; }
-        .ctl-row input { flex:1; min-width:180px; }
-        .ctl-note { font-size:.72rem; color:var(--text-muted); line-height:1.45; }
-        .switch { position:relative; width:38px; height:21px; flex-shrink:0; }
-        .switch input { opacity:0; width:0; height:0; }
-        .switch span { position:absolute; inset:0; background:var(--bg3); border:1px solid var(--border-light); border-radius:21px; cursor:pointer; transition:.2s; }
-        .switch span::after { content:""; position:absolute; left:2px; top:2px; width:15px; height:15px; border-radius:50%; background:var(--text-muted); transition:.2s; }
-        .switch input:checked + span { background:#e37400; border-color:#e37400; }
-        .switch input:checked + span::after { left:19px; background:#fff; }
-        .ver-tag { font-family:"IBM Plex Mono",monospace; font-size:.66rem; padding:.12rem .45rem; border-radius:4px; }
-        .ver-tag.old { color:var(--red); background:var(--red-dim); }
-        .ver-tag.ok { color:var(--green); background:var(--green-dim); }
-        @media (max-width:900px){ .ctl-grid{grid-template-columns:1fr;} }
-        .live-group { font-family:"IBM Plex Mono",monospace; font-size:.68rem; color:var(--text-dim);
-            text-transform:uppercase; letter-spacing:.08em; margin:.6rem 0 .1rem; }
-        @media (max-width:900px){ .live-stats{grid-template-columns:repeat(2,1fr);} .live-card{flex-wrap:wrap;} }
     </style>
     <!-- Photos de profil : no-referrer + initiales si la photo Google ne charge pas -->
     <script src="js/avatar-fallback.js?v=20261204_2"></script>
 </head>
 
 <body>
+    <!-- Logo ORCHESTRA (réutilisé) -->
+    <svg width="0" height="0" style="position:absolute">
+        <defs>
+            <symbol id="orc-logo" viewBox="0 0 48 48">
+                <g fill="none" stroke-width="6" stroke-linecap="round">
+                    <path d="M24 6 A18 18 0 0 1 42 24" stroke="#4285F4" />
+                    <path d="M42 24 A18 18 0 0 1 24 42" stroke="#EA4335" />
+                    <path d="M24 42 A18 18 0 0 1 6 24" stroke="#FBBC05" />
+                    <path d="M6 24 A18 18 0 0 1 24 6" stroke="#34A853" />
+                </g>
+                <path d="M17 31 L31 17" stroke="#1f1f1f" stroke-width="3" stroke-linecap="round" />
+                <circle cx="31.5" cy="16.5" r="2.6" fill="#1f1f1f" />
+            </symbol>
+            <symbol id="g-logo" viewBox="0 0 24 24">
+                <path d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z" fill="#4285F4" />
+                <path d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z" fill="#34A853" />
+                <path d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z" fill="#FBBC05" />
+                <path d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z" fill="#EA4335" />
+            </symbol>
+        </defs>
+    </svg>
 
-    <!-- Auth Gate -->
-    <div id="auth-gate">
-        <div class="gate-card">
-            <div class="gate-icon">🔐</div>
-            <div class="gate-title">Admin — ORCHESTRA</div>
-            <div class="gate-sub">Connexion réservée à l'administrateur.<br>Seul <strong><a
-                        href="/cdn-cgi/l/email-protection" class="__cf_email__"
-                        data-cfemail="0c616f6a637e616d786563623d4c6b616d6560226f6361">[email&#160;protected]</a></strong>
-                peut accéder.</div>
-            <div class="gate-error" id="gate-error">Accès refusé. Compte non autorisé.</div>
-            <button class="btn-gate-login" id="btn-admin-login" onclick="adminLogin()">
-                <svg width="16" height="16" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
-                    <path
-                        d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"
-                        fill="#4285F4" />
-                    <path
-                        d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"
-                        fill="#34A853" />
-                    <path
-                        d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z"
-                        fill="#FBBC05" />
-                    <path
-                        d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z"
-                        fill="#EA4335" />
-                </svg>
-                Se connecter avec Google
+    <!-- ① Vérification de la session (affiché tant que Firebase n'a pas répondu) -->
+    <div class="screen show" id="screen-splash" aria-live="polite">
+        <div style="text-align:center">
+            <div class="splash-ring">
+                <svg class="spin" viewBox="0 0 72 72"><circle cx="36" cy="36" r="33" fill="none" stroke-width="4" /></svg>
+                <svg class="logo"><use href="#orc-logo" /></svg>
+            </div>
+            <div class="splash-txt" id="splash-txt">Vérification de votre session…</div>
+            <div class="splash-step" id="splash-step"></div>
+        </div>
+    </div>
+
+    <!-- ② Connexion -->
+    <div class="screen" id="screen-login">
+        <div class="auth-card">
+            <svg class="auth-logo"><use href="#orc-logo" /></svg>
+            <div class="auth-title">ORCHESTRA Admin</div>
+            <div class="auth-sub">Espace réservé à l'administrateur.<br>Connectez-vous avec <b>mcformation1@gmail.com</b>.</div>
+            <div class="auth-err" id="login-err"></div>
+            <button class="btn-google" id="btn-login" onclick="adminLogin()">
+                <svg width="18" height="18"><use href="#g-logo" /></svg><span>Se connecter avec Google</span>
             </button>
         </div>
     </div>
 
-    <!-- App -->
-    <div class="layout" id="app" style="display:none">
-
-        <!-- Sidebar -->
-        <aside class="sidebar">
-            <div class="sidebar-brand">
-                <div class="sidebar-logo" style="background:transparent;color:var(--text)"><svg class="orc-mark" width="30" height="30" viewBox="0 0 48 48" aria-hidden="true"><g fill="none" stroke-width="6" stroke-linecap="round"><path d="M24 6 A18 18 0 0 1 42 24" stroke="#4285F4"/><path d="M42 24 A18 18 0 0 1 24 42" stroke="#EA4335"/><path d="M24 42 A18 18 0 0 1 6 24" stroke="#FBBC05"/><path d="M6 24 A18 18 0 0 1 24 6" stroke="#34A853"/></g><path d="M17 31 L31 17" stroke="currentColor" stroke-width="3" stroke-linecap="round"/><circle cx="31.5" cy="16.5" r="2.6" fill="currentColor"/></svg></div>
-                <div>
-                    <div class="sidebar-title">ORCHESTRA Admin</div>
-                    <div class="sidebar-sub"></div>
-                </div>
+    <!-- ③ Compte non autorisé -->
+    <div class="screen" id="screen-denied">
+        <div class="auth-card">
+            <div class="dlg-ic ic-red" style="width:56px;height:56px"><span class="ms" style="font-size:28px">block</span></div>
+            <div class="auth-title">Accès refusé</div>
+            <div class="auth-sub">Vous êtes connecté avec <b id="denied-mail">—</b>.<br>Cet espace est réservé à l'administrateur.</div>
+            <div style="display:flex;flex-direction:column;gap:10px;align-items:center">
+                <button class="btn-google" onclick="switchAccount()"><svg width="18" height="18"><use href="#g-logo" /></svg><span>Changer de compte</span></button>
+                <a class="btn btn-text" href="index.html">Retour à l'application</a>
             </div>
+        </div>
+    </div>
 
-            <div class="nav-item active" onclick="showSection('requests')">
-                <svg width="14" height="14" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
-                        d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6 6 0 10-12 0v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9" />
-                </svg>
-                Demandes d'accès
-                <span class="badge" id="badge-requests">0</span>
-            </div>
+    <!-- ④ Application admin -->
+    <div id="app">
+        <header class="topbar">
+            <a class="brand" href="admin.html" title="ORCHESTRA Admin">
+                <svg width="36" height="36"><use href="#orc-logo" /></svg>
+                <span class="brand-name"><b>ORCHESTRA</b> Admin</span>
+            </a>
+            <span class="grow"></span>
+            <span class="sync-ind" id="sync-ind" title="Mises à jour en temps réel"><i></i><span id="sync-txt">Temps réel</span></span>
+            <a class="top-link" href="index.html" target="_blank" rel="noopener"><span class="ms">open_in_new</span><span>Ouvrir l'app</span></a>
+            <button class="me-btn" id="me-btn" onclick="toggleMe(event)" aria-label="Compte"><span class="av" id="me-av" style="background:#1a73e8">A</span></button>
+        </header>
 
-            <div class="nav-item" onclick="showSection('users')">
-                <svg width="14" height="14" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
-                        d="M12 4.354a4 4 0 110 5.292M15 21H3v-1a6 6 0 0112 0v1zm0 0h6v-1a6 6 0 00-9-5.197M13 7a4 4 0 11-8 0 4 4 0 018 0z" />
-                </svg>
-                Utilisateurs actifs
-            </div>
+        <nav class="nav" aria-label="Navigation">
+            <button class="nav-item active" data-view="live"><span class="ms">sensors</span><span class="lbl">En direct</span><span class="nav-count green" id="cnt-live"></span></button>
+            <button class="nav-item" data-view="requests"><span class="ms">person_add</span><span class="lbl">Demandes d'accès</span><span class="nav-count red" id="cnt-req"></span></button>
+            <button class="nav-item" data-view="users"><span class="ms">group</span><span class="lbl">Utilisateurs</span><span class="nav-count" id="cnt-users" style="color:var(--text2)"></span></button>
+            <div class="nav-sep"></div>
+            <button class="nav-item" data-view="system"><span class="ms">build</span><span class="lbl">Maintenance &amp; version</span><span class="nav-count amber" id="cnt-sys"></span></button>
+            <div class="nav-foot">Les changements s'appliquent en direct chez les utilisateurs.</div>
+        </nav>
 
-            <div class="nav-item" onclick="showSection('live')">
-                <span class="live-dot" style="margin:0 3px"></span>
-                En direct
-                <span class="badge live" id="badge-live">0</span>
-            </div>
+        <main>
+            <div class="panel">
 
-            <div class="sidebar-footer">
-                <div class="admin-info">
-                    <div class="admin-avatar" id="admin-avatar">A</div>
-                    <div>
-                        <div class="admin-name" id="admin-name">Admin</div>
-                        <div class="admin-role">// ADMIN</div>
+                <!-- ═══ EN DIRECT ═══ -->
+                <section class="view show" id="view-live">
+                    <div class="page-head">
+                        <div>
+                            <div class="page-title">En direct</div>
+                            <div class="page-sub">Qui utilise l'app en ce moment, sur quel menu et depuis quand.</div>
+                        </div>
+                        <button class="btn btn-tonal" onclick="openMessage('*')"><span class="ms">campaign</span>Message à tous les connectés</button>
                     </div>
-                </div>
-                <button class="btn-signout" onclick="adminSignOut()">Déconnexion</button>
-            </div>
-        </aside>
+                    <div class="kpis">
+                        <div class="kpi"><div class="kpi-ic ic-green"><span class="ms" style="font-size:14px">circle</span></div><div><div class="kpi-v" id="k-online">—</div><div class="kpi-l">En ligne</div></div></div>
+                        <div class="kpi"><div class="kpi-ic ic-amber"><span class="ms">visibility_off</span></div><div><div class="kpi-v" id="k-away">—</div><div class="kpi-l">Absents (onglet caché)</div></div></div>
+                        <div class="kpi"><div class="kpi-ic ic-blue"><span class="ms">today</span></div><div><div class="kpi-v" id="k-today">—</div><div class="kpi-l">Vus aujourd'hui</div></div></div>
+                        <div class="kpi"><div class="kpi-ic ic-grey"><span class="ms">person_off</span></div><div><div class="kpi-v" id="k-never">—</div><div class="kpi-l">Jamais connectés</div></div></div>
+                    </div>
+                    <div class="card">
+                        <div class="card-head" style="padding-bottom:12px"><div class="card-title">Utilisateurs</div></div>
+                        <div class="toolbar">
+                            <label class="search"><span class="ms" style="color:var(--text2)">search</span><input id="live-q" placeholder="Rechercher un nom, un email, un menu…" oninput="renderLive()"></label>
+                            <button class="chip on" data-lf="all">Tous <span class="n" id="lf-all"></span></button>
+                            <button class="chip" data-lf="online">En ligne <span class="n" id="lf-online"></span></button>
+                            <button class="chip" data-lf="offline">Hors ligne <span class="n" id="lf-offline"></span></button>
+                            <button class="chip" data-lf="never">Jamais connectés <span class="n" id="lf-never"></span></button>
+                        </div>
+                        <div class="rows" id="live-list"><div class="skel"></div><div class="skel"></div><div class="skel"></div></div>
+                    </div>
+                </section>
 
-        <!-- Main -->
-        <main class="main">
-
-            <!-- Header -->
-            <div class="page-header">
-                <div>
-                    <div class="page-title" id="page-title">// demandes_acces</div>
-                    <div class="page-sub" id="page-sub">Gérer les demandes d'accès en attente</div>
-                </div>
-                <div class="last-refresh" id="last-refresh">—</div>
-            </div>
-
-            <!-- Stats -->
-            <div class="stats-row">
-                <div class="stat-card">
-                    <div class="stat-label">En attente</div>
-                    <div class="stat-value yellow" id="stat-pending">—</div>
-                </div>
-                <div class="stat-card">
-                    <div class="stat-label">Approuvés</div>
-                    <div class="stat-value green" id="stat-approved">—</div>
-                </div>
-                <div class="stat-card">
-                    <div class="stat-label">Total demandes</div>
-                    <div class="stat-value blue" id="stat-total">—</div>
-                </div>
-            </div>
-
-            <!-- Section: Demandes -->
-            <div id="section-requests">
-
-                <div class="section">
-                    <div class="section-header">
-                        <div class="section-title pending">En attente d'approbation</div>
+                <!-- ═══ DEMANDES ═══ -->
+                <section class="view" id="view-requests">
+                    <div class="page-head">
+                        <div>
+                            <div class="page-title">Demandes d'accès</div>
+                            <div class="page-sub">Les personnes qui ont demandé à utiliser l'app.</div>
+                        </div>
+                    </div>
+                    <div class="kpis" style="grid-template-columns:repeat(3,1fr)">
+                        <div class="kpi"><div class="kpi-ic ic-red"><span class="ms">hourglass_top</span></div><div><div class="kpi-v" id="k-pending">—</div><div class="kpi-l">En attente</div></div></div>
+                        <div class="kpi"><div class="kpi-ic ic-green"><span class="ms">verified_user</span></div><div><div class="kpi-v" id="k-approved">—</div><div class="kpi-l">Approuvées</div></div></div>
+                        <div class="kpi"><div class="kpi-ic ic-blue"><span class="ms">inbox</span></div><div><div class="kpi-v" id="k-total">—</div><div class="kpi-l">Total des demandes</div></div></div>
+                    </div>
+                    <div class="card">
                         <div class="tabs">
-                            <div class="tab active" onclick="filterRequests('pending', this)">En attente</div>
-                            <div class="tab" onclick="filterRequests('all', this)">Toutes</div>
+                            <button class="tab on" data-rf="pending">En attente <span class="tag red" id="rf-pending" style="display:none"></span></button>
+                            <button class="tab" data-rf="approved">Approuvées</button>
+                            <button class="tab" data-rf="rejected">Refusées / révoquées</button>
+                            <button class="tab" data-rf="all">Toutes</button>
                         </div>
+                        <div class="rows" id="req-list" style="padding-top:6px"><div class="skel"></div><div class="skel"></div></div>
                     </div>
-                    <div id="requests-list">
-                        <div class="loading-row">
-                            <div class="spinner"></div> Chargement…
-                        </div>
-                    </div>
-                </div>
+                </section>
 
-            </div>
-
-            <!-- Section: Users actifs -->
-            <div id="section-users" style="display:none">
-                <div class="section">
-                    <div class="section-header">
-                        <div class="section-title approved">Utilisateurs autorisés</div>
-                    </div>
-                    <!-- Autoriser directement un email (sans demande d'accès) -->
-                    <form class="preapprove" onsubmit="preApprove(event)">
-                        <div class="preapprove-text">
-                            <b>Autoriser directement</b>
-                            <span>La personne se connecte avec ce compte Google et entre dans l'app sans passer par la demande d'accès.</span>
+                <!-- ═══ UTILISATEURS ═══ -->
+                <section class="view" id="view-users">
+                    <div class="page-head">
+                        <div>
+                            <div class="page-title">Utilisateurs</div>
+                            <div class="page-sub">Comptes autorisés et leur rôle dans l'app.</div>
                         </div>
-                        <div class="preapprove-row">
-                            <input id="preapprove-email" type="email" required placeholder="prenom.nom@exemple.com" autocomplete="off" aria-label="Email à autoriser">
-                            <select id="preapprove-role" class="role-sel editor" onchange="this.className='role-sel '+this.value" title="Rôle">
-                                <option value="viewer">👁 Lecture seule</option>
-                                <option value="editor" selected>✏️ Éditeur</option>
-                                <option value="admin">★ Admin</option>
+                    </div>
+                    <div class="card">
+                        <div class="card-head"><div class="card-title"><span class="ms" style="color:#1a73e8">person_add</span>Autoriser un email</div></div>
+                        <form class="pre" onsubmit="preApprove(event)">
+                            <div class="pre-txt"><b>Sans demande d'accès</b>La personne se connecte avec ce compte Google et entre directement dans l'app.</div>
+                            <input class="field" id="pre-mail" type="email" required placeholder="prenom.nom@exemple.com" autocomplete="off" aria-label="Email à autoriser">
+                            <select class="role-sel editor" id="pre-role" onchange="this.className='role-sel '+this.value" aria-label="Rôle">
+                                <option value="viewer">Lecture seule</option>
+                                <option value="editor" selected>Éditeur</option>
+                                <option value="admin">Admin</option>
                             </select>
-                            <button type="submit" class="btn-approve">✓ Autoriser</button>
-                        </div>
-                    </form>
-                    <div id="users-list">
-                        <div class="loading-row">
-                            <div class="spinner"></div> Chargement…
+                            <button class="btn btn-fill" type="submit"><span class="ms">check</span>Autoriser</button>
+                        </form>
+                        <div class="note" style="padding:10px 20px 18px;display:flex;gap:18px;flex-wrap:wrap">
+                            <span><span class="tag amber">Lecture seule</span> consulte, ne modifie rien</span>
+                            <span><span class="tag blue">Éditeur</span> modifie les lignes · pas d'import, de suppression ni de gestion des menus</span>
+                            <span><span class="tag green">Admin</span> tous les droits dans l'app</span>
                         </div>
                     </div>
-                </div>
-            </div>
+                    <div class="card">
+                        <div class="card-head" style="padding-bottom:12px"><div class="card-title">Comptes autorisés <span class="tag grey" id="users-n">—</span></div></div>
+                        <div class="toolbar">
+                            <label class="search"><span class="ms" style="color:var(--text2)">search</span><input id="users-q" placeholder="Rechercher un nom ou un email…" oninput="renderUsers()"></label>
+                            <button class="chip on" data-uf="all">Tous</button>
+                            <button class="chip" data-uf="viewer">Lecture seule</button>
+                            <button class="chip" data-uf="editor">Éditeurs</button>
+                            <button class="chip" data-uf="admin">Admins</button>
+                        </div>
+                        <div class="rows" id="users-list"><div class="skel"></div><div class="skel"></div></div>
+                    </div>
+                </section>
 
-            <!-- Section: En direct -->
-            <div id="section-live" style="display:none">
-                <div class="live-stats">
-                    <div class="stat-card"><div class="stat-label">En ligne</div><div class="stat-value green" id="live-online">—</div></div>
-                    <div class="stat-card"><div class="stat-label">Absents (onglet caché)</div><div class="stat-value yellow" id="live-away">—</div></div>
-                    <div class="stat-card"><div class="stat-label">Vus aujourd'hui</div><div class="stat-value blue" id="live-today">—</div></div>
-                    <div class="stat-card"><div class="stat-label">Jamais connectés</div><div class="stat-value" id="live-never" style="color:var(--text-muted)">—</div></div>
-                </div>
-                <div class="ctl-grid">
-                    <div class="ctl-box" id="maint-box">
-                        <div class="ctl-title">
-                            <span>🛠 Mode maintenance <span id="maint-state" class="ver-tag ok">désactivé</span></span>
-                            <label class="switch" title="Activer / désactiver"><input type="checkbox" id="maint-toggle" onchange="toggleMaintenance(this.checked)"><span></span></label>
-                        </div>
-                        <div class="ctl-row">
-                            <input id="maint-msg" placeholder="Message affiché (ex. : Mise à jour en cours, merci de patienter)">
-                            <select id="maint-dur" title="Retour prévu">
-                                <option value="15">15 min</option><option value="30" selected>30 min</option>
-                                <option value="60">1 h</option><option value="120">2 h</option><option value="0">Sans heure</option>
-                            </select>
-                        </div>
-                        <div class="ctl-note" id="maint-note">Bloque l'app pour tout le monde sauf les admins. À la fin, l'app se recharge toute seule chez chacun.</div>
-                    </div>
-                    <div class="ctl-box">
-                        <div class="ctl-title"><span>🔄 Version de l'app</span><span id="ver-online" class="ver-tag ok">—</span></div>
-                        <div class="ctl-note" id="ver-note">Comparaison avec la version en ligne…</div>
-                        <div class="ctl-row">
-                            <button class="btn-mini" id="ver-force" onclick="forceUpdateStale()" disabled>↻ Forcer la mise à jour des connectés en retard</button>
-                            <button class="btn-mini" onclick="loadLiveBuild(true)" title="Relire la version en ligne">⟳</button>
+                <!-- ═══ MAINTENANCE & VERSION ═══ -->
+                <section class="view" id="view-system">
+                    <div class="page-head">
+                        <div>
+                            <div class="page-title">Maintenance &amp; version</div>
+                            <div class="page-sub">Bloquer l'app pendant une mise à jour et vérifier que tout le monde est à jour.</div>
                         </div>
                     </div>
-                </div>
-                <div class="section">
-                    <div class="section-header">
-                        <div class="section-title approved">Qui utilise l'app</div>
-                        <button class="btn-mini" onclick="openLiveMessage('*')">📣 Message à tous les connectés</button>
-                    </div>
-                    <div class="live-toolbar">
-                        <input id="live-search" placeholder="Rechercher un nom, un email, un menu…" oninput="renderLive()">
-                        <button class="live-chip active" data-f="all" onclick="setLiveFilter('all',this)">Tous</button>
-                        <button class="live-chip" data-f="online" onclick="setLiveFilter('online',this)">En ligne</button>
-                        <button class="live-chip" data-f="offline" onclick="setLiveFilter('offline',this)">Hors ligne</button>
-                        <button class="live-chip" data-f="never" onclick="setLiveFilter('never',this)">Jamais connectés</button>
-                    </div>
-                    <div id="live-list"><div class="loading-row"><div class="spinner"></div> Connexion au direct…</div></div>
-                </div>
-            </div>
+                    <div class="ctl-grid">
+                        <div class="ctl" id="maint-box">
+                            <div class="ctl-head">
+                                <div class="kpi-ic ic-amber"><span class="ms">construction</span></div>
+                                <div class="t"><b>Mode maintenance <span class="tag grey" id="maint-state">désactivé</span></b><span id="maint-sub">Les utilisateurs utilisent l'app normalement.</span></div>
+                                <label class="switch" title="Activer / désactiver"><input type="checkbox" id="maint-toggle" onchange="toggleMaintenance(this.checked)"><span class="tr"></span><span class="th"></span></label>
+                            </div>
+                            <div>
+                                <label class="fl" for="maint-msg">Message affiché aux utilisateurs</label>
+                                <textarea id="maint-msg" placeholder="Ex. : Mise à jour des menus Ordering et Pre Shipment, merci de patienter."></textarea>
+                            </div>
+                            <div>
+                                <label class="fl">Retour prévu dans</label>
+                                <div class="seg" id="maint-dur">
+                                    <button type="button" data-min="15">15 min</button><button type="button" data-min="30" class="on">30 min</button>
+                                    <button type="button" data-min="60">1 h</button><button type="button" data-min="120">2 h</button><button type="button" data-min="0">Sans heure</button>
+                                </div>
+                            </div>
+                            <div class="note" id="maint-note">Pendant la maintenance, tout le monde sauf les admins voit une page d'attente : télécharger les données en Excel pour travailler hors ligne, consulter l'app en lecture seule, ou être prévenu à la fin. Quand vous désactivez, l'app se recharge toute seule chez chacun.</div>
+                        </div>
 
+                        <div class="ctl">
+                            <div class="ctl-head">
+                                <div class="kpi-ic ic-blue"><span class="ms">system_update</span></div>
+                                <div class="t"><b>Version de l'app</b><span id="ver-online">Lecture de la version en ligne…</span></div>
+                                <button class="btn-icon" onclick="loadLiveBuild(true)" title="Relire la version en ligne"><span class="ms">refresh</span></button>
+                            </div>
+                            <div class="ver-bar" id="ver-bar"></div>
+                            <div class="note" id="ver-note">—</div>
+                            <div><button class="btn btn-fill" id="ver-force" onclick="forceUpdateStale()" disabled><span class="ms">sync</span>Forcer la mise à jour</button></div>
+                            <div class="rows" id="ver-list" style="margin:0 -20px -20px"></div>
+                        </div>
+                    </div>
+                </section>
+
+            </div>
         </main>
     </div>
 
-    <!-- Toast -->
-    <div class="toast" id="toast"></div>
+    <!-- Menu du compte -->
+    <div class="me-menu" id="me-menu" role="dialog" aria-label="Compte">
+        <div class="me-mail" id="me-mail">—</div>
+        <span class="av" id="me-av2" style="background:#1a73e8">A</span>
+        <div class="me-hi" id="me-hi">Bonjour !</div>
+        <div class="me-role"><span class="ms" style="font-size:16px">shield_person</span>Administrateur</div>
+        <button class="me-out" onclick="adminSignOut()"><span class="ms">logout</span>Se déconnecter</button>
+    </div>
+
+    <!-- Snackbar -->
+    <div class="snack" id="snack" role="status"><span class="ms" id="snack-ic">check_circle</span><span id="snack-txt"></span></div>
 
     <!-- Firebase SDK -->
-    <script data-cfasync="false" src="/cdn-cgi/scripts/5c5dd728/cloudflare-static/email-decode.min.js"></script>
     <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-auth-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-firestore-compat.js"></script>
 
     <script>
         const ADMIN_EMAIL = "mcformation1@gmail.com";
-
         const firebaseConfig = {
             apiKey: "AIzaSyDYJbYbux0k8yY5OknmxOpw_DwrP7VKVp8",
             authDomain: "aw27-checkers.firebaseapp.com",
@@ -1036,366 +535,25 @@
             messagingSenderId: "122592404616",
             appId: "1:122592404616:web:499d21cd64baf6bdea6b3d"
         };
-
         firebase.initializeApp(firebaseConfig);
         const auth = firebase.auth();
         const db = firebase.firestore();
-        // Réseaux d'entreprise / proxy : bascule auto en « long polling » si la connexion temps réel est bloquée
-        // (sinon les lectures Firestore peuvent rester bloquées sur « Chargement… » sans erreur)
+        // Réseau d'entreprise / proxy : bascule auto en « long polling » si le temps réel est bloqué
         try { db.settings({ experimentalAutoDetectLongPolling: true, merge: true }); } catch (e) { console.warn(e); }
-
-        // Lecture Firestore avec délai max : jamais de chargement infini
-        function withTimeout(promise, ms) {
-            return Promise.race([promise, new Promise((_, rej) =>
-                setTimeout(() => rej(Object.assign(new Error("Délai dépassé"), { code: "timeout" })), ms))]);
-        }
-        // Message d'erreur clair selon la cause
-        function loadErrorHTML(err, retry) {
-            const code = (err && err.code) || "";
-            const why = code === "permission-denied"
-                ? "Firestore refuse la lecture : les règles de sécurité ne donnent pas l'accès à ce compte admin (ou elles ont expiré). Vérifie l'onglet <b>Règles</b> de Firestore dans la console Firebase."
-                : code === "timeout" || code === "unavailable" || code === "deadline-exceeded"
-                ? "Le serveur Firestore ne répond pas. Vérifie la connexion internet, désactive un éventuel bloqueur de publicité pour cette page, ou essaie un autre réseau (le réseau de l'entreprise peut bloquer Firestore)."
-                : code === "failed-precondition"
-                ? "Un index Firestore est nécessaire. Ouvre la console du navigateur (F12) : le lien pour le créer y est affiché."
-                : "Erreur inattendue : " + ((err && err.message) || err);
-            return `<div class="empty" style="text-align:left;line-height:1.6">
-                <b style="color:var(--red)">// erreur de chargement${code ? " (" + code + ")" : ""}</b><br>${why}<br>
-                <button class="btn-approve" style="margin-top:.6rem" onclick="${retry}()">↻ Réessayer</button></div>`;
-        }
         const provider = new firebase.auth.GoogleAuthProvider();
         provider.setCustomParameters({ prompt: "select_account" });
 
-        let allRequests = [];
-        let currentFilter = "pending";
-        let adminGasUrl = null;
-
-        // ── Auth ──────────────────────────────────────────────────────
-        async function adminLogin() {
-            const btn = document.getElementById("btn-admin-login");
-            btn.disabled = true; btn.textContent = "Connexion…";
-            try {
-                const result = await auth.signInWithPopup(provider);
-                if (result.user.email !== ADMIN_EMAIL) {
-                    await auth.signOut();
-                    document.getElementById("gate-error").style.display = "block";
-                    btn.disabled = false;
-                    btn.innerHTML = `<svg width="16" height="16" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z" fill="#4285F4"/><path d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z" fill="#34A853"/><path d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z" fill="#FBBC05"/><path d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z" fill="#EA4335"/></svg> Se connecter avec Google`;
-                }
-                // onAuthStateChanged prend le relais
-            } catch (err) {
-                console.error(err);
-                btn.disabled = false;
-                btn.textContent = "Réessayer";
-            }
-        }
-
-        auth.onAuthStateChanged(async (user) => {
-            if (user && user.email === ADMIN_EMAIL) {
-                // Récupérer l'URL GAS de l'admin
-                try {
-                    const adminDoc = await db.collection("users").doc(user.uid).get();
-                    if (adminDoc.exists && adminDoc.data().gasUrl) {
-                        adminGasUrl = adminDoc.data().gasUrl;
-                    }
-                } catch (e) { console.warn("Admin GAS URL fetch failed", e); }
-
-                // Afficher l'app
-                document.getElementById("auth-gate").style.display = "none";
-                document.getElementById("app").style.display = "flex";
-
-                // Infos admin
-                const nameEl = document.getElementById("admin-name");
-                const avatarEl = document.getElementById("admin-avatar");
-                if (nameEl) nameEl.textContent = user.displayName || user.email;
-                if (avatarEl) {
-                    if (user.photoURL) {
-                        avatarEl.innerHTML = `<img src="${user.photoURL}" alt="" data-avatar data-name="${(user.displayName || user.email || "").replace(/"/g, "&quot;")}" referrerpolicy="no-referrer"/>`;
-                    } else {
-                        avatarEl.textContent = (user.displayName || user.email)[0].toUpperCase();
-                    }
-                }
-
-                await loadData();
-                startLive();
-            }
-        });
-
-        async function adminSignOut() {
-            await auth.signOut();
-            document.getElementById("auth-gate").style.display = "flex";
-            document.getElementById("app").style.display = "none";
-        }
-
-        // ── Navigation ────────────────────────────────────────────────
-        function showSection(name) {
-            const secs = { requests: "section-requests", users: "section-users", live: "section-live" };
-            Object.entries(secs).forEach(([k, id]) => {
-                const el = document.getElementById(id);
-                el.style.display = k === name ? "flex" : "none";
-                if (k === name) { el.style.flexDirection = "column"; el.style.gap = "1rem"; }
-            });
-            const order = ["requests", "users", "live"];
-            document.querySelectorAll(".nav-item").forEach((el, i) => el.classList.toggle("active", order[i] === name));
-            // Les compteurs « demandes » ne concernent pas la vue En direct
-            document.querySelector(".stats-row").style.display = name === "live" ? "none" : "";
-
-            if (name === "requests") {
-                document.getElementById("page-title").textContent = "// demandes_acces";
-                document.getElementById("page-sub").textContent = "Gérer les demandes d'accès en attente";
-            } else if (name === "users") {
-                document.getElementById("page-title").textContent = "// utilisateurs_actifs";
-                document.getElementById("page-sub").textContent = "Comptes ayant accès à l'application";
-                loadUsers();
-            } else {
-                document.getElementById("page-title").textContent = "// en_direct";
-                document.getElementById("page-sub").textContent = "Qui utilise l'app en ce moment, sur quel menu, depuis quand";
-                renderLive();
-            }
-        }
-
-        // ── Charger les données ───────────────────────────────────────
-        async function loadData() {
-            document.getElementById("last-refresh").textContent =
-                "Actualisé à " + new Date().toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
-
-            const list = document.getElementById("requests-list");
-            let snapshot;
-            try {
-                // Pas d'orderBy côté serveur : les demandes sans date ne disparaissent plus, tri fait ici
-                snapshot = await withTimeout(db.collection("access_requests").get(), 15000);
-            } catch (err) {
-                console.error("[Admin] Chargement des demandes :", err);
-                ["stat-pending", "stat-approved", "stat-total"].forEach(id => {
-                    const el = document.getElementById(id); if (el) el.textContent = "—";
-                });
-                if (list) list.innerHTML = loadErrorHTML(err, "loadData");
-                return;
-            }
-
-            allRequests = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }))
-                .sort((a, b) => ((b.requestedAt && b.requestedAt.seconds) || 0) - ((a.requestedAt && a.requestedAt.seconds) || 0));
-
-            // Stats
-            const pending = allRequests.filter(r => r.status === "pending").length;
-            const approved = allRequests.filter(r => r.status === "approved").length;
-
-            document.getElementById("stat-pending").textContent = pending;
-            document.getElementById("stat-approved").textContent = approved;
-            document.getElementById("stat-total").textContent = allRequests.length;
-
-            // Badge nav
-            const badge = document.getElementById("badge-requests");
-            badge.textContent = pending;
-            badge.classList.toggle("visible", pending > 0);
-
-            renderRequests();
-        }
-
-        // ── Filtrer ───────────────────────────────────────────────────
-        function filterRequests(filter, el) {
-            currentFilter = filter;
-            document.querySelectorAll(".tab").forEach(t => t.classList.remove("active"));
-            el.classList.add("active");
-            renderRequests();
-        }
-
-        // ── Render demandes ───────────────────────────────────────────
-        function renderRequests() {
-            const list = document.getElementById("requests-list");
-            const filtered = currentFilter === "all"
-                ? allRequests
-                : allRequests.filter(r => r.status === currentFilter);
-
-            if (filtered.length === 0) {
-                list.innerHTML = `<div class="empty">// aucune demande ${currentFilter === "pending" ? "en attente" : ""}</div>`;
-                return;
-            }
-
-            list.innerHTML = filtered.map(req => {
-                const initials = (req.name || req.email || "?")[0].toUpperCase();
-                const date = req.requestedAt
-                    ? new Date(req.requestedAt.seconds * 1000).toLocaleDateString("fr-FR", { day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" })
-                    : "—";
-                const reasonHtml = req.reason
-                    ? `<div class="req-reason">"${req.reason}"</div>`
-                    : "";
-                const avatarHtml = req.photo
-                    ? `<img src="${req.photo}" alt="" data-avatar data-name="${(req.name || req.email || "").replace(/"/g, "&quot;")}" referrerpolicy="no-referrer"/>`
-                    : initials;
-                const actionsHtml = req.status === "pending"
-                    ? `<button class="btn-approve" onclick="approveRequest('${req.email}')">✓ Approuver</button>
-               <button class="btn-reject"  onclick="rejectRequest('${req.email}')">✕ Refuser</button>`
-                    : req.status === "approved"
-                        ? `<span class="status-badge approved">approuvé</span>
-               <button class="btn-revoke" onclick="revokeRequest('${req.email}')">Révoquer</button>`
-                        : `<span class="status-badge rejected">refusé</span>
-               <button class="btn-approve" onclick="approveRequest('${req.email}')">↩ Ré-approuver</button>`;
-
-                return `
-        <div class="request-card ${req.status}" id="card-${req.email.replace(/[@.]/g, '-')}">
-            <div class="req-avatar">${avatarHtml}</div>
-            <div class="req-info">
-                <div class="req-name">${req.name || "—"}</div>
-                <div class="req-email">${req.email}</div>
-                ${reasonHtml}
-                <div class="req-meta">Demande le ${date}</div>
-            </div>
-            <div class="req-actions">${actionsHtml}</div>
-        </div>`;
-            }).join("");
-        }
-
-        // ── Approuver ─────────────────────────────────────────────────
-        async function approveRequest(email) {
-            try {
-                // Ajouter / mettre à jour la whitelist
-                const whitelistData = {
-                    status: "approved",
-                    approvedAt: firebase.firestore.FieldValue.serverTimestamp()
-                };
-                if (adminGasUrl) whitelistData.gasUrl = adminGasUrl;
-                // Rôle par défaut : Éditeur (on garde le rôle existant s'il y en a un)
-                try {
-                    const cur = await db.collection("whitelist").doc(email).get();
-                    if (!cur.exists || !cur.data().role) whitelistData.role = "editor";
-                } catch (_) { whitelistData.role = "editor"; }
-
-                await db.collection("whitelist").doc(email).set(whitelistData, { merge: true });
-
-                // Écraser le statut dans access_requests (y compris si "rejected")
-                await db.collection("access_requests").doc(email).set({
-                    status: "approved"
-                }, { merge: true });
-
-                showToast("✓ " + email + " approuvé", "success");
-                await loadData();
-            } catch (err) {
-                console.error(err);
-                showToast("Erreur lors de l'approbation", "error");
-            }
-        }
-
-        // ── Autoriser directement un email (sans demande d'accès) ─────
-        // Crée l'entrée « approved » dans la whitelist : à sa 1re connexion Google,
-        // la personne entre directement dans l'app (avec l'URL GAS de l'admin).
-        async function preApprove(ev) {
-            ev.preventDefault();
-            const input = document.getElementById("preapprove-email");
-            const email = String(input.value || "").trim().toLowerCase();
-            if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { showToast("Email invalide", "error"); return; }
-            try {
-                const whitelistData = {
-                    status: "approved",
-                    approvedAt: firebase.firestore.FieldValue.serverTimestamp(),
-                    addedDirectly: true,
-                    role: (document.getElementById("preapprove-role") || {}).value || "editor"
-                };
-                if (adminGasUrl) whitelistData.gasUrl = adminGasUrl;
-                await db.collection("whitelist").doc(email).set(whitelistData, { merge: true });
-                input.value = "";
-                showToast("✓ " + email + " autorisé — il peut se connecter", "success");
-                await loadData();
-            } catch (err) {
-                console.error(err);
-                showToast("Erreur : impossible d'autoriser cet email", "error");
-            }
-        }
-
-        // ── Refuser ───────────────────────────────────────────────────
-        async function rejectRequest(email) {
-            try {
-                await db.collection("access_requests").doc(email).update({ status: "rejected" });
-                // S'assurer qu'il n'est pas dans la whitelist
-                await db.collection("whitelist").doc(email).delete().catch(() => { });
-                showToast("✕ " + email + " refusé", "error");
-                await loadData();
-            } catch (err) {
-                console.error(err);
-                showToast("Erreur lors du refus", "error");
-            }
-        }
-
-        // ── Révoquer ──────────────────────────────────────────────────
-        async function revokeRequest(email) {
-            if (!confirm("Révoquer l'accès de " + email + " ?")) return;
-            try {
-                await db.collection("whitelist").doc(email).delete();
-                await db.collection("access_requests").doc(email).set({ status: "revoked" }, { merge: true });
-                showToast("Accès révoqué : " + email, "error");
-                await loadData();
-            } catch (err) {
-                console.error(err);
-                showToast("Erreur lors de la révocation", "error");
-            }
-        }
-
-        // ── Charger users actifs ──────────────────────────────────────
-        async function loadUsers() {
-            const list = document.getElementById("users-list");
-            list.innerHTML = `<div class="loading-row"><div class="spinner"></div> Chargement…</div>`;
-
-            try {
-                const snapshot = await withTimeout(db.collection("whitelist").get(), 15000);
-                const users = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }))
-                    .filter(u => u.status === "approved");
-
-                // Backfill gasUrl pour les utilisateurs existants
-                if (adminGasUrl) {
-                    users.forEach(u => {
-                        if (!u.gasUrl || u.gasUrl !== adminGasUrl) {
-                            db.collection("whitelist").doc(u.id).update({ gasUrl: adminGasUrl })
-                                .catch(e => console.warn("Backfill failed", e));
-                        }
-                    });
-                }
-
-                document.getElementById("stat-approved").textContent = users.length;
-
-                if (users.length === 0) {
-                    list.innerHTML = `<div class="empty">// aucun utilisateur approuvé</div>`;
-                    return;
-                }
-
-                list.innerHTML = users.map(u => {
-                    const initials = (u.id || "?")[0].toUpperCase();
-                    const date = u.approvedAt
-                        ? new Date(u.approvedAt.seconds * 1000).toLocaleDateString("fr-FR")
-                        : "—";
-                    return `
-            <div class="request-card approved">
-                <div class="req-avatar">${initials}</div>
-                <div class="req-info">
-                    <div class="req-email">${u.id}</div>
-                    <div class="req-meta">Approuvé le ${date}</div>
-                </div>
-                <div class="req-actions">
-                    ${u.id === ADMIN_EMAIL ? `<span class="status-badge approved">propriétaire</span>` : roleSelectHTML(u.id, u.role)}
-                    <button class="btn-revoke" onclick="revokeRequest('${u.id}')">Révoquer</button>
-                </div>
-            </div>`;
-                }).join("");
-
-            } catch (err) {
-                console.error("[Admin] Chargement des utilisateurs :", err);
-                list.innerHTML = loadErrorHTML(err, "loadUsers");
-            }
-        }
-
-        // ══════════════════════════════════════════════════════════
-        //  EN DIRECT — présence des utilisateurs (Firestore « presence »)
-        // ══════════════════════════════════════════════════════════
-        const ONLINE_MS = 75 * 1000;          // pas de signal depuis 75 s → hors ligne
-        let livePresence = {}, liveWhitelist = {}, liveFilter = "all", liveStarted = false;
-
+        // ── Outils ────────────────────────────────────────────────────
+        const $ = id => document.getElementById(id);
         const esc = v => String(v ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-        const msOf = p => (p.lastSeen && p.lastSeen.toMillis) ? p.lastSeen.toMillis() : (p.lastSeenMs || 0);
-
-        function liveStatus(p) {
-            if (!p) return "never";
-            const fresh = Date.now() - msOf(p) < ONLINE_MS;
-            if (!fresh || p.state === "offline") return "offline";
-            return p.state === "away" ? "away" : "online";
+        const norm = s => String(s || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
+        const tsMs = t => !t ? 0 : t.toMillis ? t.toMillis() : t.seconds ? t.seconds * 1000 : +t || 0;
+        const fmtDate = ms => ms ? new Date(ms).toLocaleDateString("fr-FR", { day: "2-digit", month: "short", year: "numeric" }) : "—";
+        const fmtDateTime = ms => ms ? new Date(ms).toLocaleString("fr-FR", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" }) : "—";
+        const hm = ms => new Date(ms).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
+        function withTimeout(promise, ms) {
+            return Promise.race([promise, new Promise((_, rej) =>
+                setTimeout(() => rej(Object.assign(new Error("Délai dépassé"), { code: "timeout" })), ms))]);
         }
         function ago(ms) {
             if (!ms) return "—";
@@ -1409,103 +567,592 @@
             const m = Math.max(0, Math.round((Date.now() - ms) / 60000));
             return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, "0")}`;
         }
-
-        function startLive() {
-            if (liveStarted) return; liveStarted = true;
-            db.collection("presence").onSnapshot(snap => {
-                livePresence = {};
-                snap.forEach(d => livePresence[d.id] = d.data());
-                renderLive();
-            }, err => {
-                console.error("[Admin] presence :", err);
-                const l = document.getElementById("live-list");
-                if (l) l.innerHTML = loadErrorHTML(err, "renderLive");
-            });
-            db.collection("whitelist").onSnapshot(snap => {
-                liveWhitelist = {};
-                snap.forEach(d => { if (d.data().status === "approved") liveWhitelist[d.id] = d.data(); });
-                renderLive();
-            }, err => console.warn("[Admin] whitelist live :", err));
-            setInterval(renderLive, 15000);   // met à jour « il y a … » et les états expirés
-
-            // Maintenance (temps réel)
-            db.collection("settings").doc("app").onSnapshot(doc => {
-                liveMaint = (doc.exists && doc.data().maintenance) || null;
-                renderMaintBox();
-            }, err => console.warn("[Admin] settings :", err));
-
-            // Version en ligne (relue toutes les 5 min)
-            loadLiveBuild();
-            setInterval(loadLiveBuild, 5 * 60 * 1000);
-
-            // Nouvelles demandes d'accès → notification + liste à jour
-            try { if ("Notification" in window && Notification.permission === "default") Notification.requestPermission(); } catch (_) {}
-            let seen = null;
-            db.collection("access_requests").onSnapshot(snap => {
-                const pend = snap.docs.filter(d => d.data().status === "pending");
-                if (seen) pend.filter(d => !seen.has(d.id)).forEach(d => notifyRequest(d.id, d.data()));
-                seen = new Set(pend.map(d => d.id));
-                document.title = (pend.length ? `(${pend.length}) ` : "") + "ORCHESTRA – Admin";
-                loadData();
-            }, err => console.warn("[Admin] demandes live :", err));
+        const AV_COLORS = ["#1a73e8", "#d93025", "#188038", "#e37400", "#9334e6", "#007b83", "#c5221f", "#b06000"];
+        function avatar(name, photo, cls = "") {
+            const n = String(name || "?");
+            const col = AV_COLORS[[...n].reduce((a, c) => a + c.charCodeAt(0), 0) % AV_COLORS.length];
+            const ini = esc(n.trim()[0] ? n.trim()[0].toUpperCase() : "?");
+            return photo
+                ? `<span class="av ${cls}" style="background:${col}"><img src="${esc(photo)}" alt="" data-avatar data-name="${esc(n)}" referrerpolicy="no-referrer"/></span>`
+                : `<span class="av ${cls}" style="background:${col}">${ini}</span>`;
+        }
+        function errorHTML(err) {
+            const code = (err && err.code) || "";
+            const why = code === "permission-denied"
+                ? "Firestore refuse la lecture : vérifiez l'onglet <b>Règles</b> de Firestore dans la console Firebase."
+                : code === "timeout" || code === "unavailable" || code === "deadline-exceeded"
+                    ? "Le serveur Firestore ne répond pas. Vérifiez la connexion, désactivez un bloqueur de publicité pour cette page, ou essayez un autre réseau."
+                    : "Erreur inattendue : " + esc((err && err.message) || err);
+            return `<div class="empty-err"><b>Erreur de chargement${code ? " (" + esc(code) + ")" : ""}</b><br>${why}
+                <div style="margin-top:10px"><button class="btn btn-out btn-sm" onclick="location.reload()"><span class="ms">refresh</span>Recharger</button></div></div>`;
         }
 
-        // ── Rôles ─────────────────────────────────────────────────────
-        const ROLE_LABEL = { viewer: "👁 Lecture seule", editor: "✏️ Éditeur", admin: "★ Admin" };
+        // ── Icônes Material (SVG intégrés : rien à télécharger) ───────
+        const WRENCH = "M22.7 19l-9.1-9.1c.9-2.3.4-5-1.5-6.9-2-2-5-2.4-7.4-1.3L9 6 6 9 1.6 4.7C.4 7.1.9 10.1 2.9 12.1c1.9 1.9 4.6 2.4 6.9 1.5l9.1 9.1c.4.4 1 .4 1.4 0l2.3-2.3c.5-.4.5-1.1.1-1.4z";
+        const SHIELD = "M12 1L3 5v6c0 5.55 3.84 10.74 9 12 5.16-1.26 9-6.45 9-12V5l-9-4zm-2 16l-4-4 1.41-1.41L10 14.17l6.59-6.59L18 9l-8 8z";
+        const SEARCH = "M15.5 14h-.79l-.28-.27C15.41 12.59 16 11.11 16 9.5 16 5.91 13.09 3 9.5 3S3 5.91 3 9.5 5.91 16 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z";
+        const PERSON_OFF = "M8.65 5.82C9.36 4.72 10.6 4 12 4c2.21 0 4 1.79 4 4 0 1.4-.72 2.64-1.82 3.35L8.65 5.82zM20 17.17c-.02-1.1-.63-2.11-1.61-2.62-.54-.28-1.13-.54-1.77-.76L20 17.17zm1.19 4.02L2.81 2.81 1.39 4.22l8.89 8.89c-1.81.23-3.39.79-4.67 1.45C4.61 15.07 4 16.1 4 17.22V20h13.17l2.61 2.61 1.41-1.42z";
+        const ICONS = {
+            sensors: "M12 11c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2zm6 2c0-3.31-2.69-6-6-6s-6 2.69-6 6c0 2.22 1.21 4.15 3 5.19l1-1.74c-1.19-.7-2-1.97-2-3.45 0-2.21 1.79-4 4-4s4 1.79 4 4c0 1.48-.81 2.75-2 3.45l1 1.74c1.79-1.04 3-2.97 3-5.19zM12 3C6.48 3 2 7.48 2 13c0 3.7 2.01 6.92 4.99 8.65l1-1.73C5.61 18.53 4 15.96 4 13c0-4.42 3.58-8 8-8s8 3.58 8 8c0 2.96-1.61 5.53-4 6.92l1 1.73c2.99-1.73 5-4.95 5-8.65 0-5.52-4.48-10-10-10z",
+            person_add: "M15 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm-9-2V7H4v3H1v2h3v3h2v-3h3v-2H6zm9 4c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z",
+            group: "M16 11c1.66 0 2.99-1.34 2.99-3S17.66 5 16 5c-1.66 0-3 1.34-3 3s1.34 3 3 3zm-8 0c1.66 0 2.99-1.34 2.99-3S9.66 5 8 5C6.34 5 5 6.34 5 8s1.34 3 3 3zm0 2c-2.33 0-7 1.17-7 3.5V19h14v-2.5c0-2.33-4.67-3.5-7-3.5zm8 0c-.29 0-.62.02-.97.05 1.16.84 1.97 1.97 1.97 3.45V19h6v-2.5c0-2.33-4.67-3.5-7-3.5z",
+            build: WRENCH, construction: WRENCH,
+            open_in_new: "M19 19H5V5h7V3H5c-1.11 0-2 .9-2 2v14c0 1.1.89 2 2 2h14c1.1 0 2-.9 2-2v-7h-2v7zM14 3v2h3.59l-9.83 9.83 1.41 1.41L19 6.41V10h2V3h-7z",
+            campaign: "M18 11v2h4v-2h-4zm-2 6.61c.96.71 2.21 1.65 3.2 2.39.4-.53.8-1.07 1.2-1.6-.99-.74-2.24-1.68-3.2-2.4-.4.54-.8 1.08-1.2 1.61zM20.4 5.6c-.4-.53-.8-1.07-1.2-1.6-.99.74-2.24 1.68-3.2 2.4.4.53.8 1.07 1.2 1.6.96-.72 2.21-1.65 3.2-2.4zM4 9c-1.1 0-2 .9-2 2v2c0 1.1.9 2 2 2h1v4h2v-4h1l5 3V6L8 9H4zm11.5 3c0-1.33-.58-2.53-1.5-3.35v6.69c.92-.81 1.5-2.01 1.5-3.34z",
+            circle: "M12 2C6.47 2 2 6.47 2 12s4.47 10 10 10 10-4.47 10-10S17.53 2 12 2z",
+            visibility_off: "M12 7c2.76 0 5 2.24 5 5 0 .65-.13 1.26-.36 1.83l2.92 2.92c1.51-1.26 2.7-2.89 3.43-4.75-1.73-4.39-6-7.5-11-7.5-1.4 0-2.74.25-3.98.7l2.16 2.16C10.74 7.13 11.35 7 12 7zM2 4.27l2.28 2.28.46.46C3.08 8.3 1.78 10.02 1 12c1.73 4.39 6 7.5 11 7.5 1.55 0 3.03-.3 4.38-.84l.42.42L19.73 22 21 20.73 3.27 3 2 4.27zM7.53 9.8l1.55 1.55c-.05.21-.08.43-.08.65 0 1.66 1.34 3 3 3 .22 0 .44-.03.65-.08l1.55 1.55c-.67.33-1.41.53-2.2.53-2.76 0-5-2.24-5-5 0-.79.2-1.53.53-2.2zm4.31-.78l3.15 3.15.02-.16c0-1.66-1.34-3-3-3l-.17.01z",
+            today: "M19 3h-1V1h-2v2H8V1H6v2H5c-1.11 0-1.99.9-1.99 2L3 19c0 1.1.89 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm0 16H5V8h14v11zM7 10h5v5H7z",
+            person_off: PERSON_OFF, group_off: PERSON_OFF,
+            search: SEARCH, person_search: SEARCH,
+            chat: "M20 2H4c-1.1 0-1.99.9-1.99 2L2 22l4-4h14c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zM6 9h12v2H6V9zm8 5H6v-2h8v2zm4-6H6V6h12v2z",
+            refresh: "M17.65 6.35C16.2 4.9 14.21 4 12 4c-4.42 0-7.99 3.58-7.99 8s3.57 8 7.99 8c3.73 0 6.84-2.55 7.73-6h-2.08c-.82 2.33-3.04 4-5.65 4-3.31 0-6-2.69-6-6s2.69-6 6-6c1.66 0 3.14.69 4.22 1.78L13 11h7V4l-2.35 2.35z",
+            sync: "M12 4V1L8 5l4 4V6c3.31 0 6 2.69 6 6 0 1.01-.25 1.97-.7 2.8l1.46 1.46C19.54 15.03 20 13.57 20 12c0-4.42-3.58-8-8-8zm0 14c-3.31 0-6-2.69-6-6 0-1.01.25-1.97.7-2.8L5.24 7.74C4.46 8.97 4 10.43 4 12c0 4.42 3.58 8 8 8v3l4-4-4-4v3z",
+            logout: "M17 7l-1.41 1.41L18.17 11H8v2h10.17l-2.58 2.58L17 17l5-5zM4 5h8V3H4c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h8v-2H4V5z",
+            login: "M11 7L9.6 8.4l2.6 2.6H2v2h10.2l-2.6 2.6L11 17l5-5-5-5zm9 12h-8v2h8c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2h-8v2h8v14z",
+            warning: "M1 21h22L12 2 1 21zm12-3h-2v-2h2v2zm0-4h-2v-4h2v4z",
+            schedule: "M11.99 2C6.47 2 2 6.48 2 12s4.47 10 9.99 10C17.52 22 22 17.52 22 12S17.52 2 11.99 2zM12 20c-4.42 0-8-3.58-8-8s3.58-8 8-8 8 3.58 8 8-3.58 8-8 8zm.5-13H11v6l5.25 3.15.75-1.23-4.5-2.67z",
+            history: "M13 3c-4.97 0-9 4.03-9 9H1l3.89 3.89.07.14L9 12H6c0-3.87 3.13-7 7-7s7 3.13 7 7-3.13 7-7 7c-1.93 0-3.68-.79-4.94-2.06l-1.42 1.42C8.27 19.99 10.51 21 13 21c4.97 0 9-4.03 9-9s-4.03-9-9-9zm-1 5v5l4.28 2.54.72-1.21-3.5-2.08V8H12z",
+            timer: "M15 1H9v2h6V1zm-4 13h2V8h-2v6zm8.03-6.61l1.42-1.42c-.43-.51-.9-.99-1.41-1.41l-1.42 1.42C16.07 4.74 14.12 4 12 4c-4.97 0-9 4.03-9 9s4.02 9 9 9 9-4.03 9-9c0-2.12-.74-4.07-1.97-5.61zM12 20c-3.87 0-7-3.13-7-7s3.13-7 7-7 7 3.13 7 7-3.13 7-7 7z",
+            folder_open: "M20 6h-8l-2-2H4c-1.1 0-1.99.9-1.99 2L2 18c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V8c0-1.1-.9-2-2-2zm0 12H4V8h16v10z",
+            smartphone: "M17 1.01L7 1c-1.1 0-1.99.9-1.99 2v18c0 1.1.89 2 1.99 2h10c1.1 0 2-.9 2-2V3c0-1.1-.9-1.99-2-1.99zM17 19H7V5h10v14z",
+            computer: "M20 18c1.1 0 1.99-.9 1.99-2L22 6c0-1.1-.9-2-2-2H4c-1.1 0-2 .9-2 2v10c0 1.1.9 2 2 2H0v2h24v-2h-4zM4 6h16v10H4V6z",
+            task_alt: "M22 5.18L10.59 16.6l-4.24-4.24 1.41-1.41 2.83 2.83 10-10L22 5.18zm-2.21 5.04c.13.57.21 1.17.21 1.78 0 4.42-3.58 8-8 8s-8-3.58-8-8 3.58-8 8-8c1.58 0 3.04.46 4.28 1.25l1.44-1.44C16.1 2.67 14.13 2 12 2 6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10c0-1.19-.22-2.33-.6-3.39l-1.61 1.61z",
+            inbox: "M19 3H4.99c-1.11 0-1.98.89-1.98 2L3 19c0 1.1.88 2 1.99 2H19c1.1 0 2-.9 2-2V5c0-1.11-.9-2-2-2zm0 12h-4c0 1.66-1.35 3-3 3s-3-1.34-3-3H4.99V5H19v10z",
+            hourglass_top: "M6 2v6h.01L6 8.01 10 12l-4 4 .01.01H6V22h12v-5.99h-.01L18 16l-4-4 4-3.99-.01-.01H18V2H6zm10 14.5V20H8v-3.5l4-4 4 4z",
+            verified_user: SHIELD, shield_person: SHIELD,
+            check: "M9 16.17L4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z",
+            undo: "M12.5 8c-2.65 0-5.05.99-6.9 2.6L2 7v9h9l-3.62-3.62c1.39-1.16 3.16-1.88 5.12-1.88 3.54 0 6.55 2.31 7.6 5.5l2.37-.78C21.08 11.03 17.15 8 12.5 8z",
+            event_available: "M16.53 11.06L15.47 10l-4.88 4.88-2.12-2.12-1.06 1.06L10.59 17l5.94-5.94zM19 3h-1V1h-2v2H8V1H6v2H5c-1.11 0-1.99.9-1.99 2L3 19c0 1.1.89 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm0 16H5V8h14v11z",
+            person_remove: "M14 8c0-2.21-1.79-4-4-4S6 5.79 6 8s1.79 4 4 4 4-1.79 4-4zm3 2v2h6v-2h-6zM2 18v2h16v-2c0-2.66-5.33-4-8-4s-8 1.34-8 4z",
+            system_update: "M17 1.01L7 1c-1.1 0-2 .9-2 2v18c0 1.1.9 2 2 2h10c1.1 0 2-.9 2-2V3c0-1.1-.9-1.99-2-1.99zM17 19H7V5h10v14zm-1-6h-3V8h-2v5H8l4 4 4-4z",
+            tag: "M20 10V8h-4V4h-2v4h-4V4H8v4H4v2h4v4H4v2h4v4h2v-4h4v4h2v-4h4v-2h-4v-4h4zm-6 4h-4v-4h4v4z",
+            block: "M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.53 2 12 2zM4 12c0-4.42 3.58-8 8-8 1.85 0 3.55.63 4.9 1.69L5.69 16.9C4.63 15.55 4 13.85 4 12zm8 8c-1.85 0-3.55-.63-4.9-1.69L18.31 7.1C19.37 8.45 20 10.15 20 12c0 4.42-3.58 8-8 8z",
+            error: "M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 15h-2v-2h2v2zm0-4h-2V7h2v6z",
+            info: "M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 15h-2v-6h2v6zm0-8h-2V7h2v2z",
+            check_circle: "M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-2 15l-5-5 1.41-1.41L10 14.17l7.59-7.59L19 8l-9 9z"
+        };
+        function setIcon(el, name) {
+            el.dataset.i = name;
+            el.innerHTML = ICONS[name] ? `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${ICONS[name]}"/></svg>` : "";
+        }
+        function hydrateIcons(root) {
+            (root || document).querySelectorAll(".ms:not([data-i])").forEach(el => setIcon(el, el.textContent.trim()));
+        }
+        hydrateIcons();
+        new MutationObserver(() => hydrateIcons()).observe(document.body, { childList: true, subtree: true });
+
+        const emptyHTML = (icon, txt) => `<div class="empty"><span class="ms">${icon}</span>${txt}</div>`;
+
+        // ── Snackbar ──────────────────────────────────────────────────
+        let _snackT = null;
+        function showToast(msg, type = "success") {
+            const s = $("snack");
+            $("snack-txt").textContent = String(msg).replace(/^[✓✕✅🛠🔔⚠]\s*/u, "");
+            setIcon($("snack-ic"), type === "error" ? "error" : type === "info" ? "info" : "check_circle");
+            s.className = "snack " + type + " show";
+            clearTimeout(_snackT); _snackT = setTimeout(() => s.classList.remove("show"), 3800);
+        }
+
+        // ── Dialogue (confirmation / message) ─────────────────────────
+        function dialog({ icon, tone = "blue", title, text, input, okText = "OK", okClass = "btn-fill", cancelText = "Annuler" }) {
+            return new Promise(resolve => {
+                const bg = document.createElement("div");
+                bg.className = "dlg-bg";
+                bg.innerHTML = `<div class="dlg" role="alertdialog" aria-modal="true">
+                    ${icon ? `<div class="dlg-ic ic-${tone}"><span class="ms">${icon}</span></div>` : ""}
+                    <h3>${title}</h3>${text ? `<p>${text}</p>` : ""}
+                    ${input ? `<textarea placeholder="${esc(input)}"></textarea>` : ""}
+                    <div class="dlg-acts">
+                        ${cancelText ? `<button class="btn btn-text" data-a="no">${cancelText}</button>` : ""}
+                        <button class="btn ${okClass}" data-a="ok">${okText}</button>
+                    </div></div>`;
+                const ta = bg.querySelector("textarea");
+                const close = v => { bg.remove(); document.removeEventListener("keydown", key); resolve(v); };
+                const key = e => { if (e.key === "Escape") close(null); };
+                bg.addEventListener("click", e => { if (e.target === bg) close(null); });
+                bg.querySelector('[data-a="ok"]').onclick = () => {
+                    if (ta) { const v = ta.value.trim(); if (!v) { ta.focus(); return; } close(v); } else close(true);
+                };
+                const no = bg.querySelector('[data-a="no"]'); if (no) no.onclick = () => close(null);
+                document.addEventListener("keydown", key);
+                document.body.appendChild(bg);
+                (ta || bg.querySelector('[data-a="ok"]')).focus();
+            });
+        }
+
+        // ══════════════════════════════════════════════════════════
+        //  AUTHENTIFICATION
+        //  On n'affiche RIEN tant que Firebase n'a pas confirmé la session :
+        //  écran de vérification → connexion / accès refusé / espace admin.
+        // ══════════════════════════════════════════════════════════
+        let adminGasUrl = null, appStarted = false, authResolved = false;
+
+        function showScreen(id) {
+            ["screen-splash", "screen-login", "screen-denied"].forEach(s => $(s).classList.toggle("show", s === id));
+            $("app").classList.toggle("show", id === "app");
+        }
+        function splash(txt, step) { $("splash-txt").textContent = txt; $("splash-step").textContent = step || ""; showScreen("screen-splash"); }
+
+        // Si Firebase ne répond pas du tout : proposer la connexion au lieu de tourner sans fin
+        setTimeout(() => {
+            if (!authResolved) {
+                $("login-err").innerHTML = "La vérification de session prend trop de temps (réseau lent ou bloqué). Réessayez la connexion.";
+                $("login-err").classList.add("show");
+                showScreen("screen-login");
+            }
+        }, 15000);
+
+        async function adminLogin() {
+            const btn = $("btn-login");
+            btn.disabled = true; btn.querySelector("span").textContent = "Connexion…";
+            $("login-err").classList.remove("show");
+            try {
+                await auth.signInWithPopup(provider);
+                splash("Connexion réussie", "Vérification des droits…");   // onAuthStateChanged prend le relais
+            } catch (err) {
+                console.error(err);
+                const msg = err.code === "auth/popup-closed-by-user" || err.code === "auth/cancelled-popup-request"
+                    ? "La fenêtre de connexion a été fermée avant la fin."
+                    : err.code === "auth/popup-blocked"
+                        ? "Le navigateur a bloqué la fenêtre de connexion : autorisez les pop-ups pour ce site."
+                        : "Connexion impossible : " + esc(err.message || err.code);
+                $("login-err").innerHTML = msg; $("login-err").classList.add("show");
+                showScreen("screen-login");
+            } finally {
+                btn.disabled = false; btn.querySelector("span").textContent = "Se connecter avec Google";
+            }
+        }
+        async function switchAccount() { await auth.signOut(); await adminLogin(); }
+        async function adminSignOut() {
+            $("me-menu").classList.remove("open");
+            await auth.signOut();
+            location.reload();          // repart proprement (écoutes temps réel coupées)
+        }
+
+        auth.onAuthStateChanged(async (user) => {
+            authResolved = true;
+            if (!user) { showScreen("screen-login"); return; }
+            if (user.email !== ADMIN_EMAIL) {
+                $("denied-mail").textContent = user.email;
+                showScreen("screen-denied");
+                return;
+            }
+            if (appStarted) return;
+            splash("Bienvenue " + (user.displayName || "").split(" ")[0], "Chargement de l'espace admin…");
+            try {
+                const adminDoc = await withTimeout(db.collection("users").doc(user.uid).get(), 6000);
+                if (adminDoc.exists && adminDoc.data().gasUrl) adminGasUrl = adminDoc.data().gasUrl;
+            } catch (e) { console.warn("[Admin] URL GAS :", e.code || e); }
+
+            // Profil
+            const name = user.displayName || user.email;
+            ["me-av", "me-av2"].forEach(id => { $(id).outerHTML = avatar(name, user.photoURL).replace('class="av ', `id="${id}" class="av `); });
+            $("me-mail").textContent = user.email;
+            $("me-hi").textContent = "Bonjour " + name.split(" ")[0] + " !";
+
+            appStarted = true;
+            showScreen("app");
+            startRealtime();
+        });
+
+        // ── Menu du compte ────────────────────────────────────────────
+        function toggleMe(e) { e.stopPropagation(); $("me-menu").classList.toggle("open"); }
+        document.addEventListener("click", e => { if (!e.target.closest("#me-menu")) $("me-menu").classList.remove("open"); });
+
+        // ── Navigation ────────────────────────────────────────────────
+        let currentView = "live";
+        function showView(v) {
+            currentView = v;
+            document.querySelectorAll(".nav-item").forEach(b => b.classList.toggle("active", b.dataset.view === v));
+            document.querySelectorAll("section.view").forEach(s => s.classList.toggle("show", s.id === "view-" + v));
+            try { history.replaceState(null, "", "#" + v); } catch (_) {}
+            renderAll();
+        }
+        document.querySelectorAll(".nav-item").forEach(b => b.addEventListener("click", () => showView(b.dataset.view)));
+        if (["live", "requests", "users", "system"].includes(location.hash.slice(1))) showView(location.hash.slice(1));
+
+        // ══════════════════════════════════════════════════════════
+        //  DONNÉES TEMPS RÉEL
+        // ══════════════════════════════════════════════════════════
+        const ONLINE_MS = 75 * 1000;   // pas de signal depuis 75 s → hors ligne
+        let requests = [], whitelist = {}, presence = {}, maint = null;
+        let loaded = { req: false, wl: false, pr: false };
+        let errs = {};
+
+        function setSync(ok) {
+            $("sync-ind").classList.toggle("off", !ok);
+            $("sync-txt").textContent = ok ? "Temps réel" : "Hors connexion";
+        }
+
+        function startRealtime() {
+            // Demandes d'accès (+ notification à chaque nouvelle demande)
+            let seen = null;
+            db.collection("access_requests").onSnapshot(snap => {
+                requests = snap.docs.map(d => ({ id: d.id, ...d.data() }))
+                    .sort((a, b) => tsMs(b.requestedAt) - tsMs(a.requestedAt));
+                const pend = requests.filter(r => r.status === "pending");
+                if (seen) pend.filter(r => !seen.has(r.id)).forEach(notifyRequest);
+                seen = new Set(pend.map(r => r.id));
+                loaded.req = true; delete errs.req; setSync(true);
+                renderAll();
+            }, err => { console.error("[Admin] demandes :", err); errs.req = err; setSync(false); renderAll(); });
+
+            // Liste autorisée (+ rattrapage de l'URL GAS)
+            let backfilled = false;
+            db.collection("whitelist").onSnapshot(snap => {
+                whitelist = {};
+                snap.forEach(d => { if (d.data().status === "approved") whitelist[d.id] = d.data(); });
+                if (adminGasUrl && !backfilled) {
+                    backfilled = true;
+                    Object.entries(whitelist).forEach(([id, u]) => {
+                        if (u.gasUrl !== adminGasUrl) db.collection("whitelist").doc(id).set({ gasUrl: adminGasUrl }, { merge: true }).catch(() => {});
+                    });
+                }
+                loaded.wl = true; delete errs.wl;
+                renderAll();
+            }, err => { console.error("[Admin] whitelist :", err); errs.wl = err; renderAll(); });
+
+            // Présence
+            db.collection("presence").onSnapshot(snap => {
+                presence = {};
+                snap.forEach(d => presence[d.id] = d.data());
+                loaded.pr = true; delete errs.pr;
+                renderAll();
+            }, err => { console.error("[Admin] presence :", err); errs.pr = err; renderAll(); });
+
+            // Maintenance
+            db.collection("settings").doc("app").onSnapshot(doc => {
+                maint = (doc.exists && doc.data().maintenance) || null;
+                renderMaint();
+            }, err => console.warn("[Admin] settings :", err));
+
+            loadLiveBuild();
+            setInterval(loadLiveBuild, 5 * 60 * 1000);
+            setInterval(renderAll, 15000);   // « il y a … » et états expirés
+            try { if ("Notification" in window && Notification.permission === "default") Notification.requestPermission(); } catch (_) {}
+        }
+
+        function renderAll() {
+            renderCounts();
+            if (currentView === "live") renderLive();
+            if (currentView === "requests") renderRequests();
+            if (currentView === "users") renderUsers();
+            if (currentView === "system") { renderMaint(); renderVersion(); }
+        }
+
+        // ── Statut d'une personne ─────────────────────────────────────
+        const msOf = p => p ? (tsMs(p.lastSeen) || p.lastSeenMs || 0) : 0;
+        function liveStatus(p) {
+            if (!p) return "never";
+            if (Date.now() - msOf(p) >= ONLINE_MS || p.state === "offline") return "offline";
+            return p.state === "away" ? "away" : "online";
+        }
+        const isLive = st => st === "online" || st === "away";
+        function people() {
+            const emails = new Set([...Object.keys(whitelist), ...Object.keys(presence)]);
+            return [...emails].map(email => {
+                const p = presence[email], w = whitelist[email];
+                const req = requests.find(r => r.id === email);
+                return { email, p, w, st: liveStatus(p), approved: !!w,
+                         name: (p && p.name) || (req && req.name) || email.split("@")[0],
+                         photo: (p && p.photo) || (req && req.photo) || "" };
+            });
+        }
+
+        function renderCounts() {
+            const all = people();
+            const on = all.filter(r => isLive(r.st)).length;
+            const pend = requests.filter(r => r.status === "pending").length;
+            const setC = (id, n, show = n > 0) => { const e = $(id); e.textContent = n; e.classList.toggle("show", show); };
+            setC("cnt-live", on); setC("cnt-req", pend); setC("cnt-users", Object.keys(whitelist).length);
+            setC("cnt-sys", (maint && maint.on) ? "ON" : 0, !!(maint && maint.on));
+            document.title = (pend ? `(${pend}) ` : "") + "ORCHESTRA – Admin";
+        }
+
+        // ══════════════════════════════════════════════════════════
+        //  EN DIRECT
+        // ══════════════════════════════════════════════════════════
+        let liveFilter = "all";
+        document.querySelectorAll("[data-lf]").forEach(c => c.addEventListener("click", () => {
+            liveFilter = c.dataset.lf;
+            document.querySelectorAll("[data-lf]").forEach(x => x.classList.toggle("on", x === c));
+            renderLive();
+        }));
+
+        function renderLive() {
+            const list = $("live-list");
+            if (errs.pr) { list.innerHTML = errorHTML(errs.pr); return; }
+            if (!loaded.pr || !loaded.wl) return;
+            const all = people();
+            const startToday = new Date(); startToday.setHours(0, 0, 0, 0);
+            const cnt = st => all.filter(r => r.st === st).length;
+            $("k-online").textContent = cnt("online"); $("k-away").textContent = cnt("away"); $("k-never").textContent = cnt("never");
+            $("k-today").textContent = all.filter(r => msOf(r.p) >= startToday.getTime()).length;
+            $("lf-all").textContent = all.length; $("lf-online").textContent = cnt("online") + cnt("away");
+            $("lf-offline").textContent = cnt("offline"); $("lf-never").textContent = cnt("never");
+
+            const q = norm($("live-q").value);
+            const view = all.filter(r => {
+                if (liveFilter === "online" && !isLive(r.st)) return false;
+                if (liveFilter === "offline" && r.st !== "offline") return false;
+                if (liveFilter === "never" && r.st !== "never") return false;
+                return !q || q.split(/\s+/).every(w => norm([r.email, r.name, r.p?.view, r.p?.device?.label].join(" ")).includes(w));
+            });
+            const rank = { online: 0, away: 1, offline: 2, never: 3 };
+            view.sort((a, b) => rank[a.st] - rank[b.st] || msOf(b.p) - msOf(a.p));
+            if (!view.length) { list.innerHTML = emptyHTML("person_search", q ? "Aucun résultat pour cette recherche." : liveFilter === "online" ? "Personne n'est connecté pour le moment." : "Aucun utilisateur ici."); return; }
+
+            const LABEL = { online: ["green", "En ligne"], away: ["amber", "Absent"], offline: ["grey", "Hors ligne"], never: ["grey", "Jamais connecté"] };
+            let last = "";
+            list.innerHTML = view.map(r => {
+                const p = r.p || {};
+                const grp = isLive(r.st) ? "Connectés maintenant" : r.st === "offline" ? "Hors ligne" : "Autorisés, jamais venus";
+                const head = grp !== last ? `<div class="grp">${grp}</div>` : ""; last = grp;
+                const live = isLive(r.st);
+                const [tone, lab] = LABEL[r.st];
+                const meta = r.st === "never"
+                    ? `<span><span class="ms">schedule</span>Autorisé le ${fmtDate(tsMs(r.w && r.w.approvedAt))} · n'a pas encore ouvert l'app</span>`
+                    : `${live ? `<span><span class="ms">folder_open</span><b>${esc(p.view || "—")}</b></span><span><span class="ms">timer</span>connecté depuis <b>${dur(p.sessionStart || msOf(p))}</b></span>`
+                              : `<span><span class="ms">history</span>vu <b>${ago(msOf(p))}</b>${p.view ? " · " + esc(p.view) : ""}</span>`}
+                       <span><span class="ms">${p.device?.mobile ? "smartphone" : "computer"}</span>${esc(p.device?.label || "—")}</span>
+                       ${p.sessions ? `<span><span class="ms">login</span>${p.sessions} ouverture${p.sessions > 1 ? "s" : ""}</span>` : ""}
+                       ${verTag(p)}`;
+                const e = esc(r.email);
+                return `${head}<div class="row">
+                    <span class="avw">${avatar(r.name, r.photo)}<span class="st ${r.st}"></span></span>
+                    <div class="who">
+                        <div class="who-name">${esc(r.name)} <span class="tag ${tone}">${lab}</span>
+                            ${!r.approved ? `<span class="tag red"><span class="ms" style="font-size:14px">warning</span>n'est plus autorisé</span>` : ""}</div>
+                        <div class="who-mail">${e}</div>
+                        <div class="meta">${meta}</div>
+                    </div>
+                    <div class="acts">
+                        ${r.approved ? (r.email === ADMIN_EMAIL ? `<span class="tag green">Propriétaire</span>` : roleSelectHTML(r.email, r.w.role)) : ""}
+                        <button class="btn-icon" ${r.p ? "" : "disabled"} onclick="openMessage('${e}')" title="Envoyer un message"><span class="ms">chat</span></button>
+                        <button class="btn-icon" ${live ? "" : "disabled"} onclick="sendCmd('${e}','reload')" title="Rafraîchir son app"><span class="ms">refresh</span></button>
+                        <button class="btn-icon danger" ${live && r.email !== ADMIN_EMAIL ? "" : "disabled"} onclick="sendCmd('${e}','logout')" title="Le déconnecter"><span class="ms">logout</span></button>
+                    </div></div>`;
+            }).join("");
+        }
+
+        // Commande à un utilisateur (ou à tous les connectés : "*")
+        async function sendCmd(email, type, text) {
+            const targets = email === "*" ? Object.keys(presence).filter(k => isLive(liveStatus(presence[k])) && k !== ADMIN_EMAIL) : [email];
+            if (!targets.length) { showToast("Personne d'autre n'est connecté", "error"); return; }
+            if (type === "logout") {
+                const ok = await dialog({ icon: "logout", tone: "red", title: "Déconnecter ?", okText: "Déconnecter", okClass: "btn-fill",
+                    text: `${esc(email)} sera déconnecté. Il pourra se reconnecter (utilisez « Révoquer » pour retirer l'accès).` });
+                if (!ok) return;
+            }
+            const cmd = { id: Date.now() + "-" + Math.random().toString(36).slice(2, 7), type, at: Date.now(), by: ADMIN_EMAIL };
+            if (text) cmd.text = text;
+            try {
+                await Promise.all(targets.map(t => db.collection("presence").doc(t).set({ cmd }, { merge: true })));
+                const what = { message: "Message envoyé", reload: "Rafraîchissement envoyé", logout: "Déconnexion envoyée" }[type];
+                showToast(`${what} à ${email === "*" ? targets.length + " connecté(s)" : email}`, "success");
+            } catch (err) {
+                console.error(err);
+                showToast(err.code === "permission-denied" ? "Refusé par les règles Firestore (presence)" : "Erreur d'envoi", "error");
+            }
+        }
+        async function openMessage(email) {
+            const all = email === "*";
+            const text = await dialog({ icon: "campaign", tone: "blue", okText: "Envoyer",
+                title: all ? "Message à tous les connectés" : "Message à " + esc(email),
+                text: all ? "Le message s'affiche immédiatement chez chaque personne connectée." : "S'il n'est pas connecté, il le verra à sa prochaine ouverture de l'app.",
+                input: "Ex. : Mise à jour dans 5 minutes, pensez à enregistrer." });
+            if (text) sendCmd(email, "message", text);
+        }
+
+        // ══════════════════════════════════════════════════════════
+        //  DEMANDES D'ACCÈS
+        // ══════════════════════════════════════════════════════════
+        let reqFilter = "pending";
+        document.querySelectorAll("[data-rf]").forEach(t => t.addEventListener("click", () => {
+            reqFilter = t.dataset.rf;
+            document.querySelectorAll("[data-rf]").forEach(x => x.classList.toggle("on", x === t));
+            renderRequests();
+        }));
+
+        function renderRequests() {
+            const list = $("req-list");
+            if (errs.req) { list.innerHTML = errorHTML(errs.req); return; }
+            if (!loaded.req) return;
+            const pend = requests.filter(r => r.status === "pending").length;
+            $("k-pending").textContent = pend;
+            $("k-approved").textContent = requests.filter(r => r.status === "approved").length;
+            $("k-total").textContent = requests.length;
+            $("rf-pending").textContent = pend; $("rf-pending").style.display = pend ? "" : "none";
+
+            const view = reqFilter === "all" ? requests
+                : reqFilter === "rejected" ? requests.filter(r => r.status === "rejected" || r.status === "revoked")
+                : requests.filter(r => r.status === reqFilter);
+            if (!view.length) {
+                list.innerHTML = emptyHTML(reqFilter === "pending" ? "task_alt" : "inbox", reqFilter === "pending" ? "Aucune demande en attente. Tout est traité !" : "Aucune demande ici.");
+                return;
+            }
+            const ST = { pending: ["amber", "En attente"], approved: ["green", "Approuvée"], rejected: ["red", "Refusée"], revoked: ["grey", "Révoquée"] };
+            list.innerHTML = view.map(r => {
+                const e = esc(r.email || r.id);
+                const [tone, lab] = ST[r.status] || ["grey", r.status || "—"];
+                const acts = r.status === "pending"
+                    ? `<button class="btn btn-text btn-sm" onclick="rejectRequest('${e}')">Refuser</button>
+                       <button class="btn btn-fill btn-sm" onclick="approveRequest('${e}')"><span class="ms">check</span>Approuver</button>`
+                    : r.status === "approved"
+                        ? `<button class="btn btn-danger btn-sm" onclick="revokeRequest('${e}')">Révoquer</button>`
+                        : `<button class="btn btn-out btn-sm" onclick="approveRequest('${e}')"><span class="ms">undo</span>Ré-approuver</button>`;
+                return `<div class="row">
+                    ${avatar(r.name || r.email, r.photo)}
+                    <div class="who">
+                        <div class="who-name">${esc(r.name || "—")} <span class="tag ${tone}">${lab}</span></div>
+                        <div class="who-mail">${e}</div>
+                        ${r.reason ? `<div class="reason">« ${esc(r.reason)} »</div>` : ""}
+                        <div class="meta"><span><span class="ms">schedule</span>Demandé le ${fmtDateTime(tsMs(r.requestedAt))}</span></div>
+                    </div>
+                    <div class="acts">${acts}</div></div>`;
+            }).join("");
+        }
+
+        async function approveRequest(email) {
+            try {
+                const data = { status: "approved", approvedAt: firebase.firestore.FieldValue.serverTimestamp() };
+                if (adminGasUrl) data.gasUrl = adminGasUrl;
+                if (!whitelist[email] || !whitelist[email].role) data.role = "editor";   // rôle par défaut
+                await db.collection("whitelist").doc(email).set(data, { merge: true });
+                await db.collection("access_requests").doc(email).set({ status: "approved" }, { merge: true });
+                showToast(email + " approuvé · rôle Éditeur", "success");
+            } catch (err) { console.error(err); showToast("Erreur lors de l'approbation", "error"); }
+        }
+        async function rejectRequest(email) {
+            try {
+                await db.collection("access_requests").doc(email).set({ status: "rejected" }, { merge: true });
+                await db.collection("whitelist").doc(email).delete().catch(() => {});
+                showToast(email + " refusé", "info");
+            } catch (err) { console.error(err); showToast("Erreur lors du refus", "error"); }
+        }
+        async function revokeRequest(email) {
+            const ok = await dialog({ icon: "person_remove", tone: "red", title: "Révoquer l'accès ?", okText: "Révoquer", okClass: "btn-fill",
+                text: `${esc(email)} sera déconnecté immédiatement et ne pourra plus ouvrir l'app.` });
+            if (!ok) return;
+            try {
+                await db.collection("whitelist").doc(email).delete();
+                await db.collection("access_requests").doc(email).set({ status: "revoked" }, { merge: true });
+                showToast("Accès révoqué : " + email, "info");
+            } catch (err) { console.error(err); showToast("Erreur lors de la révocation", "error"); }
+        }
+
+        // ══════════════════════════════════════════════════════════
+        //  UTILISATEURS
+        // ══════════════════════════════════════════════════════════
+        const ROLE_LABEL = { viewer: "Lecture seule", editor: "Éditeur", admin: "Admin" };
         function roleSelectHTML(email, role) {
             const r = ROLE_LABEL[role] ? role : "editor";
-            return `<select class="role-sel ${r}" title="Rôle dans l'app" onchange="setRole('${esc(email)}', this)">
-                ${Object.entries(ROLE_LABEL).map(([k, v]) => `<option value="${k}" ${k === r ? "selected" : ""}>${v}</option>`).join("")}
-            </select>`;
+            return `<select class="role-sel ${r}" title="Rôle dans l'app" aria-label="Rôle" onchange="setRole('${esc(email)}', this)">
+                ${Object.entries(ROLE_LABEL).map(([k, v]) => `<option value="${k}" ${k === r ? "selected" : ""}>${v}</option>`).join("")}</select>`;
         }
         async function setRole(email, sel) {
             const role = sel.value;
             sel.className = "role-sel " + role;
             try {
                 await db.collection("whitelist").doc(email).set({ role }, { merge: true });
-                showToast(`✓ ${email} → ${ROLE_LABEL[role]}`, "success");
-            } catch (err) {
-                console.error(err);
-                showToast("Erreur : rôle non enregistré", "error");
-            }
+                showToast(`${email} → ${ROLE_LABEL[role]}`, "success");
+            } catch (err) { console.error(err); showToast("Erreur : rôle non enregistré", "error"); }
         }
 
-        // ── Maintenance ───────────────────────────────────────────────
-        let liveMaint = null;
-        function renderMaintBox() {
-            const on = !!(liveMaint && liveMaint.on);
-            const box = document.getElementById("maint-box"); if (!box) return;
-            box.classList.toggle("on", on);
-            document.getElementById("maint-toggle").checked = on;
-            const st = document.getElementById("maint-state");
-            st.textContent = on ? "ACTIVE" : "désactivé";
-            st.className = "ver-tag " + (on ? "old" : "ok");
-            if (on && liveMaint.message && document.activeElement?.id !== "maint-msg") document.getElementById("maint-msg").value = liveMaint.message;
-            const until = on && liveMaint.until ? new Date(liveMaint.until) : null;
-            document.getElementById("maint-note").innerHTML = on
-                ? `Les utilisateurs voient l'écran de maintenance${until ? ` (retour prévu vers <b>${until.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })}</b>)` : ""}. Activée ${liveMaint.since ? ago(liveMaint.since) : ""}. Désactive-la pour rouvrir l'app.`
-                : "Bloque l'app pour tout le monde sauf les admins. À la fin, l'app se recharge toute seule chez chacun.";
+        let userFilter = "all";
+        document.querySelectorAll("[data-uf]").forEach(c => c.addEventListener("click", () => {
+            userFilter = c.dataset.uf;
+            document.querySelectorAll("[data-uf]").forEach(x => x.classList.toggle("on", x === c));
+            renderUsers();
+        }));
+
+        function renderUsers() {
+            const list = $("users-list");
+            if (errs.wl) { list.innerHTML = errorHTML(errs.wl); return; }
+            if (!loaded.wl) return;
+            const all = people().filter(r => r.approved);
+            $("users-n").textContent = all.length;
+            const q = norm($("users-q").value);
+            const roleOf = r => r.email === ADMIN_EMAIL ? "admin" : (ROLE_LABEL[r.w.role] ? r.w.role : "editor");
+            const view = all.filter(r => (userFilter === "all" || roleOf(r) === userFilter) && (!q || norm(r.email + " " + r.name).includes(q)))
+                .sort((a, b) => (a.email === ADMIN_EMAIL ? -1 : b.email === ADMIN_EMAIL ? 1 : 0) || a.name.localeCompare(b.name));
+            if (!view.length) { list.innerHTML = emptyHTML("group_off", "Aucun compte ici."); return; }
+            list.innerHTML = view.map(r => {
+                const e = esc(r.email);
+                const st = r.st === "online" ? `<span class="tag green">En ligne</span>` : r.st === "away" ? `<span class="tag amber">Absent</span>` : "";
+                const seen = r.st === "never" ? "jamais connecté" : isLive(r.st) ? "connecté maintenant" : "vu " + ago(msOf(r.p));
+                return `<div class="row">
+                    <span class="avw">${avatar(r.name, r.photo)}<span class="st ${r.st}"></span></span>
+                    <div class="who">
+                        <div class="who-name">${esc(r.name)} ${st} ${r.w.addedDirectly ? `<span class="tag grey">ajouté directement</span>` : ""}</div>
+                        <div class="who-mail">${e}</div>
+                        <div class="meta"><span><span class="ms">event_available</span>Autorisé le ${fmtDate(tsMs(r.w.approvedAt))}</span><span><span class="ms">history</span>${seen}</span></div>
+                    </div>
+                    <div class="acts">
+                        ${r.email === ADMIN_EMAIL ? `<span class="tag green">Propriétaire</span>` : `${roleSelectHTML(r.email, r.w.role)}
+                        <button class="btn-icon" ${r.p ? "" : "disabled"} onclick="openMessage('${e}')" title="Envoyer un message"><span class="ms">chat</span></button>
+                        <button class="btn-icon danger" onclick="revokeRequest('${e}')" title="Révoquer l'accès"><span class="ms">person_remove</span></button>`}
+                    </div></div>`;
+            }).join("");
+        }
+
+        async function preApprove(ev) {
+            ev.preventDefault();
+            const input = $("pre-mail");
+            const email = String(input.value || "").trim().toLowerCase();
+            if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { showToast("Email invalide", "error"); return; }
+            try {
+                const data = { status: "approved", approvedAt: firebase.firestore.FieldValue.serverTimestamp(), addedDirectly: true, role: $("pre-role").value || "editor" };
+                if (adminGasUrl) data.gasUrl = adminGasUrl;
+                await db.collection("whitelist").doc(email).set(data, { merge: true });
+                input.value = "";
+                showToast(email + " autorisé · il peut se connecter", "success");
+            } catch (err) { console.error(err); showToast("Erreur : impossible d'autoriser cet email", "error"); }
+        }
+
+        // ══════════════════════════════════════════════════════════
+        //  MAINTENANCE
+        // ══════════════════════════════════════════════════════════
+        let maintMin = 30;
+        document.querySelectorAll("#maint-dur button").forEach(b => b.addEventListener("click", () => {
+            maintMin = +b.dataset.min;
+            document.querySelectorAll("#maint-dur button").forEach(x => x.classList.toggle("on", x === b));
+        }));
+
+        function renderMaint() {
+            const on = !!(maint && maint.on);
+            renderCounts();
+            $("maint-box").classList.toggle("on", on);
+            $("maint-toggle").checked = on;
+            $("maint-state").textContent = on ? "ACTIVE" : "désactivé";
+            $("maint-state").className = "tag " + (on ? "amber" : "grey");
+            if (on && maint.message && document.activeElement !== $("maint-msg")) $("maint-msg").value = maint.message;
+            $("maint-sub").innerHTML = on
+                ? `Activée ${maint.since ? ago(maint.since) : ""}${maint.until ? ` · retour prévu vers <b>${hm(maint.until)}</b>` : ""}. Les utilisateurs sont bloqués.`
+                : "Les utilisateurs utilisent l'app normalement.";
         }
         async function toggleMaintenance(on) {
-            if (on && !confirm("Activer la maintenance ? Tous les utilisateurs (sauf admins) seront bloqués.")) {
-                document.getElementById("maint-toggle").checked = false; return;
+            if (on) {
+                const ok = await dialog({ icon: "construction", tone: "amber", title: "Activer la maintenance ?", okText: "Activer",
+                    text: "Tous les utilisateurs, sauf les admins, verront la page de maintenance et ne pourront plus rien modifier." });
+                if (!ok) { $("maint-toggle").checked = false; return; }
             }
-            const min = +document.getElementById("maint-dur").value;
             const maintenance = on
-                ? { on: true, message: document.getElementById("maint-msg").value.trim(), since: Date.now(),
-                    until: min ? Date.now() + min * 60000 : null, by: ADMIN_EMAIL }
+                ? { on: true, message: $("maint-msg").value.trim(), since: Date.now(), until: maintMin ? Date.now() + maintMin * 60000 : null, by: ADMIN_EMAIL }
                 : { on: false, endedAt: Date.now() };
             try {
                 await db.collection("settings").doc("app").set({ maintenance }, { merge: true });
-                showToast(on ? "🛠 Maintenance activée" : "✅ Maintenance terminée — l'app se rouvre", on ? "error" : "success");
+                showToast(on ? "Maintenance activée" : "Maintenance terminée · l'app se rouvre chez chacun", on ? "info" : "success");
             } catch (err) {
                 console.error(err);
-                document.getElementById("maint-toggle").checked = !on;
-                showToast(err.code === "permission-denied" ? "Refusé : ajoute la règle « settings » dans Firestore" : "Erreur maintenance", "error");
+                $("maint-toggle").checked = !on;
+                showToast(err.code === "permission-denied" ? "Refusé : ajoutez la règle « settings » dans Firestore" : "Erreur maintenance", "error");
             }
         }
 
-        // ── Version en ligne vs version des utilisateurs ──────────────
+        // ══════════════════════════════════════════════════════════
+        //  VERSION
+        // ══════════════════════════════════════════════════════════
         let liveBuild = "", liveBuildLabel = "";
         function printOf(doc) {
             const out = [];
@@ -1519,60 +1166,63 @@
         async function loadLiveBuild(manual) {
             try {
                 const html = await (await fetch("index.html?_=" + Date.now(), { cache: "no-store" })).text();
-                const doc = new DOMParser().parseFromString(html, "text/html");
-                liveBuild = printOf(doc);
+                liveBuild = printOf(new DOMParser().parseFromString(html, "text/html"));
                 const m = html.match(/js\/app\.js\?v=([^"'&]+)/);
                 liveBuildLabel = m ? m[1] : "";
-                document.getElementById("ver-online").textContent = liveBuildLabel ? "en ligne : v" + liveBuildLabel : "en ligne";
+                $("ver-online").textContent = "Version en ligne : " + (liveBuildLabel ? "v" + liveBuildLabel : "lue");
                 if (manual) showToast("Version en ligne relue", "success");
-                renderLive();
+                renderAll();
             } catch (e) {
                 console.warn("[Admin] version :", e);
-                document.getElementById("ver-note").textContent = "Impossible de lire la version en ligne (index.html).";
+                $("ver-online").textContent = "Impossible de lire la version en ligne.";
             }
         }
         const isStale = p => !!(liveBuild && p && p.build && p.build !== liveBuild);
-        function verTag(p) {
-            if (!liveBuild || !p || !p.build) return "";
-            return isStale(p) ? `<span class="ver-tag old" title="N'a pas rafraîchi depuis la dernière mise à jour">⚠ ancienne version</span>`
-                              : `<span class="ver-tag ok">à jour</span>`;
-        }
-        function staleOnline() {
-            return Object.keys(livePresence).filter(k => ["online", "away"].includes(liveStatus(livePresence[k])) && isStale(livePresence[k]));
-        }
-        function renderVersionBox() {
-            const note = document.getElementById("ver-note"), btn = document.getElementById("ver-force");
-            if (!note || !liveBuild) return;
+        const verTag = p => (!liveBuild || !p || !p.build) ? "" : isStale(p)
+            ? `<span class="tag red" title="N'a pas rafraîchi depuis la dernière mise à jour">ancienne version</span>` : `<span class="tag green">à jour</span>`;
+        const staleOnline = () => Object.keys(presence).filter(k => isLive(liveStatus(presence[k])) && isStale(presence[k]));
+
+        function renderVersion() {
+            if (!liveBuild) return;
+            const all = people().filter(r => r.p && r.p.build);
+            const ok = all.filter(r => !isStale(r.p)).length, old = all.length - ok;
             const stale = staleOnline();
-            const all = Object.values(livePresence).filter(isStale).length;
-            note.innerHTML = stale.length
-                ? `<b style="color:var(--red)">${stale.length} connecté${stale.length > 1 ? "s" : ""}</b> utilise${stale.length > 1 ? "nt" : ""} une ancienne version${all > stale.length ? ` (et ${all - stale.length} hors ligne)` : ""}.`
-                : `Tous les connectés sont à jour ✓${all ? ` · ${all} hors ligne en retard (mis à jour à leur prochaine ouverture)` : ""}`;
-            btn.disabled = !stale.length;
-            btn.textContent = stale.length ? `↻ Forcer la mise à jour (${stale.length})` : "↻ Forcer la mise à jour des connectés en retard";
+            $("ver-bar").innerHTML = all.length ? `<i style="width:${ok / all.length * 100}%;background:#1e8e3e"></i><i style="width:${old / all.length * 100}%;background:#d93025"></i>` : "";
+            $("ver-note").innerHTML = !all.length ? "Aucune donnée de version pour le moment."
+                : `<b>${ok}</b> à jour · <b style="color:var(--red)">${old}</b> en retard${stale.length ? ` dont <b>${stale.length}</b> connecté${stale.length > 1 ? "s" : ""} maintenant` : ""}. Les personnes hors ligne seront à jour à leur prochaine ouverture.`;
+            $("ver-force").disabled = !stale.length;
+            $("ver-force").innerHTML = `<span class="ms">sync</span>Forcer la mise à jour${stale.length ? ` (${stale.length})` : ""}`;
+            const olds = all.filter(r => isStale(r.p)).sort((a, b) => msOf(b.p) - msOf(a.p));
+            $("ver-list").innerHTML = olds.length ? `<div class="grp">En retard</div>` + olds.map(r => `<div class="row">
+                <span class="avw">${avatar(r.name, r.photo)}<span class="st ${r.st}"></span></span>
+                <div class="who"><div class="who-name">${esc(r.name)}</div>
+                <div class="meta"><span><span class="ms">tag</span>v${esc(r.p.version || "?")}</span><span><span class="ms">history</span>${isLive(r.st) ? "connecté" : "vu " + ago(msOf(r.p))}</span></div></div>
+                <div class="acts"><button class="btn-icon" ${isLive(r.st) ? "" : "disabled"} onclick="sendCmd('${esc(r.email)}','reload')" title="Rafraîchir son app"><span class="ms">refresh</span></button></div></div>`).join("") : "";
         }
         async function forceUpdateStale() {
             const list = staleOnline();
             if (!list.length) return;
-            if (!confirm(`Rafraîchir l'app chez ${list.length} utilisateur(s) en retard ?`)) return;
+            const ok = await dialog({ icon: "sync", tone: "blue", title: "Forcer la mise à jour ?", okText: "Rafraîchir",
+                text: `L'app sera rechargée chez ${list.length} utilisateur(s) qui ont une ancienne version.` });
+            if (!ok) return;
             const cmd = { id: Date.now() + "-upd", type: "reload", at: Date.now(), by: ADMIN_EMAIL };
             try {
                 await Promise.all(list.map(e => db.collection("presence").doc(e).set({ cmd }, { merge: true })));
-                showToast(`✓ Mise à jour envoyée à ${list.length} utilisateur(s)`, "success");
+                showToast(`Mise à jour envoyée à ${list.length} utilisateur(s)`, "success");
             } catch (err) { console.error(err); showToast("Erreur d'envoi", "error"); }
         }
 
-        // ── Notification nouvelle demande ─────────────────────────────
-        function notifyRequest(email, d) {
-            const who = d.name ? `${d.name} (${email})` : email;
-            showToast("🔔 Nouvelle demande d'accès : " + who, "success");
+        // ── Nouvelle demande : notification + son ────────────────────
+        function notifyRequest(r) {
+            const who = r.name ? `${r.name} (${r.id})` : r.id;
+            showToast("Nouvelle demande d'accès : " + who, "info");
             try {
                 if ("Notification" in window && Notification.permission === "granted") {
-                    const n = new Notification("ORCHESTRA — demande d'accès", { body: who + (d.reason ? "\n« " + d.reason + " »" : "") });
-                    n.onclick = () => { window.focus(); showSection("requests"); n.close(); };
+                    const n = new Notification("ORCHESTRA — demande d'accès", { body: who + (r.reason ? "\n« " + r.reason + " »" : ""), icon: "assets/orchestra-favicon.png" });
+                    n.onclick = () => { window.focus(); showView("requests"); n.close(); };
                 }
             } catch (_) {}
-            try {   // petit « ding »
+            try {
                 const ac = new (window.AudioContext || window.webkitAudioContext)();
                 const o = ac.createOscillator(), g = ac.createGain();
                 o.frequency.value = 880; g.gain.setValueAtTime(.12, ac.currentTime);
@@ -1581,129 +1231,7 @@
             } catch (_) {}
         }
 
-        function setLiveFilter(f, el) {
-            liveFilter = f;
-            document.querySelectorAll(".live-chip").forEach(c => c.classList.toggle("active", c === el));
-            renderLive();
-        }
-
-        function renderLive() {
-            // Tous les comptes : approuvés (whitelist) + ceux vus dans l'app
-            const emails = new Set([...Object.keys(liveWhitelist), ...Object.keys(livePresence)]);
-            const rows = [...emails].map(email => {
-                const p = livePresence[email];
-                return { email, p, st: liveStatus(p), approved: !!liveWhitelist[email] };
-            });
-            const startToday = new Date(); startToday.setHours(0, 0, 0, 0);
-            const cnt = st => rows.filter(r => r.st === st).length;
-            const set = (id, v) => { const e = document.getElementById(id); if (e) e.textContent = v; };
-            set("live-online", cnt("online")); set("live-away", cnt("away")); set("live-never", cnt("never"));
-            set("live-today", rows.filter(r => r.p && msOf(r.p) >= startToday.getTime()).length);
-            const badge = document.getElementById("badge-live");
-            if (badge) { const n = cnt("online") + cnt("away"); badge.textContent = n; badge.classList.toggle("visible", n > 0); }
-
-            renderVersionBox();
-            const list = document.getElementById("live-list");
-            if (!list || document.getElementById("section-live").style.display === "none") return;
-
-            const q = (document.getElementById("live-search")?.value || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
-            let view = rows.filter(r => {
-                if (liveFilter === "online" && !(r.st === "online" || r.st === "away")) return false;
-                if (liveFilter === "offline" && r.st !== "offline") return false;
-                if (liveFilter === "never" && r.st !== "never") return false;
-                if (!q) return true;
-                const hay = [r.email, r.p?.name, r.p?.view, r.p?.device?.label].join(" ").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
-                return q.split(/\s+/).every(w => hay.includes(w));
-            });
-            const rank = { online: 0, away: 1, offline: 2, never: 3 };
-            view.sort((a, b) => rank[a.st] - rank[b.st] || msOf(b.p || {}) - msOf(a.p || {}));
-
-            if (!view.length) { list.innerHTML = `<div class="empty">// personne ${liveFilter === "online" ? "en ligne" : ""} pour le moment</div>`; return; }
-
-            const LABEL = { online: "en ligne", away: "absent", offline: "hors ligne", never: "jamais connecté" };
-            let lastGroup = "";
-            list.innerHTML = view.map(r => {
-                const p = r.p || {};
-                const group = (r.st === "online" || r.st === "away") ? "Connectés maintenant" : r.st === "offline" ? "Hors ligne" : "Autorisés, jamais venus";
-                const head = group !== lastGroup ? `<div class="live-group">${group}</div>` : "";
-                lastGroup = group;
-                const name = p.name || r.email.split("@")[0];
-                const initials = esc(name[0].toUpperCase());
-                const av = p.photo
-                    ? `<img src="${esc(p.photo)}" alt="" data-avatar data-name="${esc(name)}" referrerpolicy="no-referrer"/>`
-                    : initials;
-                const live = r.st === "online" || r.st === "away";
-                const meta = r.st === "never"
-                    ? `<span>Autorisé${r.approved && liveWhitelist[r.email].approvedAt ? " le " + new Date(liveWhitelist[r.email].approvedAt.seconds * 1000).toLocaleDateString("fr-FR") : ""} · pas encore ouvert l'app</span>`
-                    : `${live ? `<span>📂 <b>${esc(p.view || "—")}</b></span><span>⏱ connecté depuis <b>${dur(p.sessionStart || msOf(p))}</b></span>`
-                              : `<span>👁 vu <b>${ago(msOf(p))}</b>${p.view ? " · dernier menu " + esc(p.view) : ""}</span>`}
-                       <span>💻 ${esc(p.device?.label || "—")}${p.device?.mobile ? " (mobile)" : ""}</span>
-                       ${p.sessions ? `<span>🔁 ${p.sessions} ouverture${p.sessions > 1 ? "s" : ""}</span>` : ""}
-                       ${p.version ? `<span>v${esc(p.version)}</span>` : ""}
-                       ${verTag(p)}
-                       ${!r.approved ? `<span style="color:var(--red)">⚠ plus dans la liste autorisée</span>` : ""}`;
-                const e = esc(r.email);
-                return `${head}
-                <div class="live-card ${r.st}">
-                    <div class="live-av"><div class="req-avatar">${av}</div><span class="st ${r.st}"></span></div>
-                    <div class="live-info">
-                        <div class="live-name">${esc(name)} <span class="live-state ${r.st}">${LABEL[r.st]}</span></div>
-                        <div class="live-mail">${e}</div>
-                        <div class="live-meta">${meta}</div>
-                    </div>
-                    <div class="live-actions">
-                        ${r.approved ? (r.email === ADMIN_EMAIL ? `<span class="live-state online">propriétaire</span>` : roleSelectHTML(r.email, liveWhitelist[r.email].role)) : ""}
-                        <button class="btn-mini" ${r.p ? "" : "disabled"} onclick="openLiveMessage('${e}')" title="Le message s'affiche à sa prochaine présence dans l'app">📣 Message</button>
-                        <button class="btn-mini" ${live ? "" : "disabled"} onclick="sendLiveCmd('${e}','reload')" title="Rafraîchit l'app chez lui">↻ Rafraîchir</button>
-                        <button class="btn-mini danger" ${live ? "" : "disabled"} onclick="sendLiveCmd('${e}','logout')" title="Le déconnecte (il peut se reconnecter)">⏏ Déconnecter</button>
-                        ${r.approved ? `<button class="btn-mini danger" onclick="revokeRequest('${e}')" title="Retire l'accès : déconnexion immédiate et définitive">⛔ Révoquer</button>` : ""}
-                    </div>
-                </div>`;
-            }).join("");
-        }
-
-        // Envoyer une commande à un utilisateur (ou à tous les connectés : "*")
-        async function sendLiveCmd(email, type, text) {
-            const targets = email === "*"
-                ? Object.keys(livePresence).filter(k => ["online", "away"].includes(liveStatus(livePresence[k])))
-                : [email];
-            if (!targets.length) { showToast("Personne n'est connecté", "error"); return; }
-            if (type === "logout" && !confirm(`Déconnecter ${email === "*" ? targets.length + " utilisateur(s)" : email} ?`)) return;
-            const cmd = { id: Date.now() + "-" + Math.random().toString(36).slice(2, 7), type, at: Date.now(), by: ADMIN_EMAIL };
-            if (text) cmd.text = text;
-            try {
-                await Promise.all(targets.map(t => db.collection("presence").doc(t).set({ cmd }, { merge: true })));
-                const what = { message: "Message envoyé", reload: "Rafraîchissement envoyé", logout: "Déconnexion envoyée" }[type];
-                showToast(`✓ ${what} à ${email === "*" ? targets.length + " connecté(s)" : email}`, "success");
-            } catch (err) {
-                console.error(err);
-                showToast(err.code === "permission-denied" ? "Refusé par les règles Firestore (voir « presence »)" : "Erreur d'envoi", "error");
-            }
-        }
-
-        function openLiveMessage(email) {
-            document.getElementById("live-msg-modal")?.remove();
-            const m = document.createElement("div");
-            m.id = "live-msg-modal"; m.className = "live-modal";
-            m.innerHTML = `<div class="live-modal-box">
-                <div class="section-title">📣 Message ${email === "*" ? "à tous les connectés" : "à " + esc(email)}</div>
-                <textarea id="live-msg-text" placeholder="Ex. : Mise à jour dans 5 minutes, pensez à enregistrer."></textarea>
-                <div style="display:flex;gap:.5rem;justify-content:flex-end">
-                    <button class="btn-mini" onclick="this.closest('.live-modal').remove()">Annuler</button>
-                    <button class="btn-approve" id="live-msg-send">Envoyer</button>
-                </div></div>`;
-            document.body.appendChild(m);
-            m.addEventListener("click", ev => { if (ev.target === m) m.remove(); });
-            const ta = m.querySelector("textarea"); ta.focus();
-            m.querySelector("#live-msg-send").onclick = async () => {
-                const text = ta.value.trim();
-                if (!text) { ta.focus(); return; }
-                await sendLiveCmd(email, "message", text);
-                m.remove();
-            };
-        }
-
-        /* Règles Firestore à ajouter (console Firebase → Firestore → Règles) :
+        /* Règles Firestore nécessaires (console Firebase → Firestore → Règles) :
            match /presence/{email} {
              allow read, write: if request.auth != null
                && (request.auth.token.email == email
@@ -1714,14 +1242,6 @@
              allow write: if request.auth.token.email == "mcformation1@gmail.com";
            }
         */
-
-        // ── Toast ─────────────────────────────────────────────────────
-        function showToast(msg, type = "success") {
-            const t = document.getElementById("toast");
-            t.textContent = msg;
-            t.className = "toast " + type + " show";
-            setTimeout(() => t.classList.remove("show"), 3000);
-        }
     </script>
 </body>
 
