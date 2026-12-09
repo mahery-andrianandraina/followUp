@@ -353,7 +353,7 @@
     function avatarHTML(cls) {
         const u = window.currentUser || {};
         const name = (u.displayName || u.email || "?").trim();
-        if (u.photoURL) return `<span class="${cls}"><img src="${esc(u.photoURL)}" alt="" referrerpolicy="no-referrer"/></span>`;
+        if (u.photoURL) return `<span class="${cls}"><img src="${esc(u.photoURL)}" alt="" data-avatar data-name="${esc(name)}" referrerpolicy="no-referrer"/></span>`;
         const parts = name.split(/[\s@.]+/).filter(Boolean);
         const ini = ((parts[0] || "?")[0] + (parts[1] ? parts[1][0] : "")).toUpperCase();
         let h = 0; for (const ch of name) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
@@ -393,6 +393,7 @@
             <div class="hg-acc-mail">${esc(u.email || "")}</div>
             ${avatarHTML("hg-acc-big")}
             <div class="hg-acc-hi">Bonjour ${esc(first)} !</div>
+            ${typeof window.orcRoleChipHTML === "function" ? window.orcRoleChipHTML() : ""}
             <button class="hg-acc-manage" data-acc="settings">Gérer les paramètres</button>
             <div class="hg-acc-card">
                 <button class="hg-acc-row" data-acc="news"><i class="ti ti-sparkles" aria-hidden="true"></i>Nouveautés</button>
