@@ -571,7 +571,10 @@
                             <div class="page-title">Messages</div>
                             <div class="page-sub">Envoyez ou programmez un message, et voyez qui l'a lu.</div>
                         </div>
-                        <button class="btn btn-fill" onclick="openMessage()"><span class="ms">edit</span>Nouveau message</button>
+                        <div style="display:flex;gap:8px;flex-wrap:wrap">
+                            <button class="btn btn-tonal" onclick="openWhatsNewSend()"><span class="ms">auto_awesome</span>Afficher les nouveautés</button>
+                            <button class="btn btn-fill" onclick="openMessage()"><span class="ms">edit</span>Nouveau message</button>
+                        </div>
                     </div>
                     <div class="card">
                         <div class="tabs">
@@ -620,7 +623,8 @@
                             </div>
                             <div class="ver-bar" id="ver-bar"></div>
                             <div class="note" id="ver-note">—</div>
-                            <div><button class="btn btn-fill" id="ver-force" onclick="forceUpdateStale()" disabled><span class="ms">sync</span>Forcer la mise à jour</button></div>
+                            <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn btn-fill" id="ver-force" onclick="forceUpdateStale()" disabled><span class="ms">sync</span>Forcer la mise à jour</button>
+                                <button class="btn btn-tonal" onclick="openWhatsNewSend()"><span class="ms">auto_awesome</span>Afficher les nouveautés</button></div>
                             <div class="rows" id="ver-list" style="margin:0 -20px -20px"></div>
                         </div>
                     </div>
@@ -643,6 +647,9 @@
     <div class="snack" id="snack" role="status"><span class="ms" id="snack-ic">check_circle</span><span id="snack-txt"></span></div>
 
     <!-- Firebase SDK -->
+    <!-- Liste des nouveautés (données seulement, sans pop-up) pour « Afficher les nouveautés » -->
+    <script>window.ORC_WN_DATA_ONLY = true;</script>
+    <script src="js/whats-new.js?v=20261209_2"></script>
     <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-auth-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-firestore-compat.js"></script>
@@ -751,6 +758,7 @@
             block: "M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.53 2 12 2zM4 12c0-4.42 3.58-8 8-8 1.85 0 3.55.63 4.9 1.69L5.69 16.9C4.63 15.55 4 13.85 4 12zm8 8c-1.85 0-3.55-.63-4.9-1.69L18.31 7.1C19.37 8.45 20 10.15 20 12c0 4.42-3.58 8-8 8z",
             error: "M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 15h-2v-2h2v2zm0-4h-2V7h2v6z",
             info: "M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 15h-2v-6h2v6zm0-8h-2V7h2v2z",
+            auto_awesome: "M19 9l1.25-2.75L23 5l-2.75-1.25L19 1l-1.25 2.75L15 5l2.75 1.25L19 9zm-7.5.5L9 4 6.5 9.5 1 12l5.5 2.5L9 20l2.5-5.5L17 12l-5.5-2.5zM19 15l-1.25 2.75L15 19l2.75 1.25L19 23l1.25-2.75L23 19l-2.75-1.25L19 15z",
             headset_mic: "M12 1c-4.97 0-9 4.03-9 9v7c0 1.66 1.34 3 3 3h3v-8H5v-2c0-3.87 3.13-7 7-7s7 3.13 7 7v2h-4v8h4v1h-7v2h6c1.66 0 3-1.34 3-3V10c0-4.97-4.03-9-9-9z",
             forum: "M21 6h-2v9H6v2c0 .55.45 1 1 1h11l4 4V7c0-.55-.45-1-1-1zm-4 6V3c0-.55-.45-1-1-1H3c-.55 0-1 .45-1 1v14l4-4h10c.55 0 1-.45 1-1z",
             add_comment: "M22 4c0-1.1-.9-2-2-2H4c-1.1 0-1.99.9-1.99 2L2 16c0 1.1.9 2 2 2h14l4 4V4zm-5 7h-4v4h-2v-4H7V9h4V5h2v4h4v2z",
@@ -1170,7 +1178,7 @@
                 const people = [...readers, ...extra].map(e => `<div class="rcpt-p">${avatar(nameOf(e), photoOf(e))}<span class="n">${esc(nameOf(e))}</span><small>${(reads[e].readAt ? "lu " + ago(reads[e].readAt) : "lu")}</small></div>`).join("")
                     + unread.map(e => `<div class="rcpt-p unread">${avatar(nameOf(e), photoOf(e))}<span class="n">${esc(nameOf(e))}</span><small>pas encore lu</small></div>`).join("");
                 return `<div class="msg">
-                    <div class="msg-ic ${future ? "ic-blue" : nRead >= nTot && nTot ? "ic-green" : "ic-grey"}"><span class="ms">${future ? "event" : nRead >= nTot && nTot ? "done_all" : "send"}</span></div>
+                    <div class="msg-ic ${future ? "ic-blue" : nRead >= nTot && nTot ? "ic-green" : m.type === "whatsnew" ? "ic-amber" : "ic-grey"}"><span class="ms">${future ? "event" : nRead >= nTot && nTot ? "done_all" : m.type === "whatsnew" ? "auto_awesome" : "send"}</span></div>
                     <div class="msg-body">
                         <div class="msg-head"><b>${esc(m.toLabel || "—")}</b>${when}</div>
                         <div class="msg-text">${esc(m.text)}</div>
@@ -1209,13 +1217,14 @@
             const reads = msgReads[id] || {};
             const unread = (m.recipients || []).filter(e => !reads[e]);
             if (!unread.length) return;
-            await createMessage(m.text, unread, unread.length === 1 ? nameOf(unread[0]) : `Relance · ${unread.length} personnes`, Date.now());
+            await createMessage(m.text, unread, unread.length === 1 ? nameOf(unread[0]) : `Relance · ${unread.length} personnes`, Date.now(), false,
+                m.type === "whatsnew" ? { type: "whatsnew", release: m.release, features: m.features } : null);
         }
 
-        async function createMessage(text, recipients, toLabel, showAt, toAll) {
+        async function createMessage(text, recipients, toLabel, showAt, toAll, extra) {
             const now = Date.now();
-            const data = { text, to: toAll ? "*" : recipients, toLabel, recipients, createdAt: now, showAt: showAt || now,
-                           expiresAt: (showAt || now) + MSG_TTL, by: ADMIN_EMAIL };
+            const data = Object.assign({ text, to: toAll ? "*" : recipients, toLabel, recipients, createdAt: now, showAt: showAt || now,
+                           expiresAt: (showAt || now) + MSG_TTL, by: ADMIN_EMAIL }, extra || {});
             try {
                 await db.collection("messages").add(data);
                 showToast(showAt && showAt > now + 30000 ? "Message programmé pour le " + fmtDateTime(showAt) : "Message envoyé à " + toLabel, "success");
@@ -1225,6 +1234,84 @@
                 showToast(err.code === "permission-denied" ? "Refusé : ajoutez la règle « messages » dans Firestore" : "Erreur d'envoi", "error");
                 return false;
             }
+        }
+
+        // Fenêtre « Afficher les nouveautés » : choisir la version, les fonctions, les destinataires, quand
+        function openWhatsNewSend() {
+            const rels = window.orcWhatsNewData || [];
+            if (!rels.length) { showToast("Liste des nouveautés introuvable (js/whats-new.js)", "error"); return; }
+            const pad = n => String(n).padStart(2, "0");
+            const toLocal = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+            const tomorrow8 = new Date(); tomorrow8.setDate(tomorrow8.getDate() + 1); tomorrow8.setHours(8, 0, 0, 0);
+            let rel = rels[0], dest = "all", when = "now";
+            const TAGC = { Nouveau: "blue", "Amélioré": "green", "Corrigé": "amber" };
+            const bg = document.createElement("div");
+            bg.className = "dlg-bg";
+            bg.innerHTML = `<div class="dlg cmp" role="dialog" aria-modal="true" style="width:min(600px,100%)">
+                <h3>Afficher les nouveautés</h3>
+                <p style="text-align:left">La fenêtre « Nouveautés » s'ouvre chez les utilisateurs avec les fonctions que vous cochez.</p>
+                <label class="fl" for="wn-rel">Version</label>
+                <select class="field" id="wn-rel" style="width:100%">${rels.map(r => `<option value="${esc(r.id)}">${esc(r.date)} · ${esc(r.title)}</option>`).join("")}</select>
+                <label class="fl" style="display:flex;justify-content:space-between;align-items:center">Fonctions à présenter
+                    <button type="button" class="rcpt-btn" id="wn-all">Tout cocher</button></label>
+                <div id="wn-feats" style="border:1px solid var(--line);border-radius:12px;max-height:230px;overflow:auto"></div>
+                <label class="fl">Destinataires</label>
+                <div class="chips">
+                    <button class="chip on" data-d="all">Tout le monde <span class="n">${allUsers().length}</span></button>
+                    <button class="chip" data-d="online">Connectés maintenant <span class="n">${onlineUsers().length}</span></button>
+                    <button class="chip" data-d="editor">Éditeurs <span class="n">${roleUsers("editor").length}</span></button>
+                    <button class="chip" data-d="viewer">Lecture seule <span class="n">${roleUsers("viewer").length}</span></button>
+                </div>
+                <label class="fl">Quand</label>
+                <div class="chips">
+                    <button class="chip on" data-w="now">Maintenant</button>
+                    <button class="chip" data-w="t8">Demain 8 h</button>
+                    <button class="chip" data-w="custom">Choisir…</button>
+                    <input type="datetime-local" class="dt" id="wn-dt" style="display:none" value="${toLocal(tomorrow8)}">
+                </div>
+                <div class="cmp-sum" id="wn-sum"></div>
+                <div class="dlg-acts"><button class="btn btn-text" data-a="no">Annuler</button>
+                <button class="btn btn-fill" data-a="ok"><span class="ms">auto_awesome</span><span id="wn-ok">Afficher</span></button></div></div>`;
+            document.body.appendChild(bg);
+            const feats = bg.querySelector("#wn-feats"), dt = bg.querySelector("#wn-dt");
+            const drawFeats = () => {
+                feats.innerHTML = rel.features.map(f => `<label style="display:flex;align-items:center;gap:12px;padding:10px 14px;border-top:1px solid var(--line);cursor:pointer">
+                    <input type="checkbox" value="${f.i}" checked style="width:18px;height:18px;accent-color:#0b57d0">
+                    <span class="tag ${TAGC[f.tag] || "grey"}">${esc(f.tag || "")}</span><span style="flex:1">${esc(f.title)}</span></label>`).join("");
+                feats.firstElementChild && (feats.firstElementChild.style.borderTop = "none");
+                feats.querySelectorAll("input").forEach(i => i.onchange = sum);
+                sum();
+            };
+            const picked = () => [...feats.querySelectorAll("input:checked")].map(i => +i.value);
+            const recips = () => dest === "online" ? onlineUsers() : dest === "editor" ? roleUsers("editor") : dest === "viewer" ? roleUsers("viewer") : allUsers();
+            const label = () => ({ all: "Tout le monde", online: "Connectés maintenant", editor: "Éditeurs", viewer: "Lecture seule" }[dest]);
+            const at = () => when === "now" ? Date.now() : when === "t8" ? tomorrow8.getTime() : new Date(dt.value).getTime();
+            function sum() {
+                const n = recips().length, k = picked().length, t = at();
+                bg.querySelector("#wn-sum").innerHTML = `<span class="ms" style="font-size:18px">${when === "now" ? "auto_awesome" : "schedule"}</span>` +
+                    `<b>${k}</b>&nbsp;fonction${k > 1 ? "s" : ""} · <b>${n}</b>&nbsp;personne${n > 1 ? "s" : ""} · ${when === "now" ? "tout de suite (après le chargement de l'app)" : "le " + (isNaN(t) ? "—" : fmtDateTime(t))}`;
+                bg.querySelector("#wn-ok").textContent = when === "now" ? "Afficher" : "Programmer";
+            }
+            bg.querySelector("#wn-rel").onchange = e => { rel = rels.find(r => r.id === e.target.value) || rels[0]; drawFeats(); };
+            bg.querySelector("#wn-all").onclick = () => { const all = feats.querySelectorAll("input"); const on = [...all].some(i => !i.checked); all.forEach(i => i.checked = on); sum(); };
+            bg.querySelectorAll("[data-d]").forEach(c => c.onclick = () => { dest = c.dataset.d; bg.querySelectorAll("[data-d]").forEach(x => x.classList.toggle("on", x === c)); sum(); });
+            bg.querySelectorAll("[data-w]").forEach(c => c.onclick = () => { when = c.dataset.w; bg.querySelectorAll("[data-w]").forEach(x => x.classList.toggle("on", x === c)); dt.style.display = when === "custom" ? "" : "none"; sum(); });
+            dt.oninput = sum;
+            const close = () => { bg.remove(); document.removeEventListener("keydown", key); };
+            const key = e => { if (e.key === "Escape") close(); };
+            document.addEventListener("keydown", key);
+            bg.addEventListener("click", e => { if (e.target === bg) close(); });
+            bg.querySelector('[data-a="no"]').onclick = close;
+            bg.querySelector('[data-a="ok"]').onclick = async () => {
+                const idx = picked(), t = at();
+                if (!idx.length) { showToast("Cochez au moins une fonction", "error"); return; }
+                if (isNaN(t)) { showToast("Choisissez une date et une heure", "error"); return; }
+                if (when !== "now" && t < Date.now() - 60000) { showToast("Cette heure est déjà passée", "error"); return; }
+                const titles = rel.features.filter(f => idx.includes(f.i)).map(f => f.title);
+                const text = `Nouveautés « ${rel.title} » : ${titles.join(" · ")}`;
+                if (await createMessage(text, recips(), label(), t, dest === "all", { type: "whatsnew", release: rel.id, features: idx })) close();
+            };
+            drawFeats();
         }
 
         // Fenêtre « Nouveau message » : destinataires + maintenant / programmé
