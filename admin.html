@@ -299,6 +299,49 @@
         .cmp .dt:focus { border-color: var(--blue); box-shadow: 0 0 0 1px var(--blue); }
         .cmp-sum { margin-top: 14px; font-size: 13px; color: var(--text2); display: flex; align-items: center; gap: 6px; }
 
+        /* Assistance (tickets) */
+        .tk-grid { display: grid; grid-template-columns: minmax(280px, 380px) 1fr; border: 1px solid var(--line); border-radius: var(--r); overflow: hidden; height: calc(100vh - 230px); min-height: 460px; }
+        .tk-side { border-right: 1px solid var(--line); display: flex; flex-direction: column; min-height: 0; }
+        .tk-side .search { margin: 12px 12px 8px; min-width: 0; flex: 0 0 44px; }
+        .tk-tabs { display: flex; gap: 6px; padding: 0 12px 10px; flex-wrap: wrap; }
+        .tk-list { overflow: auto; flex: 1; min-height: 0; }
+        .tk-item { display: flex; gap: 12px; padding: 12px 16px; cursor: pointer; border: none; background: none; width: 100%; text-align: left; font: inherit; border-top: 1px solid var(--line); align-items: flex-start; }
+        .tk-item:hover { background: #f8fafd; }
+        .tk-item.on { background: var(--blue-xl); }
+        .tk-item .av { width: 36px; height: 36px; font-size: 15px; }
+        .tk-item .tx { flex: 1; min-width: 0; }
+        .tk-item .t1 { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--text2); }
+        .tk-item .t1 b { color: var(--text); font-weight: 500; font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .tk-item .t1 small { margin-left: auto; color: var(--text3); white-space: nowrap; font-size: 12px; }
+        .tk-item .t2 { font-size: 13px; font-weight: 500; margin-top: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .tk-item .t3 { font-size: 12.5px; color: var(--text2); margin-top: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .tk-item.unread .t2, .tk-item.unread .t1 b { font-weight: 700; }
+        .tk-item .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--red-ic); flex-shrink: 0; margin-top: 6px; }
+        .tk-main { display: flex; flex-direction: column; min-height: 0; min-width: 0; }
+        .tk-head { padding: 14px 20px; border-bottom: 1px solid var(--line); display: flex; gap: 14px; align-items: center; flex-wrap: wrap; }
+        .tk-head .who { min-width: 200px; }
+        .tk-ctx { padding: 8px 20px; border-bottom: 1px solid var(--line); background: #f8fafd; font-size: 12.5px; color: var(--text2); display: flex; gap: 6px 16px; flex-wrap: wrap; }
+        .tk-ctx span { display: inline-flex; align-items: center; gap: 4px; } .tk-ctx .ms { font-size: 16px; color: var(--text3); }
+        .tk-thread { flex: 1; min-height: 0; overflow: auto; padding: 16px 20px; display: flex; flex-direction: column; gap: 4px; background: linear-gradient(180deg,#fff, #f8fafd); }
+        .tk-msg { display: flex; gap: 8px; align-items: flex-end; max-width: 78%; margin-top: 6px; animation: fade .25s; }
+        .tk-msg.me { align-self: flex-end; flex-direction: row-reverse; }
+        .tk-msg .av { width: 28px; height: 28px; font-size: 12px; }
+        .tk-bub { padding: 10px 14px; border-radius: 18px 18px 18px 4px; background: var(--surface2); line-height: 20px; white-space: pre-wrap; word-break: break-word; }
+        .tk-msg.me .tk-bub { background: var(--blue); color: #fff; border-radius: 18px 18px 4px 18px; }
+        .tk-time { font-size: 11px; color: var(--text3); margin: 2px 42px 0; }
+        .tk-time.me { text-align: right; }
+        .tk-sys { align-self: center; font-size: 12px; color: var(--text2); background: var(--surface2); border-radius: 12px; padding: 4px 12px; margin: 6px 0; }
+        .tk-reply { padding: 12px 16px 14px; border-top: 1px solid var(--line); }
+        .tk-box { display: flex; gap: 8px; align-items: flex-end; border: 1px solid var(--line2); border-radius: 24px; padding: 6px 6px 6px 16px; background: #fff; }
+        .tk-box:focus-within { border-color: var(--blue); box-shadow: 0 0 0 1px var(--blue); }
+        .tk-box textarea { flex: 1; border: none; outline: none; resize: none; line-height: 20px; max-height: 140px; padding: 8px 0; background: none; }
+        .tk-send { width: 40px; height: 40px; border-radius: 50%; border: none; background: var(--blue); color: #fff; cursor: pointer; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+        .tk-send:disabled { background: var(--line2); cursor: default; }
+        .tk-hint { font-size: 11px; color: var(--text3); margin: 6px 0 0 16px; }
+        .tk-none { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; color: var(--text2); gap: 8px; text-align: center; padding: 20px; }
+        .tk-none .ms { font-size: 48px; color: var(--text3); }
+        @media (max-width: 1000px) { .tk-grid { grid-template-columns: 1fr; height: auto; } .tk-side { border-right: none; max-height: 340px; } .tk-main { min-height: 480px; border-top: 1px solid var(--line); } }
+
         /* Responsive */
         @media (max-width: 1100px) { .kpis { grid-template-columns: repeat(2, 1fr); } .ctl-grid { grid-template-columns: 1fr; } }
         @media (max-width: 820px) {
@@ -394,6 +437,7 @@
             <button class="nav-item active" data-view="live"><span class="ms">sensors</span><span class="lbl">En direct</span><span class="nav-count green" id="cnt-live"></span></button>
             <button class="nav-item" data-view="requests"><span class="ms">person_add</span><span class="lbl">Demandes d'accès</span><span class="nav-count red" id="cnt-req"></span></button>
             <button class="nav-item" data-view="users"><span class="ms">group</span><span class="lbl">Utilisateurs</span><span class="nav-count" id="cnt-users" style="color:var(--text2)"></span></button>
+            <button class="nav-item" data-view="support"><span class="ms">headset_mic</span><span class="lbl">Assistance</span><span class="nav-count red" id="cnt-tk"></span></button>
             <button class="nav-item" data-view="messages"><span class="ms">campaign</span><span class="lbl">Messages</span><span class="nav-count" id="cnt-msg" style="background:var(--blue-l);color:#041e49"></span></button>
             <div class="nav-sep"></div>
             <button class="nav-item" data-view="system"><span class="ms">build</span><span class="lbl">Maintenance &amp; version</span><span class="nav-count amber" id="cnt-sys"></span></button>
@@ -491,6 +535,32 @@
                             <button class="chip" data-uf="admin">Admins</button>
                         </div>
                         <div class="rows" id="users-list"><div class="skel"></div><div class="skel"></div></div>
+                    </div>
+                </section>
+
+                <!-- ═══ ASSISTANCE (TICKETS) ═══ -->
+                <section class="view" id="view-support">
+                    <div class="page-head">
+                        <div>
+                            <div class="page-title">Assistance</div>
+                            <div class="page-sub">Les demandes envoyées par les utilisateurs. Répondez ici : ils reçoivent une fenêtre pour vous répondre.</div>
+                        </div>
+                        <button class="btn btn-tonal" onclick="newConversation()"><span class="ms">add_comment</span>Nouvelle conversation</button>
+                    </div>
+                    <div class="tk-grid">
+                        <div class="tk-side">
+                            <label class="search"><span class="ms" style="color:var(--text2)">search</span><input id="tk-q" placeholder="Rechercher…" oninput="renderTickets()"></label>
+                            <div class="tk-tabs">
+                                <button class="chip on" data-tf="todo">À traiter <span class="n" id="tf-todo"></span></button>
+                                <button class="chip" data-tf="answered">Répondus</button>
+                                <button class="chip" data-tf="closed">Résolus</button>
+                                <button class="chip" data-tf="all">Tous</button>
+                            </div>
+                            <div class="tk-list" id="tk-list"><div class="skel"></div><div class="skel"></div></div>
+                        </div>
+                        <div class="tk-main" id="tk-main">
+                            <div class="tk-none"><span class="ms">forum</span>Choisissez une demande pour voir la conversation.</div>
+                        </div>
                     </div>
                 </section>
 
@@ -681,6 +751,12 @@
             block: "M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.53 2 12 2zM4 12c0-4.42 3.58-8 8-8 1.85 0 3.55.63 4.9 1.69L5.69 16.9C4.63 15.55 4 13.85 4 12zm8 8c-1.85 0-3.55-.63-4.9-1.69L18.31 7.1C19.37 8.45 20 10.15 20 12c0 4.42-3.58 8-8 8z",
             error: "M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 15h-2v-2h2v2zm0-4h-2V7h2v6z",
             info: "M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 15h-2v-6h2v6zm0-8h-2V7h2v2z",
+            headset_mic: "M12 1c-4.97 0-9 4.03-9 9v7c0 1.66 1.34 3 3 3h3v-8H5v-2c0-3.87 3.13-7 7-7s7 3.13 7 7v2h-4v8h4v1h-7v2h6c1.66 0 3-1.34 3-3V10c0-4.97-4.03-9-9-9z",
+            forum: "M21 6h-2v9H6v2c0 .55.45 1 1 1h11l4 4V7c0-.55-.45-1-1-1zm-4 6V3c0-.55-.45-1-1-1H3c-.55 0-1 .45-1 1v14l4-4h10c.55 0 1-.45 1-1z",
+            add_comment: "M22 4c0-1.1-.9-2-2-2H4c-1.1 0-1.99.9-1.99 2L2 16c0 1.1.9 2 2 2h14l4 4V4zm-5 7h-4v4h-2v-4H7V9h4V5h2v4h4v2z",
+            task: "M22 5.18L10.59 16.6l-4.24-4.24 1.41-1.41 2.83 2.83 10-10L22 5.18zm-2.21 5.04c.13.57.21 1.17.21 1.78 0 4.42-3.58 8-8 8s-8-3.58-8-8 3.58-8 8-8c1.58 0 3.04.46 4.28 1.25l1.44-1.44C16.1 2.67 14.13 2 12 2 6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10c0-1.19-.22-2.33-.6-3.39l-1.61 1.61z",
+            replay: "M12 5V1L7 6l5 5V7c3.31 0 6 2.69 6 6s-2.69 6-6 6-6-2.69-6-6H4c0 4.42 3.58 8 8 8s8-3.58 8-8-3.58-8-8-8z",
+            link: "M3.9 12c0-1.71 1.39-3.1 3.1-3.1h4V7H7c-2.76 0-5 2.24-5 5s2.24 5 5 5h4v-1.9H7c-1.71 0-3.1-1.39-3.1-3.1zM8 13h8v-2H8v2zm9-6h-4v1.9h4c1.71 0 3.1 1.39 3.1 3.1s-1.39 3.1-3.1 3.1h-4V17h4c2.76 0 5-2.24 5-5s-2.24-5-5-5z",
             edit: "M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zM20.71 7.04a.996.996 0 000-1.41l-2.34-2.34a.996.996 0 00-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z",
             send: "M2.01 21L23 12 2.01 3 2 10l15 2-15 2z",
             done_all: "M18 7l-1.41-1.41-6.34 6.34 1.41 1.41L18 7zm4.24-1.41L11.66 16.17 7.48 12l-1.41 1.41L11.66 19l12-12-1.42-1.41zM.41 13.41L6 19l1.41-1.41L1.83 12 .41 13.41z",
@@ -828,7 +904,7 @@
         }
         document.querySelectorAll(".nav-item").forEach(b => b.addEventListener("click", () => showView(b.dataset.view)));
         // (différé : les variables de données sont déclarées plus bas dans ce script)
-        setTimeout(() => { if (["live", "requests", "users", "messages", "system"].includes(location.hash.slice(1))) showView(location.hash.slice(1)); }, 0);
+        setTimeout(() => { if (["live", "requests", "users", "support", "messages", "system"].includes(location.hash.slice(1))) showView(location.hash.slice(1)); }, 0);
 
         // ══════════════════════════════════════════════════════════
         //  DONNÉES TEMPS RÉEL
@@ -886,6 +962,7 @@
             }, err => console.warn("[Admin] settings :", err));
 
             startMessagesAdmin();
+            startTickets();
             loadLiveBuild();
             setInterval(loadLiveBuild, 5 * 60 * 1000);
             setInterval(renderAll, 15000);   // « il y a … » et états expirés
@@ -899,6 +976,7 @@
             if (currentView === "users") renderUsers();
             if (currentView === "system") { renderMaint(); renderVersion(); }
             if (currentView === "messages") renderMessages();
+            if (currentView === "support") renderTickets();
         }
 
         // ── Statut d'une personne ─────────────────────────────────────
@@ -929,6 +1007,7 @@
             setC("cnt-sys", (maint && maint.on) ? "ON" : 0, !!(maint && maint.on));
             document.title = (pend ? `(${pend}) ` : "") + "ORCHESTRA – Admin";
             if (typeof msgCounts === "function" && msgLoaded) msgCounts();
+            if (tkLoaded) tkCounts();
         }
 
         // ══════════════════════════════════════════════════════════
@@ -991,6 +1070,7 @@
                     <div class="acts">
                         ${r.approved ? (r.email === ADMIN_EMAIL ? `<span class="tag green">Propriétaire</span>` : roleSelectHTML(r.email, r.w.role)) : ""}
                         <button class="btn-icon" onclick="openMessage('${e}')" title="Envoyer un message (affiché à sa prochaine ouverture s'il n'est pas connecté)"><span class="ms">chat</span></button>
+                        <button class="btn-icon" onclick="newConversation('${e}')" title="Démarrer une conversation (il peut vous répondre)"><span class="ms">forum</span></button>
                         <button class="btn-icon" ${live ? "" : "disabled"} onclick="sendCmd('${e}','reload')" title="Rafraîchir son app"><span class="ms">refresh</span></button>
                         <button class="btn-icon danger" ${live && r.email !== ADMIN_EMAIL ? "" : "disabled"} onclick="sendCmd('${e}','logout')" title="Le déconnecter"><span class="ms">logout</span></button>
                     </div></div>`;
@@ -1221,6 +1301,225 @@
         }
 
         // ══════════════════════════════════════════════════════════
+        //  ASSISTANCE — tickets des utilisateurs
+        // ══════════════════════════════════════════════════════════
+        const TK_CAT = { bug: "Problème", question: "Question", access: "Accès / droits", idea: "Suggestion", admin: "Conversation" };
+        const TK_ST = { open: ["amber", "À traiter"], answered: ["blue", "Répondu"], closed: ["green", "Résolu"] };
+        let tickets = [], tkLoaded = false, tkErr = null, tkFilter = "todo", tkSel = null, tkUnsub = null, tkMsgs = [];
+        const tkSeen = {};
+
+        function startTickets() {
+            let first = true;
+            db.collection("tickets").orderBy("updatedAt", "desc").limit(200).onSnapshot(snap => {
+                tickets = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+                tkLoaded = true; tkErr = null;
+                // nouvelle demande / nouvelle réponse d'un utilisateur → notification
+                tickets.forEach(t => {
+                    const key = t.id + ":" + tsMs(t.updatedAt);
+                    if (!first && !tkSeen[key] && t.lastFrom === "user" && t.unreadAdmin && tkSel !== t.id)
+                        notifyTicket(t);
+                    tkSeen[key] = true;
+                });
+                first = false;
+                // ticket ouvert à l'écran : déjà lu
+                const cur = tickets.find(t => t.id === tkSel);
+                if (cur && cur.unreadAdmin && currentView === "support" && !document.hidden)
+                    db.collection("tickets").doc(cur.id).update({ unreadAdmin: false }).catch(() => {});
+                renderAll();
+            }, err => { console.error("[Admin] tickets :", err); tkErr = err; renderAll(); });
+        }
+
+        function notifyTicket(t) {
+            const isNew = tsMs(t.createdAt) === tsMs(t.updatedAt);
+            const who = t.name || t.email;
+            showToast((isNew ? "Nouvelle demande d'assistance : " : "Réponse de ") + who + " · " + t.subject, "info");
+            try {
+                if ("Notification" in window && Notification.permission === "granted") {
+                    const n = new Notification(isNew ? "ORCHESTRA — nouvelle demande" : "ORCHESTRA — " + who + " a répondu",
+                        { body: t.subject + "\n" + (t.lastText || ""), icon: "assets/orchestra-favicon.png" });
+                    n.onclick = () => { window.focus(); showView("support"); openTicket(t.id); n.close(); };
+                }
+            } catch (_) {}
+            try {
+                const ac = new (window.AudioContext || window.webkitAudioContext)();
+                [660, 880].forEach((f, i) => {
+                    const o = ac.createOscillator(), g = ac.createGain(), t0 = ac.currentTime + i * .14;
+                    o.frequency.value = f; g.gain.setValueAtTime(.1, t0); g.gain.exponentialRampToValueAtTime(.001, t0 + .3);
+                    o.connect(g); g.connect(ac.destination); o.start(t0); o.stop(t0 + .3);
+                });
+            } catch (_) {}
+        }
+
+        document.querySelectorAll("[data-tf]").forEach(c => c.addEventListener("click", () => {
+            tkFilter = c.dataset.tf;
+            document.querySelectorAll("[data-tf]").forEach(x => x.classList.toggle("on", x === c));
+            renderTickets();
+        }));
+
+        function tkCounts() {
+            const todo = tickets.filter(t => t.status === "open").length;
+            const unread = tickets.filter(t => t.unreadAdmin).length;
+            const e = $("cnt-tk"); e.textContent = unread || todo; e.classList.toggle("show", (unread || todo) > 0);
+            $("tf-todo").textContent = todo || "";
+        }
+
+        function renderTickets() {
+            tkCounts();
+            const list = $("tk-list");
+            if (tkErr) { list.innerHTML = errorHTML(tkErr); return; }
+            if (!tkLoaded) return;
+            const q = norm($("tk-q").value);
+            const view = tickets.filter(t =>
+                (tkFilter === "all" || (tkFilter === "todo" ? t.status === "open" : t.status === tkFilter)) &&
+                (!q || norm([t.subject, t.name, t.email, t.lastText, t.ref].join(" ")).includes(q)));
+            list.innerHTML = view.length ? view.map(t => {
+                const [tone, lab] = TK_ST[t.status] || TK_ST.open;
+                return `<button class="tk-item ${t.id === tkSel ? "on" : ""} ${t.unreadAdmin ? "unread" : ""}" onclick="openTicket('${t.id}')">
+                    ${avatar(t.name || t.email, t.photo)}
+                    <span class="tx">
+                        <span class="t1"><b>${esc(t.name || t.email)}</b><small>${fmtShort(tsMs(t.updatedAt))}</small></span>
+                        <span class="t2" style="display:block">${esc(t.subject)}</span>
+                        <span class="t3" style="display:block">${t.lastFrom === "admin" ? "Vous : " : ""}${esc(t.lastText || "")}</span>
+                        <span style="display:flex;gap:6px;margin-top:6px"><span class="tag ${tone}">${lab}</span><span class="tag grey">${TK_CAT[t.category] || "—"}</span></span>
+                    </span>
+                    ${t.unreadAdmin ? `<span class="dot"></span>` : ""}
+                </button>`;
+            }).join("") : emptyHTML(tkFilter === "todo" ? "task_alt" : "forum", tkFilter === "todo" ? "Aucune demande à traiter." : "Aucune demande ici.");
+            // en-tête de la conversation ouverte (statut à jour)
+            const cur = tickets.find(t => t.id === tkSel);
+            if (cur) renderTicketHead(cur);
+        }
+        const fmtShort = ms => {
+            if (!ms) return "";
+            const d = new Date(ms);
+            return d.toDateString() === new Date().toDateString() ? hm(ms) : d.toLocaleDateString("fr-FR", { day: "2-digit", month: "short" });
+        };
+
+        function renderTicketHead(t) {
+            const h = $("tk-head"); if (!h) return;
+            const [tone, lab] = TK_ST[t.status] || TK_ST.open;
+            h.innerHTML = `${avatar(t.name || t.email, t.photo)}
+                <div class="who"><div class="who-name">${esc(t.subject)}</div>
+                <div class="who-mail">${esc(t.name || "")} · ${esc(t.email)} · ${esc(t.ref || "")}</div></div>
+                <span class="tag ${tone}">${lab}</span><span class="tag grey">${TK_CAT[t.category] || "—"}</span>
+                <span style="flex:1"></span>
+                ${t.status === "closed"
+                    ? `<button class="btn btn-out btn-sm" onclick="setTicketStatus('${t.id}','open')"><span class="ms">replay</span>Rouvrir</button>`
+                    : `<button class="btn btn-tonal btn-sm" onclick="setTicketStatus('${t.id}','closed')"><span class="ms">task</span>Marquer résolu</button>`}`;
+        }
+
+        function openTicket(id) {
+            const t = tickets.find(x => x.id === id); if (!t) return;
+            tkSel = id;
+            if (tkUnsub) { tkUnsub(); tkUnsub = null; }
+            const c = t.context || {};
+            $("tk-main").innerHTML = `
+                <div class="tk-head" id="tk-head"></div>
+                ${c.view || c.device || c.version ? `<div class="tk-ctx">
+                    ${c.view ? `<span><span class="ms">folder_open</span>Menu : <b>${esc(c.view)}</b></span>` : ""}
+                    ${c.device ? `<span><span class="ms">computer</span>${esc(c.device)}</span>` : ""}
+                    ${c.version ? `<span><span class="ms">tag</span>v${esc(c.version)}</span>` : ""}
+                    <span><span class="ms">schedule</span>Ouverte le ${fmtDateTime(tsMs(t.createdAt))}</span></div>` : ""}
+                <div class="tk-thread" id="tk-thread"><div class="skel" style="margin:6px 0"></div></div>
+                <div class="tk-reply">
+                    <div class="tk-box"><textarea id="tk-rep" rows="1" placeholder="Répondre à ${esc((t.name || t.email).split(" ")[0])}…"></textarea>
+                    <button class="tk-send" id="tk-send" disabled aria-label="Envoyer"><span class="ms">send</span></button></div>
+                    <div class="tk-hint">Entrée pour envoyer · Maj + Entrée pour aller à la ligne · la réponse s'ouvre chez l'utilisateur dans une fenêtre où il peut vous répondre</div>
+                </div>`;
+            renderTicketHead(t);
+            renderTickets();
+            if (t.unreadAdmin) db.collection("tickets").doc(id).update({ unreadAdmin: false }).catch(() => {});
+            tkUnsub = db.collection("tickets").doc(id).collection("msgs").orderBy("at").onSnapshot(snap => {
+                tkMsgs = snap.docs.map(d => d.data());
+                const cur = tickets.find(x => x.id === id) || t;
+                const th = $("tk-thread"); if (!th) return;
+                th.innerHTML = tkMsgs.map(m => {
+                    const mine = m.from === "admin";
+                    return `<div class="tk-msg ${mine ? "me" : ""}">${mine ? "" : avatar(cur.name || cur.email, cur.photo)}<div class="tk-bub">${esc(m.text)}</div></div>
+                            <div class="tk-time ${mine ? "me" : ""}">${mine ? "Vous" : esc((cur.name || cur.email).split(" ")[0])} · ${fmtDateTime(m.at)}${mine && m === tkMsgs[tkMsgs.length - 1] && cur.unreadUser === false && cur.lastFrom === "admin" ? " · <b style='color:#188038'>vu</b>" : ""}</div>`;
+                }).join("") + (cur.status === "closed" ? `<div class="tk-sys">Demande marquée comme résolue</div>` : "");
+                th.scrollTop = th.scrollHeight;
+            }, err => { const th = $("tk-thread"); if (th) th.innerHTML = errorHTML(err); });
+            const ta = $("tk-rep"), send = $("tk-send");
+            const grow = () => { ta.style.height = "auto"; ta.style.height = Math.min(140, ta.scrollHeight) + "px"; send.disabled = !ta.value.trim(); };
+            ta.oninput = grow;
+            ta.onkeydown = e => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); if (!send.disabled) send.click(); } };
+            send.onclick = () => replyTicket(id, ta, grow);
+            ta.focus();
+        }
+
+        async function replyTicket(id, ta, grow) {
+            const text = ta.value.trim(); if (!text) return;
+            ta.value = ""; grow();
+            try {
+                const now = Date.now(), ref = db.collection("tickets").doc(id), batch = db.batch();
+                batch.set(ref.collection("msgs").doc(), { from: "admin", text, at: now, name: "Assistance ORCHESTRA" });
+                batch.update(ref, { updatedAt: now, lastFrom: "admin", lastText: text.slice(0, 200), unreadUser: true, unreadAdmin: false, status: "answered" });
+                await batch.commit();
+            } catch (err) {
+                console.error(err); ta.value = text; grow();
+                showToast(err.code === "permission-denied" ? "Refusé : ajoutez la règle « tickets » dans Firestore" : "Réponse non envoyée", "error");
+            }
+        }
+
+        async function setTicketStatus(id, status) {
+            try {
+                const now = Date.now(), ref = db.collection("tickets").doc(id), batch = db.batch();
+                batch.update(ref, { status, updatedAt: now });
+                await batch.commit();
+                showToast(status === "closed" ? "Demande marquée comme résolue" : "Demande rouverte", "success");
+            } catch (err) { console.error(err); showToast("Erreur", "error"); }
+        }
+
+        // L'admin démarre une conversation avec un utilisateur
+        function newConversation(email) {
+            const users = allUsers().sort((a, b) => nameOf(a).localeCompare(nameOf(b)));
+            const bg = document.createElement("div");
+            bg.className = "dlg-bg";
+            bg.innerHTML = `<div class="dlg cmp" role="dialog" aria-modal="true">
+                <h3>Nouvelle conversation</h3>
+                <p style="text-align:left">L'utilisateur la reçoit dans une fenêtre <b>Assistance ORCHESTRA</b> et peut vous répondre.</p>
+                <label class="fl" for="nc-to">Avec</label>
+                <select class="field" id="nc-to" style="width:100%">${users.map(u => `<option value="${esc(u)}" ${u === email ? "selected" : ""}>${esc(nameOf(u))} — ${esc(u)}</option>`).join("")}</select>
+                <label class="fl" for="nc-subj">Sujet</label>
+                <input class="field" id="nc-subj" style="width:100%" maxlength="120" placeholder="PSD du style ROMEO-BG">
+                <label class="fl" for="nc-text">Message</label>
+                <textarea id="nc-text" placeholder="Peux-tu confirmer la nouvelle date PSD ?"></textarea>
+                <div class="dlg-acts"><button class="btn btn-text" data-a="no">Annuler</button>
+                <button class="btn btn-fill" data-a="ok"><span class="ms">send</span>Envoyer</button></div></div>`;
+            document.body.appendChild(bg);
+            const close = () => { bg.remove(); document.removeEventListener("keydown", key); };
+            const key = e => { if (e.key === "Escape") close(); };
+            document.addEventListener("keydown", key);
+            bg.addEventListener("click", e => { if (e.target === bg) close(); });
+            bg.querySelector('[data-a="no"]').onclick = close;
+            if (!users.length) { bg.querySelector("p").textContent = "Aucun utilisateur autorisé pour le moment."; }
+            bg.querySelector('[data-a="ok"]').onclick = async () => {
+                const to = $("nc-to").value, subj = $("nc-subj").value.trim(), text = $("nc-text").value.trim();
+                if (!to) return;
+                if (!subj) { $("nc-subj").focus(); $("nc-subj").style.borderColor = "var(--red-ic)"; return; }
+                if (!text) { $("nc-text").focus(); $("nc-text").style.borderColor = "var(--red-ic)"; return; }
+                try {
+                    const now = Date.now(), ref = db.collection("tickets").doc(), batch = db.batch();
+                    batch.set(ref, { ref: "T-" + now.toString(36).slice(-5).toUpperCase(), email: to, name: nameOf(to), photo: photoOf(to),
+                        category: "admin", subject: subj, status: "answered", createdAt: now, updatedAt: now, lastFrom: "admin",
+                        lastText: text.slice(0, 200), unreadAdmin: false, unreadUser: true, context: {}, createdBy: "admin" });
+                    batch.set(ref.collection("msgs").doc(), { from: "admin", text, at: now, name: "Assistance ORCHESTRA" });
+                    await batch.commit();
+                    close();
+                    showToast("Conversation envoyée à " + nameOf(to), "success");
+                    showView("support");
+                    tkFilter = "all"; document.querySelectorAll("[data-tf]").forEach(x => x.classList.toggle("on", x.dataset.tf === "all"));
+                    setTimeout(() => openTicket(ref.id), 400);
+                } catch (err) {
+                    console.error(err);
+                    showToast(err.code === "permission-denied" ? "Refusé : ajoutez la règle « tickets » dans Firestore" : "Erreur d'envoi", "error");
+                }
+            };
+            (email ? $("nc-subj") : $("nc-to")).focus();
+        }
+
+        // ══════════════════════════════════════════════════════════
         //  DEMANDES D'ACCÈS
         // ══════════════════════════════════════════════════════════
         let reqFilter = "pending";
@@ -1347,6 +1646,7 @@
                     <div class="acts">
                         ${r.email === ADMIN_EMAIL ? `<span class="tag green">Propriétaire</span>` : `${roleSelectHTML(r.email, r.w.role)}
                         <button class="btn-icon" onclick="openMessage('${e}')" title="Envoyer un message (affiché à sa prochaine ouverture s'il n'est pas connecté)"><span class="ms">chat</span></button>
+                        <button class="btn-icon" onclick="newConversation('${e}')" title="Démarrer une conversation (il peut vous répondre)"><span class="ms">forum</span></button>
                         <button class="btn-icon danger" onclick="revokeRequest('${e}')" title="Révoquer l'accès"><span class="ms">person_remove</span></button>`}
                     </div></div>`;
             }).join("");
@@ -1496,6 +1796,21 @@
            match /settings/{doc} {
              allow read: if request.auth != null;
              allow write: if request.auth.token.email == "mcformation1@gmail.com";
+           }
+           match /tickets/{id} {
+             allow create: if request.auth != null
+               && (request.resource.data.email == request.auth.token.email || request.auth.token.email == "mcformation1@gmail.com");
+             allow read, update: if request.auth != null
+               && (resource.data.email == request.auth.token.email || request.auth.token.email == "mcformation1@gmail.com");
+             allow delete: if request.auth.token.email == "mcformation1@gmail.com";
+             match /msgs/{m} {
+               allow read: if request.auth != null
+                 && (get(/databases/$(database)/documents/tickets/$(id)).data.email == request.auth.token.email
+                     || request.auth.token.email == "mcformation1@gmail.com");
+               allow create: if request.auth != null
+                 && (getAfter(/databases/$(database)/documents/tickets/$(id)).data.email == request.auth.token.email
+                     || request.auth.token.email == "mcformation1@gmail.com");
+             }
            }
            match /messages/{id} {
              allow read: if request.auth != null;
