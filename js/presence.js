@@ -120,20 +120,44 @@
             background:rgba(32,33,36,0);transition:background .35s;font-family:'Google Sans',Roboto,Arial,sans-serif;}
         #orc-admin-msg.show{background:rgba(32,33,36,.42);}
         #orc-admin-msg.out{background:rgba(32,33,36,0);}
-        .am-box{position:relative;width:72px;height:72px;border-radius:36px;background:#fff;overflow:hidden;
+        .am-box{position:relative;width:72px;height:72px;border-radius:36px;background:#fff;overflow:hidden;isolation:isolate;
             box-shadow:0 8px 28px rgba(0,0,0,.22);transform:scale(0);opacity:0;
             transition:width .55s cubic-bezier(.3,1.25,.5,1),height .55s cubic-bezier(.3,1.25,.5,1),border-radius .55s ease,transform .3s,opacity .3s;}
         .am-box.pop{animation:amPop .5s cubic-bezier(.2,1.6,.4,1) forwards;}
         @keyframes amPop{0%{transform:scale(0) rotate(-40deg);opacity:0}100%{transform:scale(1) rotate(0);opacity:1}}
         .am-box.open{transform:scale(1);opacity:1;}
-        .am-spark{position:absolute;left:50%;top:50%;width:40px;height:40px;margin:-20px 0 0 -20px;
+        /* Fond de la bulle : les 4 couleurs Google qui tournent, puis fondu vers le blanc à l'ouverture */
+        .am-bg{position:absolute;left:50%;top:50%;width:160px;height:160px;margin:-80px 0 0 -80px;z-index:-1;border-radius:50%;
+            background:conic-gradient(from 0deg,#4285F4,#EA4335,#FBBC05,#34A853,#4285F4);filter:blur(6px);
+            animation:amBg 1.4s linear infinite;transition:opacity .35s;}
+        @keyframes amBg{to{transform:rotate(360deg)}}
+        .am-box.open .am-bg{opacity:0;animation:none;}
+        /* Fenêtre ouverte : fond Google (voile léger des 4 couleurs) + contour 4 couleurs qui tourne */
+        @property --am-a{syntax:"<angle>";inherits:false;initial-value:0deg;}
+        .am-wash{position:absolute;inset:0;z-index:-1;opacity:0;transition:opacity .6s .2s;
+            background:
+              radial-gradient(120% 70% at 0% 0%, rgba(66,133,244,.16), transparent 60%),
+              radial-gradient(90% 60% at 100% 0%, rgba(234,67,53,.11), transparent 60%),
+              radial-gradient(90% 70% at 100% 100%, rgba(251,188,5,.13), transparent 60%),
+              radial-gradient(100% 70% at 0% 100%, rgba(52,168,83,.12), transparent 60%),
+              #fff;}
+        .am-box.open .am-wash{opacity:1;}
+        .am-box::before{content:"";position:absolute;inset:0;border-radius:inherit;padding:2px;z-index:2;pointer-events:none;opacity:0;
+            background:conic-gradient(from var(--am-a),#4285F4,#EA4335,#FBBC05,#34A853,#4285F4);
+            -webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;
+            mask:linear-gradient(#000 0 0) content-box exclude,linear-gradient(#000 0 0);
+            transition:opacity .5s .25s;animation:amBorder 4s linear infinite;}
+        .am-box.open::before{opacity:1;}
+        @keyframes amBorder{to{--am-a:360deg}}
+        .am-box.open{box-shadow:0 0 0 1px rgba(255,255,255,.6),0 12px 40px rgba(66,133,244,.25),0 4px 14px rgba(0,0,0,.18);}
+        .am-spark{position:absolute;left:50%;top:50%;width:40px;height:40px;margin:-20px 0 0 -20px;filter:drop-shadow(0 1px 2px rgba(0,0,0,.18));
             animation:amSpin 1.1s cubic-bezier(.4,0,.2,1) infinite;transition:opacity .25s,transform .35s;}
         .am-spark svg{width:100%;height:100%;display:block;}
         @keyframes amSpin{0%{transform:rotate(0) scale(1)}50%{transform:rotate(180deg) scale(.78)}100%{transform:rotate(360deg) scale(1)}}
         .am-box.open .am-spark{opacity:0;transform:scale(.3);animation:none;}
         .am-in{width:min(420px,calc(100vw - 32px));padding:24px 24px 18px;text-align:center;opacity:0;transition:opacity .2s .15s;}
         .am-box.open .am-in{opacity:1;}
-        .am-ic{width:52px;height:52px;margin:0 auto 12px;border-radius:50%;background:#e8f0fe;display:flex;align-items:center;justify-content:center;position:relative;}
+        .am-ic{width:52px;height:52px;margin:0 auto 12px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(60,64,67,.2);display:flex;align-items:center;justify-content:center;position:relative;}
         .am-ic svg{width:26px;height:26px;fill:#0b57d0;}
         .am-ic::after{content:"";position:absolute;inset:-5px;border-radius:50%;border:2px solid #1a73e8;opacity:0;}
         .am-box.open .am-ic::after{animation:amRing 1.6s ease-out .5s 2;}
@@ -144,7 +168,8 @@
         .am-t{font-size:20px;line-height:28px;color:#1f1f1f;}
         .am-s{font-size:12px;color:#5f6368;margin:2px 0 14px;display:inline-flex;align-items:center;gap:6px;}
         .am-s svg{width:12px;height:12px;}
-        .am-m{font-size:14px;line-height:21px;color:#444746;white-space:pre-wrap;text-align:left;background:#f0f4f9;border-radius:4px 16px 16px 16px;padding:12px 14px;}
+        .am-m{font-size:14px;line-height:21px;color:#1f1f1f;white-space:pre-wrap;text-align:left;background:rgba(255,255,255,.75);
+            border:1px solid rgba(66,133,244,.18);border-radius:4px 16px 16px 16px;padding:12px 14px;backdrop-filter:blur(4px);}
         .am-a{display:flex;justify-content:flex-end;margin-top:16px;}
         .am-a button{border:none;background:#0b57d0;color:#fff;font:500 14px 'Google Sans',Roboto,Arial,sans-serif;padding:10px 22px;border-radius:20px;cursor:pointer;outline:none;transition:box-shadow .15s;}
         .am-a button:hover,.am-a button:focus-visible{box-shadow:0 1px 3px rgba(60,64,67,.3),0 4px 8px 3px rgba(60,64,67,.15);}
@@ -166,10 +191,12 @@
         ov.setAttribute("aria-label", "Message de l'assistance ORCHESTRA");
         ov.innerHTML = `
           <div class="am-box">
+            <div class="am-bg"></div>
+            <div class="am-wash"></div>
             <div class="am-spark"><svg viewBox="0 0 24 24" aria-hidden="true">
               <defs><linearGradient id="${gid}" x1="0" y1="0" x2="1" y2="1">
-                <stop offset="0" stop-color="#4285F4"/><stop offset=".55" stop-color="#9B72CB"/><stop offset="1" stop-color="#D96570"/></linearGradient></defs>
-              <path d="${SPARK}" fill="url(#${gid})"/></svg></div>
+                <stop offset="0" stop-color="#4285F4"/><stop offset=".35" stop-color="#EA4335"/><stop offset=".65" stop-color="#FBBC05"/><stop offset="1" stop-color="#34A853"/></linearGradient></defs>
+              <path d="${SPARK}" fill="#fff"/></svg></div>
             <div class="am-in">
               <div class="am-ic am-l" style="animation-delay:.05s"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${HEADSET}"/></svg></div>
               <div class="am-t am-l" style="animation-delay:.15s">Un message pour vous</div>
