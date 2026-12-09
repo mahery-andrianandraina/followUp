@@ -139,7 +139,9 @@
         ref.set({ cmdAck: { id: cmd.id, at: Date.now() } }, { merge: true }).catch(() => {});
 
         if (cmd.type === "message") {
-            showAdminMessage(cmd.text);
+            // Attendre la fin de l'écran de chargement avant d'afficher le message
+            if (typeof window.orcWhenAppReady === "function") window.orcWhenAppReady(() => showAdminMessage(cmd.text));
+            else showAdminMessage(cmd.text);
         } else if (cmd.type === "reload") {
             if (typeof window.showToast === "function") window.showToast("L'administrateur a rafraîchi l'app…", "info", 2500);
             setTimeout(() => location.reload(), 1500);
