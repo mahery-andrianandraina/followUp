@@ -23,9 +23,13 @@
     const ADMIN_EMAIL = "mcformation1@gmail.com";
 
     const ROLE_INFO = {
-        viewer: { label: "Lecture seule", icon: "👁", bg: "#fef7e0", fg: "#b06000" },
-        editor: { label: "Éditeur",       icon: "✏️", bg: "#e8f0fe", fg: "#1967d2" },
-        admin:  { label: "Admin",         icon: "★",  bg: "#e6f4ea", fg: "#137333" }
+        // Puces Google (Material 3 « assist chip ») : fond blanc, contour gris, icône colorée
+        viewer: { label: "Lecture seule", icon: "👁", ic: "#e37400",
+                  svg: "M12 4.5C7 4.5 2.73 7.61 1 12c1.73 4.39 6 7.5 11 7.5s9.27-3.11 11-7.5c-1.73-4.39-6-7.5-11-7.5zM12 17a5 5 0 110-10 5 5 0 010 10zm0-8a3 3 0 100 6 3 3 0 000-6z" },
+        editor: { label: "Éditeur",       icon: "✏️", ic: "#1a73e8",
+                  svg: "M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zM20.71 7.04a1 1 0 000-1.41l-2.34-2.34a1 1 0 00-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z" },
+        admin:  { label: "Admin",         icon: "★",  ic: "#188038",
+                  svg: "M12 1L3 5v6c0 5.55 3.84 10.74 9 12 5.16-1.26 9-6.45 9-12V5l-9-4zm-2 16l-4-4 1.41-1.41L10 14.17l6.59-6.59L18 9l-8 8z" }
     };
 
     // Actions Apps Script
@@ -96,6 +100,32 @@
     });
 
     // ── Pastille de rôle dans l'en-tête ─────────────────────────
+    // Styles en !important : le thème de l'en-tête force sinon la couleur du texte.
+    function injectChipCSS() {
+        if (document.getElementById("orc-role-chip-css")) return;
+        const st = document.createElement("style");
+        st.id = "orc-role-chip-css";
+        const base = "display:inline-flex !important;align-items:center !important;gap:6px !important;height:32px !important;" +
+            "padding:0 14px 0 10px !important;margin-right:6px !important;border-radius:8px !important;box-sizing:border-box !important;" +
+            "background:#fff !important;color:#444746 !important;border:1px solid #c4c7c5 !important;" +
+            "font:500 13px/1 'Google Sans',Roboto,Arial,sans-serif !important;letter-spacing:.1px !important;" +
+            "white-space:nowrap !important;opacity:1 !important;filter:none !important;text-shadow:none !important;" +
+            "flex-shrink:0 !important;text-decoration:none !important;transition:background .15s !important;";
+        st.textContent =
+            "#orc-role-chip *,#orc-req-chip *{opacity:1 !important;filter:none !important;text-shadow:none !important;}" +
+            "#orc-role-chip{" + base + "cursor:default !important;}" +
+            "#orc-role-chip .orc-chip-txt{color:#444746 !important;}" +
+            "#orc-role-chip svg,#orc-req-chip svg{width:18px !important;height:18px !important;flex-shrink:0 !important;display:block !important;}" +
+            Object.entries(ROLE_INFO).map(([k, r]) => `#orc-role-chip.orc-role-chip-${k} svg{fill:${r.ic} !important;}`).join("") +
+            "#orc-req-chip{" + base + "cursor:pointer !important;}" +
+            "#orc-req-chip:hover{background:#f1f3f4 !important;}" +
+            "#orc-req-chip svg{fill:#d93025 !important;}" +
+            "#orc-req-chip .orc-chip-txt{color:#444746 !important;}" +
+            "#orc-req-chip .orc-chip-n{display:inline-flex !important;align-items:center;justify-content:center;min-width:18px;height:18px;" +
+            "padding:0 5px;border-radius:9px;background:#d93025 !important;color:#fff !important;font:500 11px/1 Roboto,Arial,sans-serif !important;}";
+        document.head.appendChild(st);
+    }
+
     function renderRoleChip() {
         document.body.classList.remove("orc-role-viewer", "orc-role-editor", "orc-role-admin");
         document.body.classList.add("orc-role-" + role);
@@ -112,9 +142,9 @@
         chip.title = role === "viewer" ? "Vous pouvez consulter, pas modifier"
                    : role === "editor" ? "Vous pouvez modifier, mais pas importer ni supprimer"
                    : "Tous les droits dans l'app";
-        chip.style.cssText = `display:inline-flex;align-items:center;gap:5px;height:28px;padding:0 11px;margin-right:6px;
-            border-radius:14px;background:${r.bg};color:${r.fg};font:500 12px 'Google Sans',Roboto,Arial,sans-serif;white-space:nowrap;`;
-        chip.textContent = `${r.icon} ${r.label}`;
+        chip.className = "orc-role-chip-" + role;
+        injectChipCSS();
+        chip.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${r.svg}"/></svg><span class="orc-chip-txt">${r.label}</span>`;
     }
 
     // ── 2. Maintenance ───────────────────────────────────────────
@@ -184,10 +214,9 @@
             chip.href = "admin.html"; chip.target = "_blank";
             host.insertBefore(chip, host.firstChild);
         }
-        chip.style.cssText = "display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 11px;margin-right:6px;border-radius:14px;" +
-            "background:#fce8e6;color:#c5221f;font:500 12px 'Google Sans',Roboto,Arial,sans-serif;text-decoration:none;white-space:nowrap;";
+        injectChipCSS();
         chip.title = pending.map(r => r.name || r.email).join(", ");
-        chip.textContent = `🔔 ${pending.length} demande${pending.length > 1 ? "s" : ""} d'accès`;
+        chip.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm-9-2V7H4v3H1v2h3v3h2v-3h3v-2H6zm9 4c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z"/></svg><span class="orc-chip-txt">Demande${pending.length > 1 ? "s" : ""} d'accès</span><span class="orc-chip-n">${pending.length}</span>`;
     }
     function notifyNew(req) {
         const who = req.name ? `${req.name} (${req.email})` : req.email;
