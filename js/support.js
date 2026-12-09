@@ -1,0 +1,358 @@
+// ══════════════════════════════════════════════════════════════
+//  ORCHESTRA — Assistance (tickets) côté utilisateur
+//
+//  • « Contacter l'assistance » : l'utilisateur ouvre un ticket
+//    (catégorie, sujet, message + contexte joint automatiquement).
+//  • « Mes demandes » : la liste de ses tickets et la conversation.
+//  • Quand l'admin répond : une fenêtre s'ouvre toute seule (après le
+//    chargement de l'app) avec la conversation et une zone pour répondre.
+//
+//  Firestore :
+//    tickets/{id}       = { ref, email, name, photo, category, subject, status,
+//                           createdAt, updatedAt, lastFrom, lastText,
+//                           unreadAdmin, unreadUser, context, createdBy }
+//    tickets/{id}/msgs  = { from: "user"|"admin", text, at, name }
+//  Règles : voir le commentaire en bas de admin.html.
+// ══════════════════════════════════════════════════════════════
+(function () {
+    "use strict";
+
+    const CATS = {
+        bug:      { label: "Problème",    ic: "ti-bug" },
+        question: { label: "Question",    ic: "ti-help-circle" },
+        access:   { label: "Accès / droits", ic: "ti-lock-open" },
+        idea:     { label: "Suggestion",  ic: "ti-bulb" }
+    };
+    const STATUS = {
+        open:     { label: "En attente de réponse", cls: "amber" },
+        answered: { label: "Répondu",               cls: "blue" },
+        closed:   { label: "Résolu",                cls: "green" }
+    };
+    const SPARK = "M12 0C12 6.6 17.4 12 24 12C17.4 12 12 17.4 12 24C12 17.4 6.6 12 0 12C6.6 12 12 6.6 12 0Z";
+
+    let db = null, me = null, tickets = [], started = false;
+    const autoShown = {};                // tickets déjà ouverts automatiquement pour cette réponse
+    let openThreadId = null, threadUnsub = null;
+
+    const esc = t => String(t ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+    const ms = t => !t ? 0 : t.toMillis ? t.toMillis() : +t || 0;
+    const when = t => {
+        const d = new Date(ms(t)), now = new Date();
+        const sameDay = d.toDateString() === now.toDateString();
+        return sameDay ? d.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })
+                       : d.toLocaleDateString("fr-FR", { day: "2-digit", month: "short" }) + " " + d.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
+    };
+    const toast = (m, t) => typeof window.showToast === "function" ? window.showToast(m, t || "success", 3500) : console.log(m);
+
+    // ── Styles (thème Google, même famille que les messages de l'assistance) ──
+    function css() {
+        if (document.getElementById("orc-sup-css")) return;
+        const st = document.createElement("style");
+        st.id = "orc-sup-css";
+        st.textContent = `
+        @property --sp-a{syntax:"<angle>";inherits:false;initial-value:0deg;}
+        .sp-ov{position:fixed;inset:0;z-index:100003;display:flex;align-items:center;justify-content:center;padding:16px;
+            background:rgba(32,33,36,0);transition:background .3s;font-family:'Google Sans',Roboto,Arial,sans-serif;}
+        .sp-ov.show{background:rgba(32,33,36,.42);}
+        .sp-box{position:relative;isolation:isolate;width:min(560px,100%);max-height:min(720px,calc(100vh - 32px));display:flex;flex-direction:column;
+            border-radius:28px;overflow:hidden;background:#fff;box-shadow:0 12px 40px rgba(66,133,244,.22),0 4px 14px rgba(0,0,0,.18);
+            transform:scale(.92) translateY(10px);opacity:0;transition:transform .35s cubic-bezier(.2,.9,.3,1.2),opacity .25s;}
+        .sp-ov.show .sp-box{transform:none;opacity:1;}
+        .sp-ov.out .sp-box{transform:scale(.94);opacity:0;transition:transform .2s ease-in,opacity .2s ease-in;}
+        .sp-box::after{content:"";position:absolute;inset:0;border-radius:inherit;padding:2px;pointer-events:none;z-index:3;
+            background:conic-gradient(from var(--sp-a),#4285F4,#EA4335,#FBBC05,#34A853,#4285F4);
+            -webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;
+            mask:linear-gradient(#000 0 0) content-box exclude,linear-gradient(#000 0 0);animation:spBorder 4s linear infinite;}
+        @keyframes spBorder{to{--sp-a:360deg}}
+        .sp-wash{position:absolute;inset:0;z-index:-1;background:
+            radial-gradient(120% 60% at 0% 0%,rgba(66,133,244,.13),transparent 60%),radial-gradient(90% 50% at 100% 0%,rgba(234,67,53,.08),transparent 60%),
+            radial-gradient(90% 60% at 100% 100%,rgba(251,188,5,.10),transparent 60%),radial-gradient(100% 60% at 0% 100%,rgba(52,168,83,.09),transparent 60%),#fff;}
+        .sp-head{display:flex;align-items:center;gap:12px;padding:20px 20px 12px 24px;}
+        .sp-hic{width:44px;height:44px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(60,64,67,.2);display:flex;align-items:center;justify-content:center;color:#0b57d0;font-size:22px;flex-shrink:0;}
+        .sp-ht{flex:1;min-width:0;}
+        .sp-ht b{display:block;font-size:18px;font-weight:400;color:#1f1f1f;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+        .sp-ht span{font-size:12px;color:#5f6368;display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap;}
+        .sp-x{width:40px;height:40px;border-radius:50%;border:none;background:none;cursor:pointer;color:#444746;font-size:20px;display:flex;align-items:center;justify-content:center;}
+        .sp-x:hover{background:rgba(68,71,70,.08);}
+        .sp-body{padding:4px 24px 8px;overflow:auto;flex:1;min-height:0;}
+        .sp-foot{padding:12px 20px 18px;}
+        .sp-tag{display:inline-flex;align-items:center;height:20px;padding:0 8px;border-radius:6px;font-size:11px;font-weight:500;}
+        .sp-tag.amber{background:#fef7e0;color:#8a4b00}.sp-tag.blue{background:#e8f0fe;color:#0b57d0}.sp-tag.green{background:#e6f4ea;color:#146c2e}.sp-tag.grey{background:#f0f4f9;color:#444746}
+        .sp-lbl{font-size:12px;font-weight:500;color:#444746;margin:14px 0 8px;}
+        .sp-chips{display:flex;flex-wrap:wrap;gap:8px;}
+        .sp-chip{display:inline-flex;align-items:center;gap:6px;height:34px;padding:0 14px;border-radius:8px;border:1px solid #c4c7c5;background:#fff;color:#444746;
+            font:500 13px 'Google Sans',Roboto,Arial,sans-serif;cursor:pointer;transition:background .15s;}
+        .sp-chip:hover{background:#f0f4f9;} .sp-chip i{font-size:17px;}
+        .sp-chip.on{background:#d3e3fd;border-color:transparent;color:#041e49;}
+        .sp-in,.sp-ta{width:100%;border:1px solid #c4c7c5;border-radius:8px;background:rgba(255,255,255,.9);font:400 14px Roboto,Arial,sans-serif;color:#1f1f1f;outline:none;box-sizing:border-box;}
+        .sp-in{height:42px;padding:0 12px;} .sp-ta{min-height:110px;padding:10px 12px;resize:vertical;line-height:20px;}
+        .sp-in:focus,.sp-ta:focus{border-color:#0b57d0;box-shadow:0 0 0 1px #0b57d0;}
+        .sp-in.err,.sp-ta.err{border-color:#d93025;box-shadow:0 0 0 1px #d93025;}
+        .sp-ctx{margin-top:12px;font-size:12px;color:#5f6368;display:flex;align-items:center;gap:6px;flex-wrap:wrap;}
+        .sp-acts{display:flex;justify-content:flex-end;gap:8px;margin-top:16px;}
+        .sp-btn{display:inline-flex;align-items:center;gap:8px;height:40px;padding:0 22px;border-radius:20px;border:none;cursor:pointer;
+            font:500 14px 'Google Sans',Roboto,Arial,sans-serif;transition:background .15s,box-shadow .15s;}
+        .sp-btn i{font-size:18px;}
+        .sp-btn.fill{background:#0b57d0;color:#fff;} .sp-btn.fill:hover{box-shadow:0 1px 3px rgba(60,64,67,.3),0 4px 8px 3px rgba(60,64,67,.15);}
+        .sp-btn.text{background:none;color:#0b57d0;padding:0 14px;} .sp-btn.text:hover{background:rgba(11,87,208,.08);}
+        .sp-btn:disabled{opacity:.45;cursor:progress;}
+        /* Liste des tickets */
+        .sp-list{display:flex;flex-direction:column;}
+        .sp-item{display:flex;gap:12px;align-items:center;padding:12px 10px;border-radius:14px;cursor:pointer;border:none;background:none;text-align:left;width:100%;font-family:inherit;}
+        .sp-item:hover{background:rgba(11,87,208,.06);}
+        .sp-item .ic{width:38px;height:38px;border-radius:50%;background:#e8f0fe;color:#0b57d0;display:flex;align-items:center;justify-content:center;font-size:19px;flex-shrink:0;}
+        .sp-item .tx{flex:1;min-width:0;} .sp-item .t1{font-size:14px;color:#1f1f1f;display:flex;gap:8px;align-items:center;}
+        .sp-item .t1 b{font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+        .sp-item .t2{font-size:12.5px;color:#5f6368;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-top:2px;}
+        .sp-item .dot{width:9px;height:9px;border-radius:50%;background:#1a73e8;flex-shrink:0;}
+        .sp-empty{text-align:center;color:#5f6368;padding:30px 10px;font-size:14px;}
+        .sp-empty i{font-size:40px;color:#9aa0a6;display:block;margin-bottom:8px;}
+        /* Conversation */
+        .sp-thread{display:flex;flex-direction:column;gap:10px;padding:6px 0 4px;}
+        .sp-msg{display:flex;gap:8px;align-items:flex-end;max-width:88%;animation:spIn .3s cubic-bezier(.2,.9,.3,1);}
+        @keyframes spIn{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+        .sp-msg.me{align-self:flex-end;flex-direction:row-reverse;}
+        .sp-av{width:28px;height:28px;border-radius:50%;flex-shrink:0;display:flex;align-items:center;justify-content:center;background:#fff;box-shadow:0 1px 2px rgba(60,64,67,.25);}
+        .sp-av svg{width:16px;height:16px;}
+        .sp-bub{padding:10px 14px;border-radius:18px 18px 18px 4px;background:#fff;border:1px solid rgba(66,133,244,.18);font-size:14px;line-height:20px;color:#1f1f1f;white-space:pre-wrap;word-break:break-word;}
+        .sp-msg.me .sp-bub{background:#0b57d0;color:#fff;border-color:#0b57d0;border-radius:18px 18px 4px 18px;}
+        .sp-time{font-size:11px;color:#80868b;margin:2px 6px 0;}
+        .sp-msg.me + .sp-time{text-align:right;}
+        .sp-sys{align-self:center;font-size:12px;color:#5f6368;background:#f0f4f9;border-radius:12px;padding:4px 12px;}
+        .sp-reply{display:flex;gap:8px;align-items:flex-end;background:#fff;border:1px solid #c4c7c5;border-radius:24px;padding:6px 6px 6px 16px;}
+        .sp-reply:focus-within{border-color:#0b57d0;box-shadow:0 0 0 1px #0b57d0;}
+        .sp-reply textarea{flex:1;border:none;outline:none;resize:none;font:400 14px Roboto,Arial,sans-serif;line-height:20px;max-height:120px;padding:8px 0;background:none;}
+        .sp-send{width:40px;height:40px;border-radius:50%;border:none;background:#0b57d0;color:#fff;cursor:pointer;display:flex;align-items:center;justify-content:center;font-size:19px;flex-shrink:0;}
+        .sp-send:disabled{background:#c4c7c5;cursor:default;}
+        .sp-hint{font-size:11px;color:#80868b;margin:6px 0 0 16px;}
+        @media (prefers-reduced-motion:reduce){.sp-box,.sp-box::after,.sp-msg{animation:none!important;transition:none!important}}`;
+        document.head.appendChild(st);
+    }
+
+    // ── Fenêtre générique ──────────────────────────────────────────
+    function modal(html, onClose) {
+        css();
+        const ov = document.createElement("div");
+        ov.className = "sp-ov";
+        ov.setAttribute("role", "dialog"); ov.setAttribute("aria-modal", "true");
+        ov.innerHTML = `<div class="sp-box"><div class="sp-wash"></div>${html}</div>`;
+        document.body.appendChild(ov);
+        requestAnimationFrame(() => ov.classList.add("show"));
+        let closed = false;
+        const close = () => {
+            if (closed) return; closed = true;
+            document.removeEventListener("keydown", key);
+            ov.classList.add("out"); ov.classList.remove("show");
+            setTimeout(() => ov.remove(), 220);
+            if (onClose) onClose();
+        };
+        const key = e => { if (e.key === "Escape") close(); };
+        document.addEventListener("keydown", key);
+        ov.addEventListener("mousedown", e => { if (e.target === ov) close(); });
+        ov.querySelectorAll("[data-close]").forEach(b => b.onclick = close);
+        return { ov, close };
+    }
+    const sparkAv = id => `<span class="sp-av"><svg viewBox="0 0 24 24"><defs><linearGradient id="${id}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#4285F4"/><stop offset=".35" stop-color="#EA4335"/><stop offset=".65" stop-color="#FBBC05"/><stop offset="1" stop-color="#34A853"/></linearGradient></defs><path d="${SPARK}" fill="url(#${id})"/></svg></span>`;
+
+    function context() {
+        const info = typeof window.orcPresenceInfo === "function" ? window.orcPresenceInfo() : {};
+        return { view: info.view || "", device: info.device || "", version: info.version || "", url: location.href.split("#")[0] };
+    }
+
+    // ══════════════════════════════════════════════════════════
+    //  NOUVEAU TICKET
+    // ══════════════════════════════════════════════════════════
+    function openNew(prefill) {
+        if (!db) { toast("Connexion en cours, réessayez dans un instant", "error"); return; }
+        let cat = (prefill && prefill.category) || "question";
+        const ctx = context();
+        const m = modal(`
+          <div class="sp-head">
+            <div class="sp-hic"><i class="ti ti-headset"></i></div>
+            <div class="sp-ht"><b>Contacter l'assistance</b><span>Votre demande arrive directement chez Mahery.</span></div>
+            <button class="sp-x" data-close aria-label="Fermer"><i class="ti ti-x"></i></button>
+          </div>
+          <div class="sp-body">
+            <div class="sp-lbl" style="margin-top:4px">Type de demande</div>
+            <div class="sp-chips">${Object.entries(CATS).map(([k, c]) => `<button type="button" class="sp-chip ${k === cat ? "on" : ""}" data-cat="${k}"><i class="ti ${c.ic}"></i>${c.label}</button>`).join("")}</div>
+            <div class="sp-lbl">Sujet</div>
+            <input class="sp-in" id="sp-subj" maxlength="120" placeholder="L'import PSD ne fonctionne pas" value="${esc(prefill && prefill.subject || "")}">
+            <div class="sp-lbl">Message</div>
+            <textarea class="sp-ta" id="sp-text" placeholder="Décrivez ce qui se passe : ce que vous faisiez, ce que vous attendiez, ce qui s'est affiché."></textarea>
+            <div class="sp-ctx"><i class="ti ti-paperclip"></i>Joint automatiquement : ${esc(ctx.view || "menu actuel")} · ${esc(ctx.device || "appareil")}${ctx.version ? " · v" + esc(ctx.version) : ""}</div>
+          </div>
+          <div class="sp-foot"><div class="sp-acts" style="margin-top:0">
+            <button class="sp-btn text" data-close>Annuler</button>
+            <button class="sp-btn fill" id="sp-go"><i class="ti ti-send"></i>Envoyer</button>
+          </div></div>`);
+        const box = m.ov;
+        box.querySelectorAll("[data-cat]").forEach(c => c.onclick = () => { cat = c.dataset.cat; box.querySelectorAll("[data-cat]").forEach(x => x.classList.toggle("on", x === c)); });
+        const subj = box.querySelector("#sp-subj"), text = box.querySelector("#sp-text"), go = box.querySelector("#sp-go");
+        [subj, text].forEach(el => el.oninput = () => el.classList.remove("err"));
+        setTimeout(() => subj.focus(), 250);
+        go.onclick = async () => {
+            const s = subj.value.trim(), t = text.value.trim();
+            if (!s) { subj.classList.add("err"); subj.focus(); return; }
+            if (!t) { text.classList.add("err"); text.focus(); return; }
+            go.disabled = true;
+            try {
+                const now = Date.now();
+                const ref = "T-" + now.toString(36).slice(-5).toUpperCase();
+                const tRef = db.collection("tickets").doc();
+                const batch = db.batch();
+                batch.set(tRef, {
+                    ref, email: me.email, name: me.displayName || me.email.split("@")[0], photo: me.photoURL || "",
+                    category: cat, subject: s, status: "open", createdAt: now, updatedAt: now,
+                    lastFrom: "user", lastText: t.slice(0, 200), unreadAdmin: true, unreadUser: false, context: ctx, createdBy: "user"
+                });
+                batch.set(tRef.collection("msgs").doc(), { from: "user", text: t, at: now, name: me.displayName || "" });
+                await batch.commit();
+                m.close();
+                toast(`Demande ${ref} envoyée. Vous serez prévenu de la réponse.`, "success");
+            } catch (e) {
+                console.error("[Assistance]", e);
+                go.disabled = false;
+                toast(e.code === "permission-denied" ? "Envoi refusé (règles Firestore « tickets » manquantes)" : "Envoi impossible, réessayez", "error");
+            }
+        };
+    }
+
+    // ══════════════════════════════════════════════════════════
+    //  MES DEMANDES
+    // ══════════════════════════════════════════════════════════
+    function openList() {
+        if (!db) { toast("Connexion en cours, réessayez dans un instant", "error"); return; }
+        const m = modal(`
+          <div class="sp-head">
+            <div class="sp-hic"><i class="ti ti-messages"></i></div>
+            <div class="sp-ht"><b>Mes demandes</b><span>Vos échanges avec l'assistance ORCHESTRA</span></div>
+            <button class="sp-x" data-close aria-label="Fermer"><i class="ti ti-x"></i></button>
+          </div>
+          <div class="sp-body"><div class="sp-list" id="sp-list"></div></div>
+          <div class="sp-foot"><div class="sp-acts" style="margin-top:0">
+            <button class="sp-btn fill" id="sp-new"><i class="ti ti-plus"></i>Nouvelle demande</button>
+          </div></div>`, () => { listRender = null; });
+        const list = m.ov.querySelector("#sp-list");
+        m.ov.querySelector("#sp-new").onclick = () => { m.close(); setTimeout(() => openNew(), 230); };
+        listRender = () => {
+            if (!tickets.length) { list.innerHTML = `<div class="sp-empty"><i class="ti ti-message-circle-question"></i>Aucune demande pour le moment.<br>Une question, un problème ? Écrivez-nous.</div>`; return; }
+            list.innerHTML = tickets.map(t => {
+                const st = STATUS[t.status] || STATUS.open;
+                const c = CATS[t.category] || CATS.question;
+                return `<button class="sp-item" data-id="${t.id}">
+                    <span class="ic"><i class="ti ${c.ic}"></i></span>
+                    <span class="tx"><span class="t1"><b>${esc(t.subject)}</b><span class="sp-tag ${st.cls}">${st.label}</span></span>
+                    <span class="t2">${t.lastFrom === "admin" ? "Assistance : " : "Vous : "}${esc(t.lastText || "")}</span></span>
+                    <span style="display:flex;flex-direction:column;align-items:flex-end;gap:6px"><span class="sp-time" style="margin:0">${when(t.updatedAt)}</span>${t.unreadUser ? `<span class="dot"></span>` : ""}</span>
+                </button>`;
+            }).join("");
+            list.querySelectorAll("[data-id]").forEach(b => b.onclick = () => { m.close(); setTimeout(() => openThread(b.dataset.id), 230); });
+        };
+        listRender();
+    }
+    let listRender = null;
+
+    // ══════════════════════════════════════════════════════════
+    //  CONVERSATION (ouverte par l'utilisateur ou à la réponse de l'admin)
+    // ══════════════════════════════════════════════════════════
+    function openThread(id, auto) {
+        const t = tickets.find(x => x.id === id);
+        if (!t) return;
+        if (openThreadId) return;            // une seule conversation à la fois
+        openThreadId = id;
+        const st = STATUS[t.status] || STATUS.open;
+        const gid = "spg" + Date.now();
+        const m = modal(`
+          <div class="sp-head">
+            <div class="sp-hic">${auto ? `<i class="ti ti-headset"></i>` : `<i class="ti ${(CATS[t.category] || CATS.question).ic}"></i>`}</div>
+            <div class="sp-ht"><b>${auto ? "L'assistance vous a répondu" : esc(t.subject)}</b>
+              <span>${auto ? esc(t.subject) + " · " : ""}${esc(t.ref || "")} <span class="sp-tag ${st.cls}" id="sp-st">${st.label}</span></span></div>
+            <button class="sp-x" data-close aria-label="Fermer"><i class="ti ti-x"></i></button>
+          </div>
+          <div class="sp-body" id="sp-scroll"><div class="sp-thread" id="sp-thread"><div class="sp-sys">Chargement…</div></div></div>
+          <div class="sp-foot">
+            <div class="sp-reply"><textarea id="sp-rep" rows="1" placeholder="${t.status === "closed" ? "Écrire pour rouvrir la demande…" : "Votre réponse…"}"></textarea>
+              <button class="sp-send" id="sp-send" disabled aria-label="Envoyer"><i class="ti ti-send"></i></button></div>
+            <div class="sp-hint">Entrée pour envoyer · Maj + Entrée pour aller à la ligne</div>
+          </div>`, () => { openThreadId = null; if (threadUnsub) { threadUnsub(); threadUnsub = null; } });
+        const thread = m.ov.querySelector("#sp-thread"), scroll = m.ov.querySelector("#sp-scroll");
+        const ta = m.ov.querySelector("#sp-rep"), send = m.ov.querySelector("#sp-send");
+
+        // Lu par l'utilisateur
+        if (t.unreadUser) db.collection("tickets").doc(id).update({ unreadUser: false }).catch(() => {});
+
+        threadUnsub = db.collection("tickets").doc(id).collection("msgs").orderBy("at").onSnapshot(snap => {
+            const msgs = snap.docs.map(d => d.data());
+            thread.innerHTML = `<div class="sp-sys">Demande ouverte le ${new Date(ms(t.createdAt)).toLocaleDateString("fr-FR", { day: "2-digit", month: "long" })}</div>` +
+                msgs.map((x, i) => {
+                    const mine = x.from === "user";
+                    return `<div class="sp-msg ${mine ? "me" : ""}">${mine ? "" : sparkAv(gid + i)}<div class="sp-bub">${esc(x.text)}</div></div>
+                            <div class="sp-time">${mine ? "Vous" : "Assistance ORCHESTRA"} · ${when(x.at)}</div>`;
+                }).join("") +
+                (t.status === "closed" ? `<div class="sp-sys">Demande marquée comme résolue</div>` : "");
+            scroll.scrollTop = scroll.scrollHeight;
+            // si l'admin répond pendant que la fenêtre est ouverte : déjà lu
+            const cur = tickets.find(x => x.id === id);
+            if (cur && cur.unreadUser) db.collection("tickets").doc(id).update({ unreadUser: false }).catch(() => {});
+        }, e => { thread.innerHTML = `<div class="sp-sys">Conversation indisponible (${esc(e.code || "erreur")})</div>`; });
+
+        const grow = () => { ta.style.height = "auto"; ta.style.height = Math.min(120, ta.scrollHeight) + "px"; send.disabled = !ta.value.trim(); };
+        ta.oninput = grow;
+        ta.onkeydown = e => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); if (!send.disabled) send.click(); } };
+        setTimeout(() => ta.focus(), 300);
+        send.onclick = async () => {
+            const text = ta.value.trim(); if (!text) return;
+            send.disabled = true; ta.value = ""; grow();
+            try {
+                const now = Date.now();
+                const tRef = db.collection("tickets").doc(id);
+                const batch = db.batch();
+                batch.set(tRef.collection("msgs").doc(), { from: "user", text, at: now, name: me.displayName || "" });
+                batch.update(tRef, { updatedAt: now, lastFrom: "user", lastText: text.slice(0, 200), unreadAdmin: true, unreadUser: false, status: "open" });
+                await batch.commit();
+                const tag = m.ov.querySelector("#sp-st"); if (tag) { tag.className = "sp-tag amber"; tag.textContent = STATUS.open.label; }
+            } catch (e) {
+                console.error("[Assistance]", e);
+                ta.value = text; grow();
+                toast("Réponse non envoyée, réessayez", "error");
+            }
+        };
+    }
+
+    // ══════════════════════════════════════════════════════════
+    //  ÉCOUTE DE MES TICKETS
+    // ══════════════════════════════════════════════════════════
+    function unreadCount() { return tickets.filter(t => t.unreadUser).length; }
+    window.orcSupportUnread = unreadCount;
+
+    function start() {
+        if (started) return; started = true;
+        db = firebase.firestore();
+        me = window.currentUser;
+        db.collection("tickets").where("email", "==", me.email).onSnapshot(snap => {
+            tickets = snap.docs.map(d => ({ id: d.id, ...d.data() })).sort((a, b) => ms(b.updatedAt) - ms(a.updatedAt));
+            if (listRender) listRender();
+            // Réponse de l'admin non lue → ouvrir la conversation (une fois par réponse)
+            tickets.filter(t => t.unreadUser && t.lastFrom === "admin").forEach(t => {
+                const key = t.id + ":" + ms(t.updatedAt);
+                if (autoShown[key]) return;
+                autoShown[key] = true;
+                const go = () => { if (!openThreadId && !document.getElementById("orc-admin-msg")) openThread(t.id, true); else setTimeout(go, 1500); };
+                if (typeof window.orcWhenAppReady === "function") window.orcWhenAppReady(go); else go();
+            });
+        }, e => console.warn("[Assistance] écoute :", e.code || e));
+        console.log("[ORCHESTRA] Assistance ✓");
+    }
+
+    window.orcSupportNew = openNew;
+    window.orcSupportList = openList;
+
+    const wait = setInterval(() => {
+        if (window.currentUser && window.currentUser.email && window.firebase && firebase.firestore) {
+            clearInterval(wait);
+            if (window.currentUser.uid === "mock-uid") return;
+            start();
+        }
+    }, 800);
+    setTimeout(() => clearInterval(wait), 10 * 60 * 1000);
+})();
