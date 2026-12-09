@@ -40,6 +40,28 @@
         "CREATE_SHEET", "UPDATE_SHEET_HEADERS", "SAVE_MENUS"      // structure des menus
     ]);
 
+    // ── Attendre que l'app soit prête (écran de chargement terminé) ──
+    // Les pop-ups (message de l'admin, renvoi du travail hors ligne…) ne doivent
+    // pas s'afficher par-dessus l'écran « Vérification de la session… ».
+    function appIsReady() {
+        if (document.readyState !== "complete") return false;
+        const sp = document.getElementById("app-auth-spinner");
+        if (sp && !sp.classList.contains("out") && sp.offsetParent !== null) return false;
+        const st = window.state;
+        if (st && st.data && !Object.keys(st.data).some(k => (st.data[k] || []).length)) return false;   // données pas encore là
+        return true;
+    }
+    function whenAppReady(cb) {
+        let stable = 0, waited = 0;
+        const t = setInterval(() => {
+            waited += 400;
+            stable = appIsReady() ? stable + 1 : 0;
+            // prête depuis ~1,2 s (fin des animations) — ou au plus tard après 60 s
+            if (stable >= 3 || waited >= 60000) { clearInterval(t); try { cb(); } catch (e) { console.warn(e); } }
+        }, 400);
+    }
+    window.orcWhenAppReady = whenAppReady;
+
     let role = "editor";
     let maintenance = null;
     const me = () => (window.currentUser && window.currentUser.email) || "";
@@ -492,7 +514,7 @@
             const prevOn = !!(maintenance && maintenance.on);
             maintenance = (doc.exists && doc.data().maintenance) || null;
             renderMaintenance(prevOn);
-            if (!(maintenance && maintenance.on)) setTimeout(offerOfflineUpload, 2500);
+            if (!(maintenance && maintenance.on)) whenAppReady(offerOfflineUpload);
         }, e => console.warn("[Maintenance]", e.code || e));
 
         // Demandes d'accès (admin seulement)
