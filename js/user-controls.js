@@ -126,6 +126,16 @@
         return "";
     }
 
+    // ── Action de l'utilisateur ou envoi automatique ? ───────────
+    // Au chargement, l'app envoie seule certaines requêtes (synchronisation des
+    // menus, lignes automatiques…). Elles sont bloquées en silence : le pop-up
+    // « Action non autorisée » ne s'affiche que si l'utilisateur vient lui-même
+    // de cliquer / taper / valider, et une fois l'app chargée.
+    let _lastGesture = 0;
+    ["pointerdown", "keydown", "change", "drop", "submit"].forEach(ev =>
+        document.addEventListener(ev, e => { if (e.isTrusted) _lastGesture = Date.now(); }, true));
+    const byUser = () => Date.now() - _lastGesture < 5000 && appIsReady();
+
     // ── 1. Filtre des envois vers Apps Script ────────────────────
     const _fetch = window.fetch.bind(window);
     window.fetch = function (input, init) {
@@ -137,8 +147,8 @@
                 try { action = (JSON.parse(init.body) || {}).action || ""; } catch (_) {}
                 const why = maintenanceBlocks() ? "L'app est en maintenance : votre modification n'a pas été enregistrée. Réessayez à la fin de la maintenance." : blockReason(action);
                 if (why) {
-                    deny(why);
-                    console.warn("[Rôle]", role, "→ action bloquée :", action);
+                    if (byUser()) deny(why);
+                    console.warn("[Rôle]", role, "→ action bloquée", byUser() ? "(utilisateur) :" : "(automatique, sans pop-up) :", action);
                     return Promise.resolve(new Response(JSON.stringify({ status: "error", message: why }),
                         { status: 200, headers: { "Content-Type": "application/json" } }));
                 }
