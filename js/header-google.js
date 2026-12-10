@@ -379,7 +379,7 @@
             if (act === "keys")     { window.gtShowShortcuts && window.gtShowShortcuts(); }
             if (act === "guide")    { openGuide(); }
             if (act === "logout")   {
-                if (!confirm("Se déconnecter d'AW27 Checkers ?")) return;
+                if (!confirm("Se déconnecter d'ORCHESTRA ?")) return;
                 if (typeof window.spSignOut === "function") window.spSignOut();
                 else if (typeof window.signOut === "function") window.signOut();
             }
@@ -406,7 +406,7 @@
                 <button class="hg-acc-row" data-acc="guide"><i class="ti ti-book" aria-hidden="true"></i>Guide d'utilisation (PDF)</button>
                 <button class="hg-acc-row" data-acc="logout"><i class="ti ti-logout" aria-hidden="true"></i>Se déconnecter</button>
             </div>
-            <div class="hg-acc-foot">AW27 Checkers · Socota</div>`;
+            <div class="hg-acc-foot">ORCHESTRA · Socota</div>`;
     }
     function toggleAccount() {
         const d = document.getElementById("hg-acc");
