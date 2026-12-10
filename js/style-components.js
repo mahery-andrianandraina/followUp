@@ -525,245 +525,63 @@
                 showToast("Aucun composant enregistré.", "info");
             return;
         }
-
-        document.getElementById("sc-pdf-modal")?.remove();
-
+        const esc = v => String(v ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
         const lastEmail = localStorage.getItem("aw27_sc_pdf_email") || "";
 
         // Styles uniques triés
-        const allStyles = [...new Set(
-            rows.map(r => String(r["Cust Style Ref"] || "").trim()).filter(Boolean)
-        )].sort();
+        const allStyles = [...new Set(rows.map(r => String(r["Cust Style Ref"] || "").trim()).filter(Boolean))].sort();
+        const nOf = st => rows.filter(r => String(r["Cust Style Ref"] || "").trim() === st).length;
+        const styleChecks = allStyles.map(st => `
+            <label class="od-check"><input type="checkbox" class="sc-style-check" data-style="${esc(st)}" checked>
+              <span>${esc(st)}</span><small>${nOf(st)} composant${nOf(st) > 1 ? "s" : ""}</small></label>`).join("");
 
-        // Checkboxes HTML pour chaque style
-        const styleChecks = allStyles.map(s => `
-            <label style="display:flex;align-items:center;gap:8px;
-                padding:5px 8px;border-radius:6px;cursor:pointer;font-size:12px;
-                color:var(--text-primary,#111827);transition:background .1s;"
-                onmouseover="this.style.background='var(--surface-1,#f9fafb)'"
-                onmouseout="this.style.background=''">
-                <input type="checkbox" class="sc-style-check"
-                    data-style="${s}" checked
-                    style="width:14px;height:14px;accent-color:#1565c0;cursor:pointer;"/>
-                <span>${s}</span>
-                <span style="margin-left:auto;font-size:10px;
-                    color:var(--text-muted,#9ca3af);">
-                    ${rows.filter(r => String(r["Cust Style Ref"]||"").trim() === s).length} composant${rows.filter(r => String(r["Cust Style Ref"]||"").trim() === s).length > 1 ? "s" : ""}
-                </span>
-            </label>`).join("");
+        // Statuts (couleurs Google)
+        const STATUS = [
+            { key: "__empty__",        label: "Sans statut",      c: "#5f6368", b: "#e8eaed", f: "#1f1f1f" },
+            { key: "Pending",          label: "Pending",          c: "#f9ab00", b: "#fef7e0", f: "#8a4b00" },
+            { key: "In House",         label: "In House",         c: "#1e8e3e", b: "#e6f4ea", f: "#146c2e" },
+            { key: "PO Sent",          label: "PO Sent",          c: "#1a73e8", b: "#e8f0fe", f: "#0b57d0" },
+            { key: "Waiting Approval", label: "Waiting Approval", c: "#e37400", b: "#feefe3", f: "#8a3c00" }
+        ];
+        const statusChecks = STATUS.map(x => `
+            <label class="od-chip" style="--c:${x.c};--b:${x.b};--f:${x.f}">
+              <input type="checkbox" class="sc-status-check" data-status="${x.key}" checked><span class="d"></span>${x.label}</label>`).join("");
 
-        // Statuts uniques présents dans les données + options COLS
-        const STATUS_OPTS = ["Pending", "In House", "PO Sent", "Waiting Approval"];
-        const STATUS_COLORS = {
-            "Pending":          { bg:"#fef9c3",color:"#854d0e",border:"#fde68a" },
-            "In House":         { bg:"#f0fdf4",color:"#166534",border:"#86efac" },
-            "PO Sent":          { bg:"#eff6ff",color:"#1e40af",border:"#93c5fd" },
-            "Waiting Approval": { bg:"#fff7ed",color:"#9a3412",border:"#fed7aa" },
-            "":                 { bg:"#f9fafb",color:"#6b7280",border:"#e5e7eb" }
-        };
+        const I = window.ORC_ICONS || {};
+        const body = `
+            <div class="od-lbl">Styles à exporter
+              <span><button type="button" class="od-link" onclick="document.querySelectorAll('.sc-style-check').forEach(c=>c.checked=true);window._scUpdatePDFSubtitle()">Tout</button>
+              <button type="button" class="od-link" onclick="document.querySelectorAll('.sc-style-check').forEach(c=>c.checked=false);window._scUpdatePDFSubtitle()">Aucun</button></span></div>
+            <div class="od-box-list">${styleChecks}</div>
 
-        const statusChecks = [
-            { key: "__empty__", label: "(Sans statut)" },
-            ...STATUS_OPTS.map(s => ({ key: s, label: s }))
-        ].map(({ key, label }) => {
-            const c = STATUS_COLORS[key === "__empty__" ? "" : key] || STATUS_COLORS[""];
-            return `<label style="display:inline-flex;align-items:center;gap:6px;
-                padding:4px 10px;border-radius:20px;cursor:pointer;
-                font-size:11px;font-weight:500;
-                background:${c.bg};color:${c.color};
-                border:0.5px solid ${c.border};
-                transition:opacity .15s;">
-                <input type="checkbox" class="sc-status-check"
-                    data-status="${key}" checked
-                    style="width:12px;height:12px;accent-color:${c.color};cursor:pointer;"/>
-                ${label}
-            </label>`;
-        }).join("");
+            <div class="od-lbl">Statuts à inclure
+              <span><button type="button" class="od-link" onclick="document.querySelectorAll('.sc-status-check').forEach(c=>c.checked=true);window._scUpdatePDFSubtitle()">Tous</button>
+              <button type="button" class="od-link" onclick="document.querySelectorAll('.sc-status-check').forEach(c=>c.checked=false);window._scUpdatePDFSubtitle()">Aucun</button></span></div>
+            <div class="od-chips">${statusChecks}</div>
 
-        const modal = document.createElement("div");
-        modal.id = "sc-pdf-modal";
-        modal.className = "modal-overlay";
-        modal.innerHTML = `
-        <div class="modal" style="max-width:460px;">
-            <div class="modal-header">
-                <div>
-                    <div class="modal-title">
-                        <svg xmlns="http://www.w3.org/2000/svg" fill="none"
-                            viewBox="0 0 24 24" stroke="currentColor"
-                            width="17" height="17"
-                            style="vertical-align:middle;margin-right:6px;">
-                            <path stroke-linecap="round" stroke-linejoin="round"
-                                stroke-width="2" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7
-                                a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0
-                                01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/>
-                        </svg>
-                        Components PDF
-                    </div>
-                    <div class="modal-subtitle" id="sc-pdf-subtitle">
-                        ${allStyles.length} style${allStyles.length > 1 ? "s" : ""} · ${rows.length} composant${rows.length > 1 ? "s" : ""}
-                    </div>
-                </div>
-                <button class="btn-close"
-                    onclick="document.getElementById('sc-pdf-modal').remove()">
-                    <svg xmlns="http://www.w3.org/2000/svg" fill="none"
-                        viewBox="0 0 24 24" stroke="currentColor">
-                        <path stroke-linecap="round" stroke-linejoin="round"
-                            stroke-width="2" d="M6 18L18 6M6 6l12 12"/>
-                    </svg>
-                </button>
+            <div class="od-lbl"><span>Envoyer par e-mail à <span style="font-weight:400;color:#5f6368">(optionnel)</span></span>
+              <button type="button" class="od-link" id="sc-add-email-btn" onclick="window._scAddEmailField()">+ Ajouter un destinataire</button></div>
+            <div id="sc-email-fields" style="display:flex;flex-direction:column;gap:8px;">
+              <div class="sc-email-row od-row"><input class="sc-pdf-email-input od-field" type="email" placeholder="prenom.nom@socota.com" value="${esc(lastEmail)}"></div>
             </div>
-            <div class="modal-body"
-                style="padding:1.25rem 1.5rem;display:flex;flex-direction:column;gap:14px;">
 
-                <!-- Sélecteur de styles -->
-                <div>
-                    <div style="display:flex;align-items:center;justify-content:space-between;
-                        margin-bottom:8px;">
-                        <label class="form-label" style="margin:0;">Styles à exporter</label>
-                        <div style="display:flex;gap:8px;">
-                            <button type="button"
-                                style="font-size:11px;background:none;border:none;
-                                    color:var(--text-accent,#1565c0);cursor:pointer;padding:0;"
-                                onclick="document.querySelectorAll('.sc-style-check').forEach(c=>{c.checked=true;});window._scUpdatePDFSubtitle();">
-                                Tout sélectionner
-                            </button>
-                            <span style="color:var(--border-strong,#d1d5db);">|</span>
-                            <button type="button"
-                                style="font-size:11px;background:none;border:none;
-                                    color:var(--text-secondary,#6b7280);cursor:pointer;padding:0;"
-                                onclick="document.querySelectorAll('.sc-style-check').forEach(c=>{c.checked=false;});window._scUpdatePDFSubtitle();">
-                                Tout désélectionner
-                            </button>
-                        </div>
-                    </div>
-                    <div style="max-height:200px;overflow-y:auto;
-                        border:0.5px solid var(--border,#e5e7eb);border-radius:8px;
-                        padding:4px 6px;background:var(--surface-2,#fff);">
-                        ${styleChecks}
-                    </div>
-                </div>
+            <div class="od-lbl"><span>Message <span style="font-weight:400;color:#5f6368">(optionnel)</span></span></div>
+            <textarea id="sc-pdf-message" class="od-field" rows="3" placeholder="Ajoutez une note à inclure dans l'e-mail…"></textarea>`;
 
-                <!-- Filtre statuts -->
-                <div>
-                    <div style="display:flex;align-items:center;justify-content:space-between;
-                        margin-bottom:8px;">
-                        <label class="form-label" style="margin:0;">Statuts à inclure</label>
-                        <div style="display:flex;gap:8px;">
-                            <button type="button"
-                                style="font-size:11px;background:none;border:none;
-                                    color:var(--text-accent,#1565c0);cursor:pointer;padding:0;"
-                                onclick="document.querySelectorAll('.sc-status-check').forEach(c=>{c.checked=true;});window._scUpdatePDFSubtitle();">
-                                Tous
-                            </button>
-                            <span style="color:var(--border-strong,#d1d5db);">|</span>
-                            <button type="button"
-                                style="font-size:11px;background:none;border:none;
-                                    color:var(--text-secondary,#6b7280);cursor:pointer;padding:0;"
-                                onclick="document.querySelectorAll('.sc-status-check').forEach(c=>{c.checked=false;});window._scUpdatePDFSubtitle();">
-                                Aucun
-                            </button>
-                        </div>
-                    </div>
-                    <div style="display:flex;flex-wrap:wrap;gap:6px;padding:8px 10px;
-                        border:0.5px solid var(--border,#e5e7eb);border-radius:8px;
-                        background:var(--surface-2,#fff);">
-                        ${statusChecks}
-                    </div>
-                </div>
-
-                <!-- Email -->
-                <div>
-                    <div style="display:flex;align-items:center;justify-content:space-between;
-                        margin-bottom:6px;">
-                        <label class="form-label" style="margin:0;">
-                            Envoyer par email à
-                            <span style="font-size:11px;color:var(--text-muted,#9ca3af);
-                                font-weight:400;">(optionnel)</span>
-                        </label>
-                        <button type="button" id="sc-add-email-btn"
-                            onclick="window._scAddEmailField()"
-                            style="display:inline-flex;align-items:center;gap:4px;
-                                padding:3px 10px;border-radius:20px;
-                                background:var(--bg-accent,#eff6ff);
-                                color:var(--text-accent,#1565c0);
-                                border:0.5px solid var(--border-accent,#93c5fd);
-                                font-size:11px;font-weight:500;
-                                font-family:inherit;cursor:pointer;">
-                            + Ajouter un destinataire
-                        </button>
-                    </div>
-                    <div id="sc-email-fields"
-                        style="display:flex;flex-direction:column;gap:6px;">
-                        <div class="sc-email-row"
-                            style="display:flex;align-items:center;gap:6px;">
-                            <input class="sc-pdf-email-input form-input" type="email"
-                                placeholder="email@example.com"
-                                value="${lastEmail}"
-                                style="flex:1;"/>
-                        </div>
-                    </div>
-                </div>
-
-                <!-- Message supplémentaire -->
-                <div>
-                    <label class="form-label" style="margin-bottom:5px;">
-                        Message
-                        <span style="font-size:11px;color:var(--text-muted,#9ca3af);
-                            font-weight:400;">(optionnel)</span>
-                    </label>
-                    <textarea id="sc-pdf-message"
-                        placeholder="Ajoutez une note ou un commentaire à inclure dans l'email…"
-                        rows="3"
-                        style="width:100%;box-sizing:border-box;
-                            border:1px solid var(--border-strong,#d1d5db);
-                            border-radius:8px;padding:8px 10px;
-                            font-size:12px;font-family:inherit;
-                            color:var(--text-primary,#111827);
-                            background:var(--surface-2,#fff);
-                            resize:vertical;outline:none;
-                            line-height:1.5;"
-                        onfocus="this.style.borderColor='#1565c0'"
-                        onblur="this.style.borderColor='var(--border-strong,#d1d5db)'"
-                    ></textarea>
-                </div>
-
-                <!-- Actions -->
-                <div style="display:flex;gap:8px;justify-content:flex-end;padding-top:4px;">
-                    <button class="btn btn-ghost"
-                        onclick="document.getElementById('sc-pdf-modal').remove()">
-                        Annuler
-                    </button>
-                    <button class="btn" id="sc-pdf-download-btn"
-                        style="background:var(--surface-2,#f3f4f6);
-                               border:1px solid var(--border,#e5e7eb);
-                               color:var(--text-primary,#374151);"
-                        onclick="window._scGeneratePDF(false)">
-                        <svg xmlns="http://www.w3.org/2000/svg" fill="none"
-                            viewBox="0 0 24 24" stroke="currentColor" width="13" height="13">
-                            <path stroke-linecap="round" stroke-linejoin="round"
-                                stroke-width="2" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7
-                                a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0
-                                01.707.293l5.414 5.414a1 1 0
-                                01.293.707V19a2 2 0 01-2 2z"/>
-                        </svg>
-                        Télécharger PDF
-                    </button>
-                    <button class="btn btn-primary" id="sc-pdf-send-btn"
-                        onclick="window._scGeneratePDF(true)">
-                        <svg xmlns="http://www.w3.org/2000/svg" fill="none"
-                            viewBox="0 0 24 24" stroke="currentColor" width="13" height="13">
-                            <path stroke-linecap="round" stroke-linejoin="round"
-                                stroke-width="2" d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8
-                                M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z"/>
-                        </svg>
-                        Envoyer + Télécharger
-                    </button>
-                </div>
-            </div>
-        </div>`;
-
-        document.body.appendChild(modal);
-        requestAnimationFrame(() => modal.classList.add("open"));
+        window.orcDialog({
+            id: "sc-pdf-modal",
+            icon: I.report,
+            title: "Order Status Report",
+            subtitleId: "sc-pdf-subtitle",
+            subtitle: `${allStyles.length} style${allStyles.length > 1 ? "s" : ""} · ${rows.length} composant${rows.length > 1 ? "s" : ""}`,
+            width: 540,
+            body,
+            actions: [
+                { label: "Annuler", kind: "text", onClick: ctx => ctx.close() },
+                { id: "sc-pdf-download-btn", label: "Télécharger PDF", kind: "tonal", icon: "download", onClick: () => window._scGeneratePDF(false) },
+                { id: "sc-pdf-send-btn", label: "Envoyer + Télécharger", kind: "fill", icon: "send", onClick: () => window._scGeneratePDF(true) }
+            ]
+        });
     }
 
     // ── Construire le HTML du rapport ─────────────────────────
@@ -1666,24 +1484,12 @@ ${sectionsHTML}
     window._scAddEmailField = function() {
         const container = document.getElementById("sc-email-fields");
         if (!container) return;
-
         const row = document.createElement("div");
-        row.className = "sc-email-row";
-        row.style.cssText = "display:flex;align-items:center;gap:6px;";
+        row.className = "sc-email-row od-row";
         row.innerHTML = `
-            <input class="sc-pdf-email-input form-input" type="email"
-                placeholder="email@example.com"
-                style="flex:1;"/>
-            <button type="button"
-                onclick="this.closest('.sc-email-row').remove()"
-                style="display:flex;align-items:center;justify-content:center;
-                    width:26px;height:26px;border-radius:50%;flex-shrink:0;
-                    background:var(--surface-2,#f3f4f6);
-                    border:0.5px solid var(--border-strong,#d1d5db);
-                    color:var(--text-muted,#9ca3af);cursor:pointer;
-                    font-size:14px;font-family:inherit;">
-                ✕
-            </button>`;
+            <input class="sc-pdf-email-input od-field" type="email" placeholder="prenom.nom@socota.com">
+            <button type="button" class="od-rm" title="Retirer" onclick="this.closest('.sc-email-row').remove()">
+              <svg viewBox="0 0 24 24"><path d="M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg></button>`;
         container.appendChild(row);
         row.querySelector("input")?.focus();
     };
@@ -1906,7 +1712,7 @@ ${sectionsHTML}
         const sendBtn = document.getElementById("sc-pdf-send-btn");
         if (dlBtn)   { dlBtn.disabled   = true; }
         if (sendBtn) { sendBtn.disabled = true;
-            sendBtn.innerHTML = `<span class="sc-spin">⏳</span> Envoi…`; }
+            sendBtn.innerHTML = `<span class="od-spin"></span>Envoi…`; }
 
         try {
             const allRows = window.state?.data?.[SHEET_KEY] || [];
@@ -1934,7 +1740,7 @@ ${sectionsHTML}
                     showToast("Aucun composant ne correspond aux filtres.", "error");
                 if (dlBtn) dlBtn.disabled = false;
                 if (sendBtn) { sendBtn.disabled = false;
-                    sendBtn.innerHTML = `Envoyer + Télécharger`; }
+                    sendBtn.innerHTML = `<svg viewBox="0 0 24 24"><path d="M2.01 21L23 12 2.01 3 2 10l15 2-15 2z"/></svg>Envoyer + Télécharger`; }
                 return;
             }
 
@@ -1950,7 +1756,7 @@ ${sectionsHTML}
                 localStorage.setItem("aw27_sc_pdf_email", recipient);
 
                 const today   = new Date().toISOString().slice(0, 10);
-                const subject = `Order Status — AW27 Style Components — ${today}`;
+                const subject = `Order Status Report ORCHESTRA – Style Components du ${new Date().toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" })}`;
 
                 // Récupérer le message personnalisé
                 const customMsg = (document.getElementById("sc-pdf-message")?.value || "").trim();
@@ -1977,7 +1783,8 @@ ${sectionsHTML}
                     subject,
                     htmlBody:        emailBody,
                     xlsxBase64:      pdfBase64,
-                    fileName:        `Order_Status_AW27_${today2}.pdf`,
+                    fileName:        `ORCHESTRA_Order_Status_${today2}.pdf`,
+                    senderName:      "ORCHESTRA – Order Status",
                     attachMimeType:  "application/pdf"
                 };
 
@@ -2023,69 +1830,23 @@ ${sectionsHTML}
             if (dlBtn)   dlBtn.disabled   = false;
             if (sendBtn) {
                 sendBtn.disabled  = false;
-                sendBtn.innerHTML = `<svg xmlns="http://www.w3.org/2000/svg" fill="none"
-                    viewBox="0 0 24 24" stroke="currentColor" width="13" height="13">
-                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
-                        d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7
-                        a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z"/></svg>
-                    Envoyer + Télécharger`;
+                sendBtn.innerHTML = `<svg viewBox="0 0 24 24"><path d="M2.01 21L23 12 2.01 3 2 10l15 2-15 2z"/></svg>Envoyer + Télécharger`;
             }
         }
     };
 
     // ── Injecter le bouton PDF dans le header ─────────────────
     // ── Popup de confirmation générique ───────────────────────
-    function _scConfirmPopup(title, bodyHTML, onContinue) {
-        // Supprimer l'ancien si présent
-        document.getElementById("sc-confirm-overlay")?.remove();
-
-        const overlay = document.createElement("div");
-        overlay.id = "sc-confirm-overlay";
-        overlay.style.cssText = [
-            "position:fixed", "inset:0", "z-index:100000",
-            "background:rgba(15,23,42,.45)",
-            "display:flex", "align-items:center", "justify-content:center",
-            "padding:20px"
-        ].join(";");
-
-        const modal = document.createElement("div");
-        modal.style.cssText = [
-            "background:#fff", "border-radius:14px", "max-width:440px", "width:100%",
-            "box-shadow:0 20px 50px rgba(0,0,0,.25)", "overflow:hidden",
-            "font-family:inherit"
-        ].join(";");
-
-        modal.innerHTML = `
-            <div style="padding:20px 22px 14px;">
-                <div style="font-size:15px;font-weight:700;color:#0f172a;
-                    margin-bottom:10px;">${title}</div>
-                <div style="font-size:12.5px;color:#475569;line-height:1.65;">
-                    ${bodyHTML}
-                </div>
-            </div>
-            <div style="display:flex;gap:8px;justify-content:flex-end;
-                padding:12px 22px;background:#f8fafc;border-top:1px solid #e2e8f0;">
-                <button id="sc-confirm-cancel" style="padding:7px 16px;border-radius:8px;
-                    font-size:12.5px;font-weight:600;font-family:inherit;cursor:pointer;
-                    background:#fff;color:#475569;border:1px solid #d1d5db;">
-                    Annuler
-                </button>
-                <button id="sc-confirm-ok" style="padding:7px 18px;border-radius:8px;
-                    font-size:12.5px;font-weight:600;font-family:inherit;cursor:pointer;
-                    background:#1565c0;color:#fff;border:none;">
-                    Continuer
-                </button>
-            </div>`;
-
-        overlay.appendChild(modal);
-        document.body.appendChild(overlay);
-
-        modal.querySelector("#sc-confirm-cancel").onclick = () => overlay.remove();
-        modal.querySelector("#sc-confirm-ok").onclick = () => {
-            overlay.remove();
-            onContinue();
-        };
-        overlay.onclick = e => { if (e.target === overlay) overlay.remove(); };
+    // Fenêtre de confirmation (thème Google commun, voir js/orc-dialog.js)
+    function _scConfirmPopup(title, bodyHTML, onContinue, icon) {
+        const I = window.ORC_ICONS || {};
+        const auto = /order status/i.test(title) ? I.report : /psd/i.test(title) ? I.calendar : /tech pack|tp\b/i.test(title) ? I.bolt
+                   : /artwork/i.test(title) ? I.palette : /scanner/i.test(title) ? I.scan : /mail|alerte/i.test(title) ? I.mail : I.info;
+        if (typeof window.orcConfirm === "function") {
+            window.orcConfirm({ icon: icon || auto, title, html: bodyHTML, okText: "Continuer" }).then(ok => { if (ok) onContinue(); });
+            return;
+        }
+        if (confirm(title)) onContinue();   // secours si orc-dialog.js n'est pas chargé
     }
 
     function injectHeaderButton() {
@@ -2237,8 +1998,8 @@ ${sectionsHTML}
                     <li><strong>Sewing Trims</strong> — colonne S</li>
                     <li><strong>Packing Trims</strong> — colonne T</li>
                 </ul>
-                Les valeurs existantes seront remplacées après validation.
-                Vous pourrez vérifier chaque ligne avant d'appliquer.`,
+                <div class="od-note"><svg viewBox="0 0 24 24"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 15h-2v-6h2v6zm0-8h-2V7h2v2z"/></svg>
+                <span>Vous vérifiez chaque ligne avant d'appliquer. Une PSD déjà saisie n'est jamais remplacée par « All OK » ou un autre texte.</span></div>`,
                 () => {
                     gotoSC();
                     setTimeout(() => {
