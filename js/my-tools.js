@@ -53,6 +53,23 @@
           url: "https://www.dhl.com/mg-fr/home/tracking.html",
           logos: ["https://www.dhl.com/content/dam/dhl/global/core/images/favicons/apple-touch-icon.png", fav("dhl.com")],
           icon: "ti-map-pin", bg: "#ffcc00", fg: "#d40511" },
+        // ── Assistants IA ──
+        { name: "Claude",       desc: "Assistant IA d'Anthropic",
+          url: "https://claude.ai/new",
+          logos: [fav("claude.ai"), fav("anthropic.com")],
+          icon: "ti-message-chatbot", bg: "#f5ede6", fg: "#c96442" },
+        { name: "ChatGPT",      desc: "Assistant IA d'OpenAI",
+          url: "https://chatgpt.com/",
+          logos: [fav("chatgpt.com"), fav("openai.com")],
+          icon: "ti-brand-openai", bg: "#e8eaed", fg: "#10a37f" },
+        { name: "Gemini",       desc: "Assistant IA de Google",
+          url: "https://gemini.google.com/app",
+          logos: [fav("gemini.google.com")],
+          icon: "ti-sparkles", bg: "#e8f0fe", fg: "#1a73e8" },
+        { name: "Grok",         desc: "Assistant IA de xAI",
+          url: "https://grok.com/",
+          logos: [fav("grok.com"), fav("x.ai")],
+          icon: "ti-brand-x", bg: "#e8eaed", fg: "#000000" },
         { name: "GitHub",       desc: "Mes dépôts : ORCHESTRA, portfolio, outils",
           url: "https://github.com/mahery-andrianandraina",
           logos: ["https://github.githubassets.com/favicons/favicon.svg", fav("github.com")],
@@ -82,7 +99,7 @@
             transition: opacity .15s, transform .18s cubic-bezier(.2,0,0,1);
         }
         #mt-pop.open { opacity: 1; transform: none; pointer-events: auto; }
-        .mt-box { background: #f8fafd; border-radius: 22px; padding: 16px 12px 12px; }
+        .mt-box { background: #f8fafd; border-radius: 22px; padding: 16px 12px 12px; max-height: calc(100vh - 140px); overflow-y: auto; }
         .mt-h { margin: 0 8px 12px; font-size: 18px; font-weight: 500; }
         .mt-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 2px; }
         .mt-tile {
