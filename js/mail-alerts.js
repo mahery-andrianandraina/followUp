@@ -133,191 +133,205 @@
         });
     }
 
-    // ── Construire le corps HTML de l'email ───────────────────
-    function buildEmailHTML(alerts) {
-        const counts  = countByUrgency(alerts);
-        const todayFR = new Date().toLocaleDateString("fr-FR", {
-            weekday: "long", day: "2-digit", month: "long", year: "numeric"
-        });
-        const todayCap = todayFR.charAt(0).toUpperCase() + todayFR.slice(1);
+    // ── Construire le corps HTML de l'email (style Google / Gmail) ──
+    //  Mise en page en tableaux + styles en ligne : rendu fiable dans
+    //  Gmail, Outlook et sur mobile.
+    const APP_URL = "https://mahery-andrianandraina.github.io/followUp/";
+    const FONT = "'Google Sans',Roboto,'Segoe UI',Arial,sans-serif";
+    const escH = v => String(v ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+    const URG = {
+        high: { label: "Urgent", fg: "#b3261e", bg: "#fce8e6", bar: "#d93025", dot: "#d93025" },
+        mid:  { label: "À suivre", fg: "#8a4b00", bg: "#fef7e0", bar: "#f9ab00", dot: "#f9ab00" },
+        low:  { label: "Info", fg: "#0b57d0", bg: "#e8f0fe", bar: "#1a73e8", dot: "#1a73e8" }
+    };
+    const descOf = item => item.desc || (typeof _styleDescOf === "function" ? _styleDescOf(item.style) : "") || "";
 
-        const urgCfg = {
-            high: { bg: "#fee2e2", color: "#991b1b", label: "🔴 Urgent"  },
-            mid:  { bg: "#fef9c3", color: "#854d0e", label: "🟡 Moyen"   },
-            low:  { bg: "#eff6ff", color: "#1e40af", label: "🔵 Info"    }
-        };
+    function chip(u) {
+        const c = URG[u] || URG.low;
+        return `<span style="display:inline-block;padding:2px 10px;border-radius:12px;background:${c.bg};color:${c.fg};font:500 11px/18px ${FONT};white-space:nowrap;">${c.label}</span>`;
+    }
 
-        let tableBody = "";
-        Object.entries(alerts).forEach(([, data]) => {
-            const hasHigh    = data.items.some(i => i.urgency === "high");
-            const hasMid     = !hasHigh && data.items.some(i => i.urgency === "mid");
-            const sectionBg  = hasHigh ? "#fff5f5" : hasMid ? "#fffef0" : "#f9fafb";
-            const borderColor= hasHigh ? "#ef4444" : hasMid ? "#f59e0b" : "#3b82f6";
-            const highCnt    = data.items.filter(i => i.urgency === "high").length;
-
-            // En-tête section menu
-            tableBody += `
+    // Une alerte = une ligne avec barre de couleur à gauche
+    function alertRow(item, showMenu, menuLabel) {
+        const c = URG[item.urgency] || URG.low;
+        const po = extractPO(item), desc = descOf(item);
+        const ref = [desc ? escH(desc) : "", po ? "PO " + escH(po) : "", item.client ? escH(item.client) : ""].filter(Boolean).join(" · ");
+        return `
+        <tr><td style="padding:0 0 8px;">
+          <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:separate;border:1px solid #e3e3e3;border-radius:12px;">
             <tr>
-                <td colspan="6" style="padding:10px 14px 8px;
-                    background:${sectionBg};
-                    border-top:2px solid ${borderColor};
-                    border-bottom:1px solid #e5e7eb;">
-                    <strong style="font-size:13px;color:#111827;">${data.label}</strong>
-                    <span style="font-size:11px;color:#6b7280;margin-left:8px;">
-                        ${data.items.length} alerte${data.items.length > 1 ? "s" : ""}
-                    </span>
-                    ${highCnt > 0 ? `
-                    <span style="font-size:11px;color:#991b1b;margin-left:6px;font-weight:600;">
-                        · ${highCnt} urgente${highCnt > 1 ? "s" : ""}
-                    </span>` : ""}
-                </td>
-            </tr>`;
+              <td width="4" style="width:4px;background:${c.bar};border-radius:12px 0 0 12px;font-size:0;line-height:0;">&nbsp;</td>
+              <td style="padding:12px 16px;">
+                <table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>
+                  <td style="font:500 14px/20px ${FONT};color:#1f1f1f;">${escH(item.style || "—")}
+                    ${ref ? `<span style="font:400 12px/20px ${FONT};color:#5f6368;">&nbsp;·&nbsp;${ref}</span>` : ""}</td>
+                  <td align="right" style="white-space:nowrap;vertical-align:top;">${showMenu ? `<span style="font:400 11px/18px ${FONT};color:#5f6368;margin-right:6px;">${escH(menuLabel)}</span>` : ""}${chip(item.urgency)}</td>
+                </tr></table>
+                <div style="font:400 13px/19px ${FONT};color:#1f1f1f;margin-top:4px;">${escH(item.title || "")}</div>
+                ${item.action ? `<div style="font:400 13px/19px ${FONT};color:#0b57d0;margin-top:4px;">&#8594;&nbsp;${escH(item.action)}</div>` : ""}
+                ${item.meta ? `<div style="font:400 12px/17px ${FONT};color:#5f6368;margin-top:4px;">${escH(item.meta)}</div>` : ""}
+              </td>
+            </tr>
+          </table>
+        </td></tr>`;
+    }
 
-            // Lignes d'alertes
-            data.items.forEach(item => {
-                const c  = urgCfg[item.urgency] || urgCfg.low;
-                const po = extractPO(item);
-                tableBody += `
-                <tr style="border-bottom:1px solid #f3f4f6;">
-                    <td style="padding:8px 10px;font-size:12px;font-weight:500;color:#111827;
-                        white-space:nowrap;">${item.style || "—"}</td>
-                    <td style="padding:8px 10px;font-size:12px;color:#6b7280;
-                        white-space:nowrap;">${item.client || "—"}</td>
-                    <td style="padding:8px 10px;font-size:12px;font-weight:600;
-                        color:#1a5296;white-space:nowrap;">${po || "—"}</td>
-                    <td style="padding:8px 10px;white-space:nowrap;">
-                        <span style="display:inline-block;padding:2px 8px;border-radius:20px;
-                            background:${c.bg};color:${c.color};
-                            font-size:11px;font-weight:600;">
-                            ${c.label}
-                        </span>
-                    </td>
-                    <td style="padding:8px 10px;font-size:12px;color:#111827;">
-                        ${item.title || ""}
-                    </td>
-                    <td style="padding:8px 10px;font-size:12px;color:#374151;">
-                        → ${item.action || ""}
-                    </td>
-                </tr>`;
-            });
+    function kpi(n, label, fg, bg) {
+        return `<td width="25%" style="padding:0 4px;">
+          <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:${bg};border-radius:16px;">
+            <tr><td align="center" style="padding:14px 6px 12px;">
+              <div style="font:400 28px/32px ${FONT};color:${fg};">${n}</div>
+              <div style="font:500 12px/16px ${FONT};color:${fg};margin-top:2px;">${label}</div>
+            </td></tr></table></td>`;
+    }
 
-            tableBody += `<tr><td colspan="6" style="padding:4px 0;"></td></tr>`;
-        });
+    function buildEmailHTML(alerts) {
+        const counts = countByUrgency(alerts);
+        const now = new Date();
+        const todayFR = now.toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
+        const todayCap = todayFR.charAt(0).toUpperCase() + todayFR.slice(1);
+        const hour = now.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
+        const first = String(window.currentUser?.displayName || "").split(" ")[0];
+        const menus = Object.values(alerts);
+
+        // Phrase de synthèse
+        const pl = (n, s, p) => n + " " + (n > 1 ? p : s);
+        const intro = counts.high
+            ? `Vous avez <b>${pl(counts.total, "alerte", "alertes")}</b> aujourd'hui, dont <b style="color:#b3261e;">${pl(counts.high, "urgente", "urgentes")}</b> à traiter en priorité.`
+            : `Vous avez <b>${pl(counts.total, "alerte", "alertes")}</b> aujourd'hui. Aucune n'est urgente.`;
+
+        // Priorités : jusqu'à 5 alertes urgentes, tous menus confondus
+        const urgent = [];
+        menus.forEach(d => d.items.forEach(i => { if (i.urgency === "high") urgent.push({ item: i, label: d.label }); }));
+        const topUrgent = urgent.slice(0, 5);
+
+        // Sommaire par menu
+        const summary = menus.map(d => {
+            const h = d.items.filter(i => i.urgency === "high").length;
+            return `<tr>
+              <td style="padding:7px 0;border-bottom:1px solid #f1f3f4;font:400 13px/18px ${FONT};color:#1f1f1f;">${escH(d.label)}</td>
+              <td align="right" style="padding:7px 0;border-bottom:1px solid #f1f3f4;font:400 13px/18px ${FONT};color:#5f6368;white-space:nowrap;">
+                ${h ? `<span style="color:#b3261e;font-weight:500;">${h} urgente${h > 1 ? "s" : ""}</span> · ` : ""}${d.items.length} alerte${d.items.length > 1 ? "s" : ""}</td></tr>`;
+        }).join("");
+
+        // Détail par menu
+        const sections = menus.map(d => {
+            const order = { high: 0, mid: 1, low: 2 };
+            const items = [...d.items].sort((x, y) => (order[x.urgency] ?? 3) - (order[y.urgency] ?? 3));
+            return `
+            <tr><td style="padding:24px 0 10px;">
+              <table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>
+                <td style="font:500 16px/22px ${FONT};color:#1f1f1f;">${escH(d.label)}</td>
+                <td align="right" style="font:400 12px/22px ${FONT};color:#5f6368;">${d.items.length} alerte${d.items.length > 1 ? "s" : ""}</td>
+              </tr></table>
+            </td></tr>
+            ${items.map(i => alertRow(i, false)).join("")}`;
+        }).join("");
 
         return `<!DOCTYPE html>
 <html lang="fr">
-<head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"/></head>
-<body style="margin:0;padding:0;background:#f3f4f6;
-    font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,sans-serif;">
+<head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light">
+<title>Rapport d'alertes ORCHESTRA</title></head>
+<body style="margin:0;padding:0;background:#f0f4f9;">
+<!-- Aperçu affiché dans la liste des e-mails -->
+<div style="display:none;max-height:0;overflow:hidden;opacity:0;">${counts.total} alerte${counts.total > 1 ? "s" : ""}${counts.high ? `, dont ${counts.high} urgente${counts.high > 1 ? "s" : ""}` : ""} · ${escH(menus.map(d => d.label).join(", "))}</div>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f0f4f9;">
+<tr><td align="center" style="padding:24px 12px;">
 
-<table width="100%" cellpadding="0" cellspacing="0"
-    style="max-width:820px;margin:24px auto;background:#ffffff;
-           border-radius:14px;overflow:hidden;
-           box-shadow:0 2px 16px rgba(0,0,0,0.08);">
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:680px;background:#ffffff;border-radius:24px;overflow:hidden;border:1px solid #e3e3e3;">
 
-    <!-- HEADER -->
-    <tr>
-        <td style="background:linear-gradient(135deg,#1565c0 0%,#1e88e5 100%);padding:22px 28px;">
-            <table cellpadding="0" cellspacing="0"><tr>
-                <td style="padding-right:14px;">
-                    <div style="background:rgba(255,255,255,0.15);border-radius:10px;
-                        padding:8px 14px;display:inline-block;">
-                        <span style="color:#fff;font-size:19px;font-weight:700;
-                            letter-spacing:0.06em;">ORCHESTRA</span>
-                    </div>
-                </td>
-                <td>
-                    <div style="color:#fff;font-size:16px;font-weight:600;">Rapport d'alertes quotidien</div>
-                    <div style="color:rgba(255,255,255,0.72);font-size:12px;margin-top:3px;">${todayCap}</div>
-                </td>
-            </tr></table>
-        </td>
-    </tr>
+    <!-- Barre aux couleurs Google -->
+    <tr><td style="font-size:0;line-height:0;">
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>
+        <td height="4" style="background:#4285F4;width:25%;"></td><td height="4" style="background:#EA4335;width:25%;"></td>
+        <td height="4" style="background:#FBBC05;width:25%;"></td><td height="4" style="background:#34A853;width:25%;"></td>
+      </tr></table>
+    </td></tr>
 
-    <!-- BADGES RÉSUMÉ -->
-    <tr>
-        <td style="padding:16px 28px;background:#f8fafc;border-bottom:1px solid #e5e7eb;">
-            <table cellpadding="0" cellspacing="0"><tr>
-                <td style="padding-right:10px;">
-                    <div style="background:#fee2e2;border-radius:10px;padding:10px 16px;
-                        text-align:center;min-width:72px;">
-                        <div style="font-size:24px;font-weight:700;color:#991b1b;">${counts.high}</div>
-                        <div style="font-size:10px;color:#b91c1c;text-transform:uppercase;
-                            letter-spacing:.06em;margin-top:2px;">Urgentes</div>
-                    </div>
-                </td>
-                <td style="padding-right:10px;">
-                    <div style="background:#fef9c3;border-radius:10px;padding:10px 16px;
-                        text-align:center;min-width:72px;">
-                        <div style="font-size:24px;font-weight:700;color:#854d0e;">${counts.mid}</div>
-                        <div style="font-size:10px;color:#92400e;text-transform:uppercase;
-                            letter-spacing:.06em;margin-top:2px;">Moyennes</div>
-                    </div>
-                </td>
-                <td style="padding-right:10px;">
-                    <div style="background:#eff6ff;border-radius:10px;padding:10px 16px;
-                        text-align:center;min-width:72px;">
-                        <div style="font-size:24px;font-weight:700;color:#1e40af;">${counts.low}</div>
-                        <div style="font-size:10px;color:#1d4ed8;text-transform:uppercase;
-                            letter-spacing:.06em;margin-top:2px;">Infos</div>
-                    </div>
-                </td>
-                <td>
-                    <div style="background:#f0fdf4;border-radius:10px;padding:10px 16px;
-                        text-align:center;min-width:72px;border:1px solid #bbf7d0;">
-                        <div style="font-size:24px;font-weight:700;color:#166534;">${counts.total}</div>
-                        <div style="font-size:10px;color:#15803d;text-transform:uppercase;
-                            letter-spacing:.06em;margin-top:2px;">Total</div>
-                    </div>
-                </td>
-            </tr></table>
-        </td>
-    </tr>
+    <!-- En-tête -->
+    <tr><td style="padding:24px 32px 8px;">
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>
+        <td style="font:500 20px/28px ${FONT};color:#1f1f1f;letter-spacing:.5px;">
+          <span style="color:#4285F4;">O</span><span style="color:#EA4335;">R</span><span style="color:#FBBC05;">C</span><span style="color:#4285F4;">H</span><span style="color:#34A853;">E</span><span style="color:#EA4335;">S</span><span style="color:#4285F4;">T</span><span style="color:#FBBC05;">R</span><span style="color:#34A853;">A</span>
+          <span style="font:400 13px/28px ${FONT};color:#5f6368;letter-spacing:0;white-space:nowrap;">&nbsp;Order Follow Up</span></td>
+        <td align="right" style="font:400 12px/28px ${FONT};color:#5f6368;white-space:nowrap;">Rapport d'alertes</td>
+      </tr></table>
+    </td></tr>
 
-    <!-- TABLEAU D'ALERTES -->
-    <tr>
-        <td style="padding:0 28px 24px;">
-            <table width="100%" cellpadding="0" cellspacing="0"
-                style="border-collapse:collapse;margin-top:18px;">
-                <thead>
-                    <tr style="background:#f9fafb;border-bottom:2px solid #e5e7eb;">
-                        <th style="padding:8px 10px;text-align:left;font-size:10.5px;
-                            color:#6b7280;text-transform:uppercase;letter-spacing:.07em;
-                            font-weight:600;">Style</th>
-                        <th style="padding:8px 10px;text-align:left;font-size:10.5px;
-                            color:#6b7280;text-transform:uppercase;letter-spacing:.07em;
-                            font-weight:600;">Client</th>
-                        <th style="padding:8px 10px;text-align:left;font-size:10.5px;
-                            color:#6b7280;text-transform:uppercase;letter-spacing:.07em;
-                            font-weight:600;">PO / Réf</th>
-                        <th style="padding:8px 10px;text-align:left;font-size:10.5px;
-                            color:#6b7280;text-transform:uppercase;letter-spacing:.07em;
-                            font-weight:600;">Urgence</th>
-                        <th style="padding:8px 10px;text-align:left;font-size:10.5px;
-                            color:#6b7280;text-transform:uppercase;letter-spacing:.07em;
-                            font-weight:600;">Alerte</th>
-                        <th style="padding:8px 10px;text-align:left;font-size:10.5px;
-                            color:#6b7280;text-transform:uppercase;letter-spacing:.07em;
-                            font-weight:600;">Action requise</th>
-                    </tr>
-                </thead>
-                <tbody>${tableBody}</tbody>
-            </table>
-        </td>
-    </tr>
+    <!-- Titre + synthèse -->
+    <tr><td style="padding:16px 32px 4px;">
+      <div style="font:400 26px/34px ${FONT};color:#1f1f1f;">Votre point du jour</div>
+      <div style="font:400 13px/20px ${FONT};color:#5f6368;margin-top:2px;">${escH(todayCap)} · ${hour}</div>
+      <div style="font:400 15px/23px ${FONT};color:#1f1f1f;margin-top:18px;">Bonjour${first ? " " + escH(first) : ""},</div>
+      <div style="font:400 15px/23px ${FONT};color:#1f1f1f;margin-top:6px;">${intro}</div>
+    </td></tr>
 
-    <!-- FOOTER -->
-    <tr>
-        <td style="padding:14px 28px;background:#f9fafb;border-top:1px solid #e5e7eb;
-            text-align:center;">
-            <p style="font-size:11px;color:#9ca3af;margin:0;line-height:1.6;">
-                Rapport généré automatiquement par
-                <strong style="color:#1565c0;">ORCHESTRA – Order Follow Up</strong> — ${todayCap}.<br>
-                Le fichier Excel complet est joint à cet email.
-            </p>
-        </td>
-    </tr>
+    <!-- Chiffres clés -->
+    <tr><td style="padding:20px 28px 4px;">
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>
+        ${kpi(counts.high, "Urgentes", "#b3261e", "#fce8e6")}
+        ${kpi(counts.mid, "À suivre", "#8a4b00", "#fef7e0")}
+        ${kpi(counts.low, "Infos", "#0b57d0", "#e8f0fe")}
+        ${kpi(counts.total, "Total", "#146c2e", "#e6f4ea")}
+      </tr></table>
+    </td></tr>
 
+    ${topUrgent.length ? `
+    <!-- Priorités -->
+    <tr><td style="padding:24px 32px 0;">
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
+        <tr><td style="padding:0 0 10px;font:500 16px/22px ${FONT};color:#b3261e;">&#9679;&nbsp; À traiter en priorité</td></tr>
+        ${topUrgent.map(u => alertRow(u.item, true, u.label)).join("")}
+        ${urgent.length > topUrgent.length ? `<tr><td style="font:400 12px/18px ${FONT};color:#5f6368;padding:0 0 4px;">+ ${urgent.length - topUrgent.length} autre${urgent.length - topUrgent.length > 1 ? "s" : ""} alerte${urgent.length - topUrgent.length > 1 ? "s" : ""} urgente${urgent.length - topUrgent.length > 1 ? "s" : ""} dans le détail ci-dessous.</td></tr>` : ""}
+      </table>
+    </td></tr>` : ""}
+
+    <!-- Bouton -->
+    <tr><td align="center" style="padding:24px 32px 8px;">
+      <table role="presentation" cellpadding="0" cellspacing="0"><tr>
+        <td style="background:#0b57d0;border-radius:20px;">
+          <a href="${APP_URL}" target="_blank" style="display:inline-block;padding:11px 28px;font:500 14px/18px ${FONT};color:#ffffff;text-decoration:none;border-radius:20px;">Ouvrir ORCHESTRA</a>
+        </td></tr></table>
+    </td></tr>
+
+    <!-- Sommaire -->
+    <tr><td style="padding:20px 32px 0;">
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f8fafd;border-radius:16px;">
+        <tr><td style="padding:14px 18px 8px;">
+          <div style="font:500 13px/18px ${FONT};color:#444746;margin-bottom:4px;">Par menu</div>
+          <table role="presentation" width="100%" cellpadding="0" cellspacing="0">${summary}</table>
+        </td></tr></table>
+    </td></tr>
+
+    <!-- Détail -->
+    <tr><td style="padding:4px 32px 8px;">
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0">${sections}</table>
+    </td></tr>
+
+    <!-- Pièce jointe -->
+    <tr><td style="padding:12px 32px 28px;">
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border:1px solid #e3e3e3;border-radius:12px;">
+        <tr>
+          <td width="44" style="padding:12px 0 12px 14px;">
+            <div style="width:32px;height:32px;border-radius:6px;background:#188038;color:#fff;font:700 14px/32px Arial,sans-serif;text-align:center;">X</div></td>
+          <td style="padding:12px 14px;font:400 13px/19px ${FONT};color:#1f1f1f;">
+            <b style="font-weight:500;">Fichier Excel joint</b><br>
+            <span style="color:#5f6368;">Toutes les alertes du jour, avec une feuille par menu.</span></td>
+        </tr></table>
+    </td></tr>
+
+    <!-- Pied -->
+    <tr><td style="padding:18px 32px 24px;background:#f8fafd;border-top:1px solid #e3e3e3;">
+      <div style="font:400 12px/18px ${FONT};color:#5f6368;">
+        Généré par l'app <b style="font-weight:500;color:#444746;">ORCHESTRA</b> de <b style="font-weight:500;color:#444746;">Mahery ANDRIANANDRAINA</b>.<br>
+        Ce rapport reprend les alertes visibles dans l'app au moment de l'envoi.
+        Pour changer les destinataires ou les niveaux d'alerte : menu <b style="font-weight:500;">Actions › Rapport d'alertes</b>.
+      </div>
+      <div style="font:400 11px/16px ${FONT};color:#80868b;margin-top:10px;">© ${now.getFullYear()} ORCHESTRA · Socota Garments</div>
+    </td></tr>
+
+  </table>
+</td></tr>
 </table>
 </body>
 </html>`;
@@ -343,9 +357,10 @@
         const htmlBody   = buildEmailHTML(alerts);
         const today      = new Date().toISOString().slice(0, 10);
         const urgStr     = counts.high > 0
-            ? `${counts.high} urgente${counts.high > 1 ? "s" : ""} · `
+            ? `${counts.high} urgente${counts.high > 1 ? "s" : ""} sur `
             : "";
-        const subject  = `AW27 — ${counts.total} alerte${counts.total > 1 ? "s" : ""} · ${urgStr}${today}`;
+        const dayFR    = new Date().toLocaleDateString("fr-FR", { weekday: "short", day: "numeric", month: "short" });
+        const subject  = `ORCHESTRA · ${counts.high ? urgStr : ""}${counts.total} alerte${counts.total > 1 ? "s" : ""} · Point du ${dayFR}`;
         const fileName = `AW27_Alertes_${today}.xlsx`;
 
         const res = await fetch(gasUrl, {
@@ -397,6 +412,16 @@
             includeLow:  document.getElementById("filter-low")?.checked  ?? false
         };
     }
+
+    // ── Aperçu de l'e-mail (nouvel onglet) ─────────────────────
+    window._mailAlertPreview = function () {
+        const a = collectFilteredAlerts(_getModalSettings());
+        if (!countByUrgency(a).total) { typeof showToast === "function" && showToast("Aucune alerte pour ces filtres", "info"); return; }
+        const w = window.open("", "_blank");
+        if (!w) { typeof showToast === "function" && showToast("Autorisez les pop-ups pour voir l'aperçu", "error"); return; }
+        w.document.open(); w.document.write(buildEmailHTML(a)); w.document.close();
+    };
+    window._mailAlertBuildHTML = s => buildEmailHTML(collectFilteredAlerts(s || getSettings()));
 
     // ── Exposé globalement pour les onclick inline ────────────
     window._mailAlertSend = async function() {
@@ -544,6 +569,9 @@
                 </div>
 
                 <div style="display:flex;gap:8px;justify-content:flex-end;padding-top:4px;">
+                    <button class="btn btn-ghost" onclick="window._mailAlertPreview()" title="Voir l'e-mail tel qu'il sera reçu">
+                        Aperçu
+                    </button>
                     <button class="btn btn-ghost"
                         onclick="document.getElementById('mail-alert-modal').remove()">
                         Annuler
