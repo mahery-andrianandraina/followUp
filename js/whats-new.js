@@ -7,7 +7,7 @@
 //  • S'ouvre automatiquement UNE fois quand une nouvelle version
 //    est publiée (mémorisé dans le navigateur)
 //  • Une slide par fonctionnalité, avec mini démo animée
-//  • « Voir dans l'app » : met en lumière l'élément réel de  l'interface
+//  • « Voir dans l'app » : met en lumière l'élément réel de l'interface
 //  • Bouton ✨ dans le header pour revoir les nouveautés à tout moment
 //
 //  POUR ANNONCER DE NOUVELLES FONCTIONNALITÉS :
@@ -26,6 +26,72 @@
     //  action : fonction appelée par le bouton d'action (optionnel)
     // ══════════════════════════════════════════════════════════
     const RELEASES = [
+        {
+            id:    "2026-12-11a",
+            date:  "11 déc. 2026",
+            title: "Suivi DHL et recherche partout",
+            features: [
+                {
+                    tag:     "Nouveau",
+                    title:   "Le statut DHL à côté de chaque AWB",
+                    text:    "Dans Sample et Pre Shipment, une pastille de couleur montre où en est le colis : Envoi créé, En transit, En douane, En cours de livraison, Livré ou Action requise.",
+                    bullets: [
+                        "Cliquez la pastille : chronologie du colis, avec la date et le lieu 📍 de chaque étape",
+                        "Le numéro AWB ouvre directement le suivi officiel DHL",
+                        "Quand le vrai statut est connu, il remplace l'arrivée estimée « ≈ arrivée … »",
+                        "Les statuts viennent des e-mails et des relevés DHL reçus par l'assistance"
+                    ],
+                    demo:    "none",
+                    target:  "#table-body .awb-st",
+                    targetText: "Cliquez une pastille pour voir le détail du colis."
+                },
+                {
+                    tag:     "Nouveau",
+                    title:   "Scanner tous les AWB d'un coup",
+                    text:    "Le bouton « Scanner tous les AWB », à gauche de la recherche dans Sample et Pre Shipment, met à jour tous les colis et donne un bilan.",
+                    bullets: [
+                        "Compteurs : Livrés, En route, Douane, À traiter, Sans info",
+                        "Liste de tous les AWB, les problèmes en premier",
+                        "« Ouvrir sur DHL » : les AWB sans info, 10 par page"
+                    ],
+                    demo:    "none",
+                    target:  "#awb-scan-btn",
+                    targetText: "Un clic pour scanner tous les AWB.",
+                    action:  { label: "Scanner maintenant", run: () => window.orcDhlScanAll && window.orcDhlScanAll() }
+                },
+                {
+                    tag:     "Nouveau",
+                    title:   "Rechercher dans tous les menus",
+                    text:    "Un style, un PO, un AWB, une couleur, un fournisseur ? Tapez-le une fois : les résultats de tous les menus s'affichent, groupés par menu.",
+                    bullets: [
+                        "Loupe en haut à droite, ou Ctrl + K, ou la touche /",
+                        "Entrée : ouvre le menu et surligne la ligne",
+                        "Le crayon (ou Ctrl + Entrée) ouvre directement la fiche"
+                    ],
+                    demo:    "none",
+                    target:  "#gs-btn",
+                    targetText: "La recherche dans tous les menus est ici.",
+                    action:  { label: "Essayer la recherche", run: () => window.orcGlobalSearch && window.orcGlobalSearch() }
+                },
+                {
+                    tag:     "Nouveau",
+                    title:   "Historique des PSD",
+                    text:    "Chaque changement de PSD est gardé. Dans Details, la pastille « ↻ 2× » montre qu'une PSD a été repoussée : cliquez-la pour voir toutes ses dates.",
+                    bullets: [
+                        "Lien « Historique PSD » sous le champ PSD de la fiche",
+                        "Vue des styles les plus repoussés"
+                    ],
+                    demo:    "none",
+                    action:  { label: "Voir l'historique", run: () => window.orcPsdHistoryAll && window.orcPsdHistoryAll() }
+                },
+                {
+                    tag:     "Amélioré",
+                    title:   "Un bilan après chaque import PSD",
+                    text:    "Juste après l'import, une fenêtre résume les changements : PSD repoussées, avancées, nouvelles et inchangées, style par style, avec la comparaison avec l'import précédent.",
+                    demo:    "none"
+                }
+            ]
+        },
         {
             id:    "2026-12-09a",
             date:  "9 déc. 2026",
