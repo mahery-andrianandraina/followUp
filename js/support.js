@@ -21,7 +21,9 @@
         bug:      { label: "Problème",    ic: "ti-bug" },
         question: { label: "Question",    ic: "ti-help-circle" },
         access:   { label: "Accès / droits", ic: "ti-lock-open" },
-        idea:     { label: "Suggestion",  ic: "ti-bulb" }
+        idea:     { label: "Suggestion",  ic: "ti-bulb" },
+        row:      { label: "Question sur une ligne", ic: "ti-table" },
+        admin:    { label: "Conversation", ic: "ti-message-circle" }
     };
     const STATUS = {
         open:     { label: "En attente de réponse", cls: "amber" },
@@ -88,7 +90,16 @@
         .sp-in{height:42px;padding:0 12px;} .sp-ta{min-height:110px;padding:10px 12px;resize:vertical;line-height:20px;}
         .sp-in:focus,.sp-ta:focus{border-color:#0b57d0;box-shadow:0 0 0 1px #0b57d0;}
         .sp-in.err,.sp-ta.err{border-color:#d93025;box-shadow:0 0 0 1px #d93025;}
-        .sp-ctx{margin-top:12px;font-size:12px;color:#5f6368;display:flex;align-items:center;gap:6px;flex-wrap:wrap;}
+        .sp-rowc{display:flex;align-items:center;gap:12px;margin:0 20px 4px;padding:10px 10px 10px 14px;border-radius:14px;background:#e8f0fe;}
+        .sp-rowc > i{font-size:20px;color:#0b57d0;}
+        .sp-rowt{flex:1;min-width:0;display:flex;flex-direction:column;}
+        .sp-rowt b{font:500 14px 'Google Sans',Roboto,Arial,sans-serif;color:#041e49;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+        .sp-rowt span{font-size:12px;color:#444746;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+        .sp-rowb{border:none;background:#0b57d0;color:#fff;font:500 13px 'Google Sans',Roboto,Arial,sans-serif;height:34px;padding:0 14px;border-radius:17px;cursor:pointer;white-space:nowrap;}
+        .sp-rowb:hover{background:#0842a0;}
+        tr.sp-hit > td{animation:spHit 2.6s ease-out;}
+        @keyframes spHit{0%,35%{background:#fde293}100%{background:transparent}}
+                .sp-ctx{margin-top:12px;font-size:12px;color:#5f6368;display:flex;align-items:center;gap:6px;flex-wrap:wrap;}
         .sp-acts{display:flex;justify-content:flex-end;gap:8px;margin-top:16px;}
         .sp-btn{display:inline-flex;align-items:center;gap:8px;height:40px;padding:0 22px;border-radius:20px;border:none;cursor:pointer;
             font:500 14px 'Google Sans',Roboto,Arial,sans-serif;transition:background .15s,box-shadow .15s;}
@@ -257,6 +268,39 @@
     // ══════════════════════════════════════════════════════════
     let threadRefresh = null;          // met à jour la conversation ouverte quand le ticket change
 
+    // ── Question de l'admin sur une ligne précise ──────────────
+    function rowCard(t) {
+        const c = t && t.context;
+        if (!c || c.kind !== "row") return "";
+        return `<div class="sp-rowc"><i class="ti ti-table"></i><div class="sp-rowt"><b>${esc(c.style || "Ligne " + c.rowIndex)}</b>
+            <span>${esc(c.sheetLabel || c.sheet || "")}${c.desc && c.desc !== c.style ? " · " + esc(c.desc) : ""}</span></div>
+            <button type="button" class="sp-rowb" data-go-row>Voir la ligne</button></div>`;
+    }
+    function goToRow(c) {
+        if (!c) return;
+        const nav = document.querySelector(`.nav-item[data-sheet="${c.sheet}"]`);
+        if (nav) nav.click();
+        let tries = 0;
+        const find = () => {
+            const st = window.state;
+            const rows = (st && st.data && st.data[c.sheet]) || [];
+            // même ligne, sinon la ligne du même style (si des lignes ont bougé)
+            let ri = c.rowIndex;
+            const r = rows.find(x => x._rowIndex === ri);
+            const norm = v => String(v || "").trim().toLowerCase();
+            if (!r || (c.style && ![r["Cust Style Ref"], r["Style"], r["CTLStyleRef"], r["Description"]].some(v => norm(v) === norm(c.style)))) {
+                const alt = rows.find(x => [x["Cust Style Ref"], x["Style"], x["CTLStyleRef"], x["Description"]].some(v => norm(v) === norm(c.style)));
+                if (alt) ri = alt._rowIndex;
+            }
+            const tr = document.querySelector(`#table-body tr[data-row-index="${ri}"]`);
+            if (tr) {
+                tr.scrollIntoView({ behavior: "smooth", block: "center" });
+                tr.classList.remove("sp-hit"); void tr.offsetWidth; tr.classList.add("sp-hit");
+            } else if (++tries < 25) setTimeout(find, 300);
+        };
+        setTimeout(find, 300);
+    }
+
     function openThread(id, auto) {
         const t0 = tickets.find(x => x.id === id);
         if (!t0) return;
@@ -271,9 +315,12 @@
               <span>${auto ? esc(t0.subject) + " · " : ""}${esc(t0.ref || "")} <span class="sp-tag" id="sp-st"></span></span></div>
             <button class="sp-x" data-close aria-label="Fermer"><i class="ti ti-x"></i></button>
           </div>
+          ${rowCard(t0)}
           <div class="sp-body" id="sp-scroll"><div class="sp-thread" id="sp-thread"><div class="sp-sys">Chargement…</div></div></div>
           <div class="sp-foot" id="sp-foot"></div>`, () => { openThreadId = null; threadRefresh = null; if (threadUnsub) { threadUnsub(); threadUnsub = null; } });
         const thread = m.ov.querySelector("#sp-thread"), scroll = m.ov.querySelector("#sp-scroll"), foot = m.ov.querySelector("#sp-foot");
+        const goBtn = m.ov.querySelector("[data-go-row]");
+        if (goBtn) goBtn.addEventListener("click", () => { m.close ? m.close() : m.ov.querySelector("[data-close]").click(); goToRow(t0.context); });
         let msgs = [], lastStatus = null, draft = "";
 
         // Lu par l'utilisateur
