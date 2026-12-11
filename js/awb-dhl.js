@@ -116,7 +116,7 @@
     }
     function statusChip(awb) {
         const r = DHL.map[awb]; if (!r) return "";
-        return `<button type="button" class="awb-st ${esc(r.code || "info")}" data-awb-st="${esc(awb)}" title="Suivi DHL d'après vos e-mails — cliquer pour le détail"><i></i>${esc(chipText(r))}</button>`;
+        return `<button type="button" class="awb-st ${esc(r.code || "info")}" data-awb-st="${esc(awb)}" title="${esc(((r.events || [])[0] || {}).loc ? "Dernier lieu : " + r.events[0].loc + " — " : "")}Suivi DHL d'après vos e-mails — cliquer pour le détail"><i></i>${esc(chipText(r))}</button>`;
     }
 
     async function gas(action) {
@@ -149,7 +149,7 @@
             return `<div class="dt-big">${statusChip(awb).replace("<button", "<span").replace("</button>", "</span>")}
                     ${x.eta && x.code !== "delivered" ? `<span class="dt-eta">Livraison prévue : <b>${esc(longDate(x.eta + "T12:00:00").split(" · ")[0])}</b></span>` : ""}</div>
                 <div class="dt-tl">${ev.map((e, k) => { const c = CODE_COLOR[e.code] || "#5f6368"; return `<div class="dt-ev">
-                    <b class="dot" style="border-color:${c};background:${k ? "#fff" : c}"></b><div class="l1">${esc(e.label)}</div><div class="l2">${esc(longDate(e.at))} — ${esc(e.subject || "")}</div></div>`; }).join("")}</div>
+                    <b class="dot" style="border-color:${c};background:${k ? "#fff" : c}"></b><div class="l1">${esc(e.label)}</div><div class="l2">${esc(longDate(e.at))}${e.loc ? ` · <b style="font-weight:500;color:#1f1f1f">📍 ${esc(e.loc)}</b>` : ""} — ${esc(e.subject || "")}</div></div>`; }).join("")}</div>
                 <div class="dt-src">Statut déduit des e-mails DHL reçus. Dernière lecture : <b>${esc(ago(DHL.syncedAt))}</b>. Pour le détail officiel (lieux, heures), ouvrez le suivi DHL.</div>`;
         };
         const actions = [
