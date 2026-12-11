@@ -1052,7 +1052,10 @@
             const r = await fetch(adminGasUrl, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, redirect: "follow",
                 body: JSON.stringify(Object.assign({ action }, extra || {})) });
             const j = await r.json();
-            if (j.status !== "ok") throw new Error(j.message || "Erreur Apps Script");
+            if (j.status !== "ok") {
+                if (/sheet/i.test(j.message || "")) throw new Error("Apps Script n'est pas à jour : collez la dernière version de DhlMail.gs puis Deploy > Manage deployments >✏️ > New version.");
+                throw new Error(j.message || "Erreur Apps Script");
+            }
             return j;
         }
         const dhlDate = iso => { const d = new Date(iso); return isNaN(d) ? "" : d.toLocaleDateString("fr-FR", { day: "numeric", month: "short" }) + " " + d.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" }); };
