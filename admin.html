@@ -192,6 +192,27 @@
         .tag.grey { background: var(--surface2); color: var(--text2); }
         .tag.blue { background: var(--blue-xl); color: var(--blue); }
         .tag.purple { background: #f3e8fd; color: #8430ce; }
+        .gas-cur { display: flex; align-items: center; gap: 14px; padding: 12px 8px 12px 16px; border-radius: 16px; background: var(--surface2, #f0f4f9); }
+        .gas-dot { width: 10px; height: 10px; border-radius: 50%; background: #1e8e3e; box-shadow: 0 0 0 4px rgba(30,142,62,.15); flex-shrink: 0; }
+        .gas-dot.warn { background: #f9ab00; box-shadow: 0 0 0 4px rgba(249,171,0,.18); }
+        .gas-cur-tx { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+        .gas-cap { font-size: 12px; color: var(--text2); }
+        .gas-id { font: 500 14px/20px 'Google Sans Mono', 'Roboto Mono', monospace; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .gas-id em { font-style: normal; color: #0b57d0; }
+        .gas-field { position: relative; }
+        .gas-field input { width: 100%; height: 56px; border: 1px solid #747775; border-radius: 4px; padding: 16px 16px 0; font: 400 15px Roboto, Arial, sans-serif; color: var(--text); outline: none; background: #fff; box-sizing: border-box; }
+        .gas-field label { position: absolute; left: 12px; top: 18px; padding: 0 4px; background: #fff; color: #444746; font: 400 15px Roboto, Arial, sans-serif; pointer-events: none; transition: all .15s; }
+        .gas-field input:focus { border: 2px solid #0b57d0; padding-left: 15px; }
+        .gas-field input:focus + label, .gas-field input:not(:placeholder-shown) + label { top: -8px; font-size: 12px; }
+        .gas-field input:focus + label { color: #0b57d0; }
+        .gas-field input:not(:placeholder-shown) { padding-top: 0; }
+        .gas-help { font-size: 12px; color: var(--text2); margin: 4px 16px 0; }
+        .gas-res { display: flex; align-items: center; gap: 10px; padding: 10px 14px; border-radius: 12px; font-size: 13.5px; }
+        .gas-res .ms { width: 20px; height: 20px; flex-shrink: 0; }
+        .gas-res.ok { background: #e6f4ea; color: #0d652d; } .gas-res.warn { background: #fef7e0; color: #8a4b00; }
+        .gas-res.err { background: #fce8e6; color: #a50e0e; } .gas-res.wait { background: #e8f0fe; color: #0b57d0; }
+        .gas-info { display: flex; gap: 12px; padding: 12px 14px; border-radius: 12px; background: #e8f0fe; color: #041e49; font-size: 13px; line-height: 19px; }
+        .gas-info > .ms { width: 20px; height: 20px; color: #0b57d0; flex-shrink: 0; margin-top: 1px; }
         #view-dhl .ctl-grid { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } #view-dhl .ctl { min-width: 0; }
         .reason { margin-top: 6px; padding: 8px 12px; border-radius: 12px; background: var(--surface2); color: var(--text2); font-size: 13px; line-height: 18px; }
         .empty { padding: 40px 20px; text-align: center; color: var(--text2); }
@@ -680,6 +701,33 @@
                                 <button class="btn btn-tonal" onclick="openWhatsNewSend()"><span class="ms">auto_awesome</span>Afficher les nouveautés</button></div>
                             <div class="rows" id="ver-list" style="margin:0 -20px -20px"></div>
                         </div>
+
+                        <div class="ctl" id="gas-box" style="grid-column:1 / -1">
+                            <div class="ctl-head">
+                                <div class="kpi-ic ic-blue"><span class="ms">link</span></div>
+                                <div class="t"><b>Adresse Apps Script <span class="tag grey" id="gas-state">—</span></b><span id="gas-sub">L'adresse du script que toute l'app utilise.</span></div>
+                                <button class="btn-icon" onclick="gasLoadUsers(true)" title="Revérifier"><span class="ms">refresh</span></button>
+                            </div>
+                            <div class="gas-cur">
+                                <span class="gas-dot"></span>
+                                <div class="gas-cur-tx"><span class="gas-cap">Déploiement actuel</span><span class="gas-id" id="gas-id">—</span></div>
+                                <button class="btn-icon" onclick="gasCopy()" title="Copier l'adresse complète"><span class="ms">content_copy</span></button>
+                            </div>
+                            <div class="gas-field">
+                                <input id="gas-new" placeholder=" " autocomplete="off" spellcheck="false" oninput="gasResult()">
+                                <label for="gas-new">Nouvelle adresse du déploiement</label>
+                                <div class="gas-help">Apps Script › Deploy › Manage deployments › copier l'URL (…/exec)</div>
+                            </div>
+                            <div class="gas-res" id="gas-res" hidden></div>
+                            <div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end">
+                                <button class="btn btn-text" onclick="gasTest()"><span class="ms">task_alt</span>Tester</button>
+                                <button class="btn btn-fill" id="gas-apply" onclick="gasApply()"><span class="ms">sync</span>Appliquer à tous les utilisateurs</button>
+                            </div>
+                            <div class="gas-info"><span class="ms">info</span>
+                                <div><b>Mise à jour simple du script ?</b> Pas besoin d'ici : dans Apps Script, sélectionnez le déploiement actuel, cliquez le crayon puis « New version ». L'adresse ne change pas.
+                                <br><b>Nouveau déploiement ?</b> Collez sa nouvelle adresse ci-dessus et « Appliquer » : tous les comptes sont mis à jour et l'app des personnes connectées se recharge.</div></div>
+                            <div class="rows" id="gas-list" style="margin:0 -20px -20px"></div>
+                        </div>
                     </div>
                 </section>
 
@@ -825,6 +873,7 @@
             delete: "M6 19c0 1.1.9 2 2 2h8c1.1 0 2-.9 2-2V7H6v12zM19 4h-3.5l-1-1h-5l-1 1H5v2h14V4z",
             forward: "M12 8V4l8 8-8 8v-4H4V8z",
             local_shipping: "M20 8h-3V4H3c-1.1 0-2 .9-2 2v11h2c0 1.66 1.34 3 3 3s3-1.34 3-3h6c0 1.66 1.34 3 3 3s3-1.34 3-3h2v-5l-3-4zM6 18.5c-.83 0-1.5-.67-1.5-1.5s.67-1.5 1.5-1.5 1.5.67 1.5 1.5-.67 1.5-1.5 1.5zm13.5-9l1.96 2.5H17V9.5h2.5zm-1.5 9c-.83 0-1.5-.67-1.5-1.5s.67-1.5 1.5-1.5 1.5.67 1.5 1.5-.67 1.5-1.5 1.5z",
+            content_copy: "M16 1H4c-1.1 0-2 .9-2 2v14h2V3h12V1zm3 4H8c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h11c1.1 0 2-.9 2-2V7c0-1.1-.9-2-2-2zm0 16H8V7h11v14z",
             content_paste: "M19 2h-4.18C14.4.84 13.3 0 12 0c-1.3 0-2.4.84-2.82 2H5c-1.1 0-2 .9-2 2v16c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zm-7 0c.55 0 1 .45 1 1s-.45 1-1 1-1-.45-1-1 .45-1 1-1zm7 18H5V4h2v3h10V4h2v16z",
             edit_note: "M3 10h11v2H3v-2zm0-2h11V6H3v2zm0 8h7v-2H3v2zm15.01-3.13l.71-.71c.39-.39 1.02-.39 1.41 0l.71.71c.39.39.39 1.02 0 1.41l-.71.71-2.12-2.12zm-.71.71l-5.3 5.3V21h2.12l5.3-5.3-2.12-2.12z",
             check_circle: "M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-2 15l-5-5 1.41-1.41L10 14.17l7.59-7.59L19 8l-9 9z"
@@ -1040,10 +1089,102 @@
             if (currentView === "live") renderLive();
             if (currentView === "requests") renderRequests();
             if (currentView === "users") renderUsers();
-            if (currentView === "system") { renderMaint(); renderVersion(); }
+            if (currentView === "system") { renderMaint(); renderVersion(); gasLoadUsers(false); }
             if (currentView === "messages") renderMessages();
             if (currentView === "support") renderTickets();
             if (currentView === "dhl") dhlOpenView();
+        }
+
+        // ── Adresse Apps Script : forcer tout le monde sur le même déploiement ──
+        let gasUsers = null;
+        const gasShort = u => u ? "…" + String(u).replace(/\/exec.*$/, "").slice(-14) : "aucune";
+        const gasValid = u => /^https:\/\/script\.google\.com\/macros\/s\/[\w-]{20,}\/exec$/.test(u);
+        async function gasLoadUsers(force) {
+            if (gasUsers && !force) return renderGas();
+            if (!adminGasUrl) await dhlFindGasUrl();
+            try {
+                const [us, wl] = await Promise.all([db.collection("users").get(), db.collection("whitelist").get()]);
+                const map = {};
+                wl.docs.forEach(d => { map[d.id] = { email: d.id, wl: d.data().gasUrl || "" }; });
+                us.docs.forEach(d => { const x = d.data(); const e = x.email || d.id; map[e] = Object.assign(map[e] || { email: e }, { prof: x.gasUrl || "" }); });
+                gasUsers = Object.values(map);
+            } catch (e) { gasUsers = []; showToast(e.code === "permission-denied" ? "Règles Firestore : lecture des profils refusée" : "Lecture des profils impossible", "error"); }
+            renderGas();
+        }
+        function gasResult(kind, msg) {
+            const r = $("gas-res"); if (!r) return;
+            if (!kind) { r.hidden = true; return; }
+            const ic = { ok: "check_circle", warn: "warning", err: "error", wait: "sync" }[kind];
+            r.hidden = false; r.className = "gas-res " + kind;
+            r.innerHTML = `<span class="ms">${ic}</span><span>${esc(msg)}</span>`;
+        }
+        function gasCopy() {
+            if (!adminGasUrl) return;
+            (navigator.clipboard ? navigator.clipboard.writeText(adminGasUrl) : Promise.reject()).then(() => showToast("Adresse copiée"), () => showToast("Copie impossible", "error"));
+        }
+        function renderGas() {
+            const box = $("gas-box"); if (!box) return;
+            const id = adminGasUrl ? (adminGasUrl.match(/\/s\/([\w-]+)\/exec/) || [, adminGasUrl])[1] : "";
+            $("gas-id").innerHTML = id ? `${esc(id.slice(0, 12))}<span style="color:var(--text2)">…</span><em>${esc(id.slice(-10))}</em>` : "aucune adresse";
+            $("gas-id").title = adminGasUrl || "";
+            const list = gasUsers || [];
+            const eff = u => u.prof || u.wl || "";
+            const off = list.filter(u => eff(u) && eff(u) !== adminGasUrl);
+            box.querySelector(".gas-dot").classList.toggle("warn", off.length > 0);
+            const st = $("gas-state");
+            st.className = "tag " + (off.length ? "amber" : "green");
+            st.textContent = off.length ? off.length + " à aligner" : "tout le monde aligné";
+            $("gas-sub").textContent = off.length ? `${off.length} compte(s) utilisent une autre adresse.` : `Les ${list.length} comptes utilisent cette adresse.`;
+            $("gas-list").innerHTML = off.map(u => `<div class="row">${avatar(u.email)}<div style="flex:1;min-width:0"><b>${esc(u.email)}</b>
+                <div class="note" style="font-size:12px">utilise ${esc(gasShort(eff(u)))}</div></div>
+                <span class="tag amber">à aligner</span></div>`).join("");
+        }
+        async function gasPing(url) {
+            const r = await fetch(url, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, redirect: "follow", body: JSON.stringify({ action: "DHL_MANUAL_LIST" }) });
+            const j = await r.json();
+            if (j.status === "ok") return "ok";
+            return /sheet/i.test(j.message || "") ? "old" : "err";
+        }
+        async function gasTest() {
+            const u = $("gas-new").value.trim() || adminGasUrl;
+            if (!gasValid(u)) { gasResult("err", "Adresse invalide : elle doit commencer par https://script.google.com/macros/s/ et finir par /exec."); return false; }
+            gasResult("wait", "Test du déploiement…");
+            try {
+                const r = await gasPing(u);
+                if (r === "ok") { gasResult("ok", "Le script répond, avec le dernier code."); return true; }
+                gasResult("warn", r === "old" ? "Le script répond, mais avec un ancien code (DhlMail.gs pas à jour sur ce déploiement)." : "Le script répond avec une erreur.");
+                return "old";
+            } catch (e) { gasResult("err", "Ce déploiement ne répond pas (archivé ou adresse fausse)."); return false; }
+        }
+        async function gasApply() {
+            const u = $("gas-new").value.trim();
+            if (!u) { gasResult("err", "Collez d'abord la nouvelle adresse."); $("gas-new").focus(); return; }
+            const t = await gasTest();
+            if (t === false) return;
+            const ok = await dialog({ icon: "sync", tone: "blue", title: "Passer tout le monde sur cette adresse ?",
+                text: `Tous les utilisateurs utiliseront ${esc(gasShort(u))}${t === "old" ? " — attention : ce déploiement a un ancien code." : "."} Les personnes connectées verront leur app se recharger.`,
+                okText: "Appliquer à tous", okClass: "btn-fill" });
+            if (!ok) return;
+            const b = $("gas-apply"); b.disabled = true; gasResult("wait", "Mise à jour des comptes…");
+            try {
+                const [us, wl] = await Promise.all([db.collection("users").get(), db.collection("whitelist").get()]);
+                const refs = us.docs.map(d => d.ref).concat(wl.docs.map(d => d.ref));
+                for (let i = 0; i < refs.length; i += 400) {
+                    const batch = db.batch();
+                    refs.slice(i, i + 400).forEach(r => batch.set(r, { gasUrl: u }, { merge: true }));
+                    await batch.commit();
+                }
+                adminGasUrl = u;
+                try { localStorage.setItem("orc_admin_gas", u); } catch (_) {}
+                $("gas-new").value = "";
+                gasResult("ok", `${refs.length} fiche(s) mises à jour. Tout le monde utilise la nouvelle adresse.`);
+                dhlLoaded = false;
+                if (Object.keys(presence).some(k => isLive(liveStatus(presence[k])) && k !== ADMIN_EMAIL)) await sendCmd("*", "reload");
+                await gasLoadUsers(true);
+            } catch (e) {
+                gasResult("err", e.code === "permission-denied" ? "Refusé par les règles Firestore (users / whitelist)." : "Erreur : " + e.message);
+            }
+            b.disabled = false;
         }
 
         // ── Suivi DHL (saisie manuelle) ───────────────────────────────
