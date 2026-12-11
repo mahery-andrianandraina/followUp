@@ -2077,7 +2077,7 @@
         // ══════════════════════════════════════════════════════════
         //  ASSISTANCE — tickets des utilisateurs
         // ══════════════════════════════════════════════════════════
-        const TK_CAT = { bug: "Problème", question: "Question", access: "Accès / droits", idea: "Suggestion", admin: "Conversation" };
+        const TK_CAT = { bug: "Problème", question: "Question", access: "Accès / droits", idea: "Suggestion", admin: "Conversation", row: "Question sur une ligne" };
         const TK_ST = { open: ["amber", "À traiter"], answered: ["blue", "Répondu"], closed: ["green", "Résolu"] };
         let tickets = [], tkLoaded = false, tkErr = null, tkFilter = "todo", tkSel = null, tkUnsub = null, tkMsgs = [];
         const tkSeen = {};
@@ -2195,6 +2195,7 @@
                 <div class="tk-head" id="tk-head"></div>
                 ${c.view || c.device || c.version ? `<div class="tk-ctx">
                     ${c.view ? `<span><span class="ms">folder_open</span>Menu : <b>${esc(c.view)}</b></span>` : ""}
+                    ${c.kind === "row" ? `<span><span class="ms">table</span>Ligne : <b>${esc(c.style || c.rowIndex)}</b></span>` : ""}
                     ${c.device ? `<span><span class="ms">computer</span>${esc(c.device)}</span>` : ""}
                     ${c.version ? `<span><span class="ms">tag</span>v${esc(c.version)}</span>` : ""}
                     <span><span class="ms">schedule</span>Ouverte le ${fmtDateTime(tsMs(t.createdAt))}</span></div>` : ""}
