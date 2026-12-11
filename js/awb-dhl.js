@@ -50,6 +50,21 @@
         .dt-ev b.dot{position:absolute;left:0;top:3px;width:10px;height:10px;border-radius:50%;border:2px solid currentColor;background:#fff;box-sizing:content-box;}
         
         .dt-tl .l1{font-size:14px;color:#1f1f1f;font-weight:500;} .dt-tl .l2{font-size:12.5px;color:#5f6368;margin-top:2px;}
+        #awb-scan-btn{display:inline-flex;align-items:center;gap:8px;height:40px;padding:0 16px 0 10px;border-radius:20px;border:1px solid #c4c7c5;background:#fff;
+            color:#0b57d0;font:500 14px 'Google Sans',Roboto,Arial,sans-serif;cursor:pointer;white-space:nowrap;}
+        #awb-scan-btn:hover{background:#f0f4f9;} #awb-scan-btn .dhl{background:#ffcc00;color:#d40511;font:italic 900 10px/1 Arial,sans-serif;padding:3px 4px;border-radius:3px;}
+        .scan-load{display:flex;align-items:center;gap:10px;font-size:13px;color:#0b57d0;margin:0 0 12px;}
+        .scan-kpi{display:grid;grid-template-columns:repeat(5,1fr);gap:8px;margin-bottom:12px;}
+        .scan-kpi div{border-radius:14px;padding:10px 8px;text-align:center;} .scan-kpi b{display:block;font:500 22px 'Google Sans',Roboto,sans-serif;}
+        .scan-kpi span{font-size:12px;}
+        .scan-list{max-height:46vh;overflow:auto;border:1px solid #e3e3e3;border-radius:16px;}
+        .scan-row{display:flex;align-items:center;gap:12px;padding:9px 14px;border-top:1px solid #f1f3f4;cursor:pointer;}
+        .scan-row:first-child{border-top:none;} .scan-row:hover{background:#f8fafd;}
+        .scan-row .awb-st{margin:0;width:168px;flex-shrink:0;justify-content:flex-start;overflow:hidden;text-overflow:ellipsis;}
+        .scan-tx{flex:1;min-width:0;} .scan-tx .t1{font-size:13.5px;color:#1f1f1f;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+        .scan-tx .t2{font-size:12px;color:#5f6368;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:1px;}
+        .scan-empty{padding:24px;text-align:center;color:#5f6368;font-size:13px;}
+        @media (max-width:600px){.scan-kpi{grid-template-columns:repeat(3,1fr)}}
         .dt-src{font-size:12px;color:#5f6368;margin-top:6px;padding:10px 12px;border-radius:12px;background:#f8fafd;}`;
         document.head.appendChild(st);
     }
@@ -119,10 +134,10 @@
         return `<button type="button" class="awb-st ${esc(r.code || "info")}" data-awb-st="${esc(awb)}" title="${esc(((r.events || [])[0] || {}).loc ? "Dernier lieu : " + r.events[0].loc + " — " : "")}Suivi DHL d'après vos e-mails — cliquer pour le détail"><i></i>${esc(chipText(r))}</button>`;
     }
 
-    async function gas(action) {
+    async function gas(action, extra) {
         const url = window.GOOGLE_APPS_SCRIPT_URL;
         if (!url || url === "YOUR_WEB_APP_URL_HERE") throw new Error("URL Apps Script manquante");
-        const res = await fetch(url, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, redirect: "follow", body: JSON.stringify({ action }) });
+        const res = await fetch(url, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, redirect: "follow", body: JSON.stringify(Object.assign({ action }, extra || {})) });
         const j = await res.json();
         if (j.status !== "ok") throw new Error(j.message || "Erreur Apps Script");
         const map = {};
@@ -167,9 +182,104 @@
             width: 560, body: `<div class="dt-body">${body()}</div>`, actions });
     }
 
+    // ── Bouton « Scanner tous les AWB » ───────────────────────
+    function scanButton(show) {
+        let b = document.getElementById("awb-scan-btn");
+        if (!show) { if (b) b.style.display = "none"; return; }
+        if (!b) {
+            const bar = document.querySelector(".table-controls");
+            if (!bar) return;
+            b = document.createElement("button");
+            b.id = "awb-scan-btn"; b.type = "button";
+            b.title = "Lire le statut DHL de tous les AWB (Sample + Pre Shipment)";
+            b.innerHTML = `<span class="dhl">DHL</span>Scanner tous les AWB`;
+            b.onclick = () => openScan(true);
+            bar.insertBefore(b, bar.firstChild);
+        }
+        b.style.display = "";
+    }
+
+    const ORDER = { issue: 0, customs: 1, out: 2, transit: 3, shipped: 4, info: 5, none: 6, delivered: 7 };
+    function allAwbRows() {
+        const data = (window.state && window.state.data) || {};
+        const cfg = window.SHEET_CONFIG || {};
+        const out = [], seen = {};
+        SHEETS.forEach(sh => (data[sh] || []).forEach(r => awbsOf(r.AWB).forEach(awb => {
+            const style = r["Style"] || r["Cust Style Ref"] || r["CTLStyleRef"] || "";
+            const key = awb;
+            if (seen[key]) { if (style && !seen[key].styles.includes(style)) seen[key].styles.push(style); return; }
+            seen[key] = { awb, sheet: (cfg[sh] && cfg[sh].label) || sh, styles: style ? [style] : [], desc: r["Description"] || "", dest: r["Destination"] || r["Type"] || "" };
+            out.push(seen[key]);
+        })));
+        return out;
+    }
+    let scanGroup = 0;
+    function openScan(refresh) {
+        if (typeof window.orcDialog !== "function") return;
+        css();
+        scanGroup = 0;
+        const draw = (ctx, loading, err) => {
+            const list = allAwbRows();
+            list.forEach(x => { x.st = DHL.map[x.awb] || null; x.code = x.st ? x.st.code : "none"; });
+            list.sort((a, b) => (ORDER[a.code] ?? 9) - (ORDER[b.code] ?? 9) || String(a.awb).localeCompare(b.awb));
+            const n = c => list.filter(x => c.includes(x.code)).length;
+            const k = [["Livrés", n(["delivered"]), "#137333", "#e6f4ea"], ["En route", n(["out", "transit", "shipped"]), "#0b57d0", "#e8f0fe"],
+                       ["Douane", n(["customs"]), "#8430ce", "#f3e8fd"], ["À traiter", n(["issue"]), "#c5221f", "#fce8e6"], ["Sans info", n(["none", "info"]), "#444746", "#f1f3f4"]];
+            const sub = ctx.root.querySelector("#awb-scan-sub");
+            if (sub) sub.textContent = loading ? "Lecture des e-mails DHL en cours…" : err ? "Lecture impossible : " + err : `${list.length} AWB · dernière lecture ${ago(DHL.syncedAt)}`;
+            ctx.root.querySelector(".scan-body").innerHTML = `
+                ${loading ? `<div class="scan-load"><span class="orc-ring"></span> Lecture de tous les e-mails DHL…</div>` : ""}
+                <div class="scan-kpi">${k.map(x => `<div style="background:${x[3]};color:${x[2]}"><b>${x[1]}</b><span>${x[0]}</span></div>`).join("")}</div>
+                <div class="scan-list">${list.map(x => `
+                    <div class="scan-row" data-awb="${esc(x.awb)}">
+                        ${x.st ? statusChip(x.awb) : `<span class="awb-st info" style="cursor:default"><i></i>Aucun e-mail</span>`}
+                        <div class="scan-tx"><div class="t1"><a class="awb-link" href="${DHL_URL(x.awb)}" target="_blank" rel="noopener">${esc(x.awb)}</a> · ${esc(x.styles.join(", ") || "—")}</div>
+                        <div class="t2">${esc([x.sheet, x.desc, x.dest].filter(Boolean).join(" · "))}${x.st && x.st.events && x.st.events[0] && x.st.events[0].loc ? " · 📍 " + esc(x.st.events[0].loc) : ""}</div></div>
+                    </div>`).join("") || `<div class="scan-empty">Aucun AWB dans Sample ni Pre Shipment.</div>`}</div>
+                ${!loading && n(["none", "info"]) ? `<div class="dt-src">Pour les AWB sans info : ouvrez-les sur DHL (10 par page), copiez le bloc « Code de suivi … Dernière mise à jour … » et envoyez-le à mcformation1@gmail.com, puis relancez le scan.</div>` : ""}`;
+            const g = ctx.root.querySelector("#scan-open");
+            const none = list.filter(x => x.code === "none" || x.code === "info").map(x => x.awb);
+            if (g) {
+                const from = scanGroup * 10, part = none.slice(from, from + 10);
+                g.style.display = loading || !none.length ? "none" : "";
+                g.textContent = !part.length ? "Tous ouverts ✓" : none.length <= 10 ? `Ouvrir sur DHL les ${none.length} sans info` : `Ouvrir sur DHL : ${from + 1}–${from + part.length} sur ${none.length}`;
+                g.disabled = !part.length;
+                g._part = part;
+            }
+            const r = ctx.root.querySelector("#scan-ref"); if (r) r.disabled = !!loading;
+        };
+        const run = async ctx => {
+            draw(ctx, true);
+            try { await gas("GET_DHL_REFRESH", { force: true }); draw(ctx, false); }
+            catch (e) { draw(ctx, false, e.message); }
+        };
+        window.orcDialog({
+            id: "awb-scan", icon: (window.ORC_ICONS || {}).scan || (window.ORC_ICONS || {}).send, title: "Suivi DHL · tous les AWB",
+            subtitle: "", subtitleId: "awb-scan-sub", width: 680, body: `<div class="scan-body"></div>`,
+            actions: [
+                { id: "scan-ref", label: "Scanner à nouveau", kind: "text", onClick: ctx => run(ctx) },
+                { id: "scan-open", label: "Ouvrir sur DHL", kind: "tonal", onClick: (ctx, b) => {
+                    const part = b && b._part; if (!part || !part.length) return;
+                    window.open(DHL_URL(part.join(",")), "_blank", "noopener");
+                    scanGroup++; draw(ctx, false);
+                } },
+                { id: "scan-close", label: "Fermer", kind: "fill", onClick: ctx => ctx.close() }
+            ],
+            onOpen: ctx => {
+                ctx.root.addEventListener("click", e => {
+                    if (e.target.closest("a.awb-link,button.awb-st")) return;
+                    const row = e.target.closest(".scan-row"); if (row) openDetail(row.dataset.awb);
+                });
+                if (refresh) run(ctx); else draw(ctx, false);
+            }
+        });
+    }
+
     function enhance() {
         const st = window.state;
-        if (!st || st.activeView !== "sheet" || !SHEETS.includes(st.activeSheet)) return;
+        const onSheet = !!(st && st.activeView === "sheet" && SHEETS.includes(st.activeSheet));
+        scanButton(onSheet);
+        if (!onSheet) return;
         const rows = (st.data && st.data[st.activeSheet]) || [];
         css();
         document.querySelectorAll('#table-body td[data-key="AWB"]').forEach(td => {
@@ -202,7 +312,8 @@
     window.orcAwbLinkify = linkify;
     window.orcDhlStatus = awb => DHL.map[String(awb || "").toUpperCase()] || null;
     window.orcDhlOpen = openDetail;
-    window.orcDhlRefresh = () => gas("GET_DHL_REFRESH");
+    window.orcDhlRefresh = () => gas("GET_DHL_REFRESH", { force: true });
+    window.orcDhlScanAll = () => openScan(true);
 
     // Chargement du statut quand l'app est prête, puis toutes les 20 min
     const start = () => { load(); setInterval(load, 20 * 60 * 1000); };
