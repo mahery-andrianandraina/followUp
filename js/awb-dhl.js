@@ -40,7 +40,13 @@
         .awb-st.transit{background:#e8f0fe;color:#0b57d0;} .awb-st.shipped{background:#fff;color:#5f6368;box-shadow:inset 0 0 0 1px #c4c7c5;}
         .awb-st.customs{background:#f3e8fd;color:#8430ce;}
         .awb-st.issue{background:#fce8e6;color:#c5221f;} .awb-st.info{background:#f1f3f4;color:#444746;}
-        .dt-big{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:2px 0 14px;}
+        .awb-cell{display:flex;flex-direction:column;gap:6px;padding:2px 0;}
+        .awb-blk{display:flex;flex-direction:column;gap:2px;}
+        .awb-l1{display:flex;align-items:center;gap:0;white-space:nowrap;}
+        .awb-l2{display:flex;align-items:center;gap:4px;font:400 11.5px/15px Roboto,Arial,sans-serif;color:#5f6368;white-space:nowrap;padding-left:2px;}
+        .awb-l2 i{width:13px;height:13px;display:inline-flex;flex-shrink:0;} .awb-l2 i svg{width:100%;height:100%;fill:currentColor;}
+        .awb-l2.stale{color:#b06000;}
+                .dt-big{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:2px 0 14px;}
         .dt-big .awb-st{margin:0;height:30px;font-size:14px;padding:0 14px 0 11px;border-radius:15px;cursor:default;}
         .dt-big .awb-st i{width:18px;height:18px;}
         .dt-eta{font-size:13px;color:#444746;}
@@ -289,6 +295,49 @@
         });
     }
 
+    // ── Vue « deux lignes » dans le tableau ───────────────────
+    const titleCase = t => String(t || "").toLowerCase().replace(/(^|[\s'’-])(\p{L})/gu, (m, a, b) => a + b.toUpperCase());
+    const placeOf = r => {
+        const ev = (r.events || []).find(e => e.at === r.at && e.loc) || (r.events || []).find(e => e.loc);
+        return ev ? titleCase(String(ev.loc).split(/\s+[–-]\s+/)[0]) : "";
+    };
+    function whenText(iso) {
+        const d = new Date(iso); if (isNaN(d)) return "";
+        const t = d.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
+        const day = x => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
+        const diff = Math.round((day(new Date()) - day(d)) / 864e5);
+        if (diff <= 0) return "aujourd'hui " + t;
+        if (diff === 1) return "hier " + t;
+        return "il y a " + diff + " j";
+    }
+    const STALE_DAYS = 5;
+    function cellBlock(awb) {
+        const r = DHL.map[awb];
+        if (!r) return `<div class="awb-blk"><div class="awb-l1">${linkify(awb)}</div></div>`;
+        const place = placeOf(r);
+        const days = r.at ? (Date.now() - new Date(r.at)) / 864e5 : 0;
+        let l2 = "", cls = "";
+        if (r.code === "delivered") {
+            const parts = [];
+            if (place) parts.push(esc(place));
+            if (days < 7) parts.push("le " + esc(shortDate(r.at)));
+            l2 = parts.length ? `<i>${PIN}</i>${parts.join(" · ")}` : "";
+        } else if (["shipped", "transit", "customs", "info"].includes(r.code) && days >= STALE_DAYS) {
+            cls = " stale";
+            l2 = `<i>${CLOCK}</i>pas de nouvelle depuis ${Math.floor(days)} j`;
+        } else {
+            const parts = [];
+            if (place) parts.push(esc(place));
+            parts.push(esc(whenText(r.at)));
+            if (r.eta && r.code !== "issue") parts.push("prévu " + esc(shortDate(r.eta)));
+            l2 = `<i>${place ? PIN : CLOCK}</i>${parts.filter(Boolean).join(" · ")}`;
+        }
+        const chip = `<button type="button" class="awb-st ${esc(r.code || "info")}" data-awb-st="${esc(awb)}" title="Cliquer pour la chronologie du colis"><i>${stIcon(r.code)}</i>${esc(r.label || "Notification DHL")}</button>`;
+        return `<div class="awb-blk"><div class="awb-l1">${linkify(awb)}${chip}</div>${l2 ? `<div class="awb-l2${cls}">${l2}</div>` : ""}</div>`;
+    }
+    const PIN = `<svg viewBox="0 0 24 24"><path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7zm0 9.5a2.5 2.5 0 010-5 2.5 2.5 0 010 5z"/></svg>`;
+    const CLOCK = `<svg viewBox="0 0 24 24"><path d="M11.99 2C6.47 2 2 6.48 2 12s4.47 10 9.99 10C17.52 22 22 17.52 22 12S17.52 2 11.99 2zM12 20c-4.42 0-8-3.58-8-8s3.58-8 8-8 8 3.58 8 8-3.58 8-8 8zm.5-13H11v6l5.25 3.15.75-1.23-4.5-2.67z"/></svg>`;
+
     function enhance() {
         const st = window.state;
         const onSheet = !!(st && st.activeView === "sheet" && SHEETS.includes(st.activeSheet));
@@ -305,10 +354,15 @@
             td.dataset.awbDone = "1";
             const inner = td.firstElementChild && td.children.length === 1 && !td.firstElementChild.matches("a") ? td.firstElementChild : td;
             const list = awbsOf(val);
-            const chips = list.map(statusChip).join("");
-            // Le vrai statut (e-mails) remplace l'estimation
-            const est = st.activeSheet === "preship" && row && !chips ? etaChip(row) : "";
-            inner.innerHTML = linkify(val) + chips + est;
+            const known = list.filter(n => DHL.map[n]);
+            if (!known.length) {
+                // Pas encore de statut : lien(s) + arrivée estimée (Pre Shipment)
+                const est = st.activeSheet === "preship" && row ? etaChip(row) : "";
+                inner.innerHTML = linkify(val) + est;
+                return;
+            }
+            // Vue « deux lignes » : numéro + statut, puis lieu et depuis quand
+            inner.innerHTML = `<div class="awb-cell">${list.map(cellBlock).join("")}</div>`;
         });
     }
 
