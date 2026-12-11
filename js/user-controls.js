@@ -33,7 +33,7 @@
     };
 
     // Actions Apps Script
-    const READ_ONLY_OK = /^(GET_|LOG_ACTIVITY$|SEND_ALERT_EMAIL$|ARTWORK_ANALYZE$)/;
+    const READ_ONLY_OK = /^(GET_|DB_TRANSFER_STEP$|DB_WHOAMI$|LOG_ACTIVITY$|SEND_ALERT_EMAIL$|ARTWORK_ANALYZE$)/;
     const EDITOR_BLOCKED = new Set([
         "IMPORT_EXCEL", "IMPORT_ROWS", "FORCE_IMPORT_V2",          // imports
         "DELETE", "DELETE_SHEET",                                 // suppressions
