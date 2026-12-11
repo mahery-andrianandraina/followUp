@@ -1172,7 +1172,16 @@
         }
 
         // Preuve de connexion Firebase envoyée au script (une base par utilisateur)
-        async function adminToken() { try { return auth.currentUser ? await auth.currentUser.getIdToken() : ""; } catch (_) { return ""; } }
+        // Attend que la connexion Firebase soit prête (au rechargement de la page,
+        // l'onglet s'ouvre parfois avant elle : sans jeton, le script refuserait).
+        async function adminToken() {
+            let u = auth.currentUser;
+            if (!u) u = await new Promise(res => {
+                const stop = auth.onAuthStateChanged(x => { if (x) { stop(); res(x); } });
+                setTimeout(() => { stop(); res(auth.currentUser); }, 15000);
+            });
+            try { return u ? await u.getIdToken() : ""; } catch (_) { return ""; }
+        }
 
         // ── Bases : une base (Google Sheet) par utilisateur ───────────
         let basesData = null, basesRequire = false;
@@ -1183,7 +1192,7 @@
             try {
                 const j = await dhlCall("DB_LIST");
                 basesData = j.bases || []; basesRequire = !!j.requireToken;
-            } catch (e) { basesData = basesData || []; showToast("Bases : " + e.message, "error"); }
+            } catch (e) { showToast("Bases : " + e.message, "error"); }
             basesRender();
         }
         function basesRender() {
