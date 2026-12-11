@@ -16,6 +16,20 @@
 
     const DHL_URL = n => `https://www.dhl.com/mg-fr/home/tracking.html?tracking-id=${encodeURIComponent(n)}&submit=1`;
     const SHEETS = ["sample", "preship"];
+    // Menus sans colonne AWB : le numéro est tapé dans Remarks / Comments
+    const NOTE_SHEETS = ["ordering"];
+    const NOTE_COL = /^\s*(remarks?|comments?|commentaires?|notes?)\s*$/i;
+    // « AWB 1234567890 », « DHL: 12 3456 7890 », « LTA n° 1234567890 », « tracking # … »
+    const NOTE_AWB = /(?:awb|dhl|lta|waybill|tracking|suivi)\s*(?:n[°ºo]\.?|no\.?|num(?:[ée]ro)?\.?|#)?\s*[:\-]?\s*((?:\d[\s.]?){9}\d|JD\d{16,18})/gi;
+    function awbsInNote(text) {
+        const s = String(text || ""), out = [];
+        let m; NOTE_AWB.lastIndex = 0;
+        while ((m = NOTE_AWB.exec(s))) { const n = m[1].replace(/[\s.]/g, "").toUpperCase(); if (!out.includes(n)) out.push(n); }
+        // un numéro déjà connu du suivi DHL (saisi dans l'admin, e-mail…) compte aussi, même sans mot-clé
+        (s.match(/\b\d{10}\b/g) || []).forEach(n => { if (DHL.map[n] && !out.includes(n)) out.push(n); });
+        return out;
+    }
+    const noteKeyOf = row => Object.keys(row || {}).find(k => NOTE_COL.test(k));
     // Délais DHL Express habituels depuis Madagascar (jours ouvrés) — estimation
     const TRANSIT = { MAURITIUS: 2, HEADQUARTERS: 4, ARRAS: 4 };
     const TRANSIT_DEFAULT = 4;
@@ -46,6 +60,7 @@
         .awb-l2{display:flex;align-items:center;gap:4px;font:400 11.5px/15px Roboto,Arial,sans-serif;color:#5f6368;white-space:nowrap;padding-left:2px;}
         .awb-l2 i{width:13px;height:13px;display:inline-flex;flex-shrink:0;} .awb-l2 i svg{width:100%;height:100%;fill:currentColor;}
         .awb-l2.stale{color:#b06000;}
+        .awb-note{margin-top:6px;padding-top:6px;border-top:1px dashed #dadce0;white-space:normal;}
                 .dt-big{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:2px 0 14px;}
         .dt-big .awb-st{margin:0;height:30px;font-size:14px;padding:0 14px 0 11px;border-radius:15px;cursor:default;}
         .dt-big .awb-st i{width:18px;height:18px;}
@@ -211,7 +226,7 @@
             if (!bar) return;
             b = document.createElement("button");
             b.id = "awb-scan-btn"; b.type = "button";
-            b.title = "Lire le statut DHL de tous les AWB (Sample + Pre Shipment)";
+            b.title = "Lire le statut DHL de tous les AWB (Sample, Pre Shipment, Ordering)";
             b.innerHTML = `<span class="dhl">DHL</span>Scanner tous les AWB`;
             b.onclick = () => openScan(true);
             bar.insertBefore(b, bar.firstChild);
@@ -224,11 +239,13 @@
         const data = (window.state && window.state.data) || {};
         const cfg = window.SHEET_CONFIG || {};
         const out = [], seen = {};
-        SHEETS.forEach(sh => (data[sh] || []).forEach(r => awbsOf(r.AWB).forEach(awb => {
+        const awbList = (sh, r) => NOTE_SHEETS.includes(sh) ? awbsInNote(r[noteKeyOf(r)]) : awbsOf(r.AWB);
+        SHEETS.concat(NOTE_SHEETS).forEach(sh => (data[sh] || []).forEach(r => awbList(sh, r).forEach(awb => {
             const style = r["Style"] || r["Cust Style Ref"] || r["CTLStyleRef"] || "";
             const key = awb;
             if (seen[key]) { if (style && !seen[key].styles.includes(style)) seen[key].styles.push(style); return; }
-            seen[key] = { awb, sheet: (cfg[sh] && cfg[sh].label) || sh, styles: style ? [style] : [], desc: r["Description"] || "", dest: r["Destination"] || r["Type"] || "" };
+            seen[key] = { awb, sheet: (cfg[sh] && cfg[sh].label) || sh, styles: style ? [style] : [], desc: r["Description"] || (r["Supplier"] ? "Fournisseur " + r["Supplier"] : ""),
+                dest: r["Destination"] || r["Type"] || (r["PO"] ? "PO " + r["PO"] : "") };
             out.push(seen[key]);
         })));
         return out;
@@ -255,7 +272,7 @@
                         ${x.st ? statusChip(x.awb) : `<span class="awb-st info" style="cursor:default"><i>${stIcon("info")}</i>Aucun e-mail</span>`}
                         <div class="scan-tx"><div class="t1"><a class="awb-link" href="${DHL_URL(x.awb)}" target="_blank" rel="noopener">${esc(x.awb)}</a> · ${esc(x.styles.join(", ") || "—")}</div>
                         <div class="t2">${esc([x.sheet, x.desc, x.dest].filter(Boolean).join(" · "))}${x.st && x.st.events && x.st.events[0] && x.st.events[0].loc ? " · 📍 " + esc(x.st.events[0].loc) : ""}</div></div>
-                    </div>`).join("") || `<div class="scan-empty">Aucun AWB dans Sample ni Pre Shipment.</div>`}</div>
+                    </div>`).join("") || `<div class="scan-empty">Aucun AWB dans Sample, Pre Shipment ni Ordering.</div>`}</div>
                 ${!loading && n(["none", "info"]) ? `<div class="dt-src">Pour les AWB sans info : ouvrez-les sur DHL (10 par page), copiez le bloc « Code de suivi … Dernière mise à jour … » et envoyez-le à mcformation1@gmail.com, puis relancez le scan.</div>` : ""}`;
             const g = ctx.root.querySelector("#scan-open");
             const none = list.filter(x => x.code === "none" || x.code === "info").map(x => x.awb);
@@ -340,11 +357,26 @@
 
     function enhance() {
         const st = window.state;
-        const onSheet = !!(st && st.activeView === "sheet" && SHEETS.includes(st.activeSheet));
+        const onSheet = !!(st && st.activeView === "sheet" && (SHEETS.includes(st.activeSheet) || NOTE_SHEETS.includes(st.activeSheet)));
         scanButton(onSheet);
         if (!onSheet) return;
         const rows = (st.data && st.data[st.activeSheet]) || [];
         css();
+        if (NOTE_SHEETS.includes(st.activeSheet)) {
+            // Ordering : AWB trouvés dans Remarks / Comments → ajoutés sous le texte
+            document.querySelectorAll('#table-body td[data-key]').forEach(td => {
+                if (td.dataset.awbDone || !NOTE_COL.test(td.dataset.key)) return;
+                const row = rows.find(r => r._rowIndex === +td.dataset.rowIndex);
+                const list = awbsInNote(row ? row[td.dataset.key] : td.textContent);
+                td.dataset.awbDone = "1";
+                if (!list.length) return;
+                const box = document.createElement("div");
+                box.className = "awb-cell awb-note";
+                box.innerHTML = list.map(cellBlock).join("");
+                td.appendChild(box);
+            });
+            return;
+        }
         document.querySelectorAll('#table-body td[data-key="AWB"]').forEach(td => {
             if (td.dataset.awbDone) return;
             const ri = +td.dataset.rowIndex;
