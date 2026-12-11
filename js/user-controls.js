@@ -48,7 +48,8 @@
         const sp = document.getElementById("app-auth-spinner");
         if (sp && !sp.classList.contains("out") && sp.offsetParent !== null) return false;
         const st = window.state;
-        if (st && st.data && !Object.keys(st.data).some(k => (st.data[k] || []).length)) return false;   // données pas encore là
+        // données pas encore là (une base neuve peut être vide : on se fie au 1er chargement terminé)
+        if (st && !st._loadedOnce && st.data && !Object.keys(st.data).some(k => (st.data[k] || []).length)) return false;
         return true;
     }
     function whenAppReady(cb) {
