@@ -18,6 +18,7 @@
     const HEARTBEAT_MS = 30 * 1000;
     const COLL = "presence";
     const SESSION_START = Date.now();
+    let clockOffset = 0;      // heure Google − heure de cet appareil (ms)
     const HANDLED_KEY = "orc_presence_cmds";
 
     let ref = null, timer = null, lastView = "", started = false, unsub = null;
@@ -283,17 +284,22 @@
 
     function startMessages(db, email) {
         const seenCheck = {};
-        db.collection("messages").where("expiresAt", ">", Date.now()).onSnapshot(snap => {
+        db.collection("messages").where("expiresAt", ">", Date.now() - 864e5).onSnapshot(snap => {
             snap.docChanges().forEach(ch => {
                 const id = ch.doc.id;
                 if (ch.type === "removed") { clearTimeout(msgTimers[id]); const i = msgQueue.findIndex(x => x.id === id); if (i >= 0) msgQueue.splice(i, 1); return; }
                 const m = { id, ...ch.doc.data() };
                 const forMe = m.to === "*" || (Array.isArray(m.to) && m.to.includes(email));
                 if (!forMe || m.cancelled || localRead().includes(id)) return;
-                const due = m.showAt || m.createdAt || 0;
+                // Message immédiat → affiché tout de suite, quelle que soit l'heure des appareils.
+                // Message programmé → heure prévue corrigée du décalage d'horloge de l'admin et du nôtre.
+                const immediate = !m.showAt || !m.createdAt || m.showAt - m.createdAt < 60000;
+                const sentMs = m.sentAt && m.sentAt.toMillis ? m.sentAt.toMillis() : 0;
+                const adminSkew = sentMs && m.createdAt ? m.createdAt - sentMs : 0;
+                const due = (m.showAt || m.createdAt || 0) - adminSkew;
                 const schedule = () => {
                     clearTimeout(msgTimers[id]);
-                    const wait = due - Date.now();
+                    const wait = immediate ? 0 : due - (Date.now() + clockOffset);
                     if (wait > 0) {
                         if (wait < 2 ** 31 - 1) msgTimers[id] = setTimeout(() => queueMessage(m), wait);
                     } else queueMessage(m);
@@ -358,6 +364,11 @@
 
         unsub = ref.onSnapshot(doc => {
             const d = doc.data();
+            // Écart entre notre horloge et celle de Google (pour les messages programmés)
+            if (d && !doc.metadata.hasPendingWrites && d.lastSeen && d.lastSeen.toMillis && d.lastSeenMs) {
+                const off = d.lastSeen.toMillis() - d.lastSeenMs;
+                if (Math.abs(off) < 7 * 864e5) clockOffset = off;
+            }
             if (d && d.cmd) runCommand(d.cmd, d.cmdAck);
         }, e => console.warn("[Presence] écoute :", e.code || e));
 
