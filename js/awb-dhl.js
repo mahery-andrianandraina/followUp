@@ -367,8 +367,11 @@
             document.querySelectorAll('#table-body td[data-key]').forEach(td => {
                 if (td.dataset.awbDone || !NOTE_COL.test(td.dataset.key)) return;
                 const row = rows.find(r => r._rowIndex === +td.dataset.rowIndex);
-                const list = awbsInNote(row ? row[td.dataset.key] : td.textContent);
+                const own = td.querySelector(".awb-note");
+                const list = awbsInNote(row ? row[td.dataset.key] : (own ? td.textContent.replace(own.textContent, "") : td.textContent));
                 td.dataset.awbDone = "1";
+                // un seul bloc : on retire celui d'un affichage précédent (sinon il se répète à chaque actualisation)
+                td.querySelectorAll(".awb-note").forEach(x => x.remove());
                 if (!list.length) return;
                 const box = document.createElement("div");
                 box.className = "awb-cell awb-note";
