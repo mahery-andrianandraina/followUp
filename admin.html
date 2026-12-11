@@ -941,6 +941,8 @@
                 const adminDoc = await withTimeout(db.collection("users").doc(user.uid).get(), 6000);
                 if (adminDoc.exists && adminDoc.data().gasUrl) adminGasUrl = adminDoc.data().gasUrl;
             } catch (e) { console.warn("[Admin] URL GAS :", e.code || e); }
+            if (!adminGasUrl) dhlFindGasUrl();
+            else { try { localStorage.setItem("orc_admin_gas", adminGasUrl); } catch (_) {} }
 
             // Profil
             const name = user.displayName || user.email;
@@ -1048,15 +1050,33 @@
         const DHL_C = { delivered: "green", out: "green", transit: "blue", shipped: "blue", customs: "purple", issue: "red", info: "grey" };
         let dhlData = [], dhlManual = [], dhlSynced = "", dhlLoaded = false;
         async function dhlCall(action, extra) {
-            if (!adminGasUrl) throw new Error("URL Apps Script introuvable dans votre profil.");
+            if (!adminGasUrl) await dhlFindGasUrl();
+            if (!adminGasUrl) throw new Error("URL Apps Script introuvable : ouvrez l'app une fois avec ce compte, puis rechargez l'admin.");
             const r = await fetch(adminGasUrl, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, redirect: "follow",
                 body: JSON.stringify(Object.assign({ action }, extra || {})) });
             const j = await r.json();
             if (j.status !== "ok") {
-                if (/sheet/i.test(j.message || "")) throw new Error("Apps Script n'est pas à jour : collez la dernière version de DhlMail.gs puis Deploy > Manage deployments >✏️ > New version.");
+                if (/sheet/i.test(j.message || "")) throw new Error("Apps Script n'est pas à jour : collez la dernière version de DhlMail.gs puis Deploy > Manage deployments > ✏️ > New version.");
                 throw new Error(j.message || "Erreur Apps Script");
             }
             return j;
+        }
+        // URL Apps Script : profil (users), sinon whitelist, sinon dernière URL connue
+        async function dhlFindGasUrl() {
+            const u = auth.currentUser;
+            try {
+                if (u) {
+                    const d = await withTimeout(db.collection("users").doc(u.uid).get(), 8000);
+                    if (d.exists && d.data().gasUrl) adminGasUrl = d.data().gasUrl;
+                    if (!adminGasUrl) {
+                        const w = await withTimeout(db.collection("whitelist").doc(u.email).get(), 8000);
+                        if (w.exists && w.data().gasUrl) adminGasUrl = w.data().gasUrl;
+                    }
+                }
+            } catch (e) { console.warn("[Admin] URL GAS :", e.code || e); }
+            if (!adminGasUrl) { try { adminGasUrl = localStorage.getItem("orc_admin_gas") || null; } catch (_) {} }
+            if (adminGasUrl) { try { localStorage.setItem("orc_admin_gas", adminGasUrl); } catch (_) {} }
+            return adminGasUrl;
         }
         const dhlDate = iso => { const d = new Date(iso); return isNaN(d) ? "" : d.toLocaleDateString("fr-FR", { day: "numeric", month: "short" }) + " " + d.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" }); };
         function dhlRender() {
