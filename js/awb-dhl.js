@@ -6,6 +6,10 @@
 //  • Pre Shipment : pour un PSS envoyé et pas encore approuvé/refusé,
 //    une puce « ≈ arrivée … » donne une ESTIMATION (DHL Express,
 //    jours ouvrés selon la destination). Ce n'est pas le suivi réel.
+//  • Statut réel lu dans les e-mails DHL (Apps Script « DhlMail.gs ») :
+//    puce « Livré 12 déc. », « En transit », « En douane »… à côté de l'AWB.
+//    Un clic ouvre la chronologie. Quand le vrai statut est connu,
+//    il remplace l'estimation.
 // ══════════════════════════════════════════════════════════════
 (function () {
     "use strict";
@@ -27,7 +31,26 @@
         a.awb-link:hover{background:#e8f0fe;text-decoration:underline;}
         a.awb-link .awb-dhl{display:inline-flex;align-items:center;justify-content:center;height:14px;padding:0 4px;border-radius:3px;background:#ffcc00;color:#d40511;font:900 8.5px/14px Arial,sans-serif;letter-spacing:.3px;font-style:italic;}
         .awb-eta{display:inline-flex;align-items:center;gap:4px;margin-left:8px;height:20px;padding:0 8px;border-radius:10px;font:500 11px/20px 'Google Sans',Roboto,Arial,sans-serif;white-space:nowrap;cursor:help;}
-        .awb-eta.wait{background:#e8f0fe;color:#0b57d0;} .awb-eta.late{background:#fef7e0;color:#8a4b00;}`;
+        .awb-eta.wait{background:#e8f0fe;color:#0b57d0;} .awb-eta.late{background:#fef7e0;color:#8a4b00;}
+        .awb-st{display:inline-flex;align-items:center;gap:5px;margin-left:8px;height:22px;padding:0 9px 0 7px;border-radius:11px;border:none;cursor:pointer;
+            font:500 11.5px/22px 'Google Sans',Roboto,Arial,sans-serif;white-space:nowrap;vertical-align:middle;}
+        .awb-st i{width:7px;height:7px;border-radius:50%;background:currentColor;flex-shrink:0;}
+        .awb-st:hover{filter:brightness(.96);box-shadow:0 1px 2px rgba(60,64,67,.25);}
+        .awb-st.delivered{background:#e6f4ea;color:#137333;} .awb-st.out{background:#e6f4ea;color:#188038;}
+        .awb-st.transit,.awb-st.shipped{background:#e8f0fe;color:#0b57d0;} .awb-st.customs{background:#f3e8fd;color:#8430ce;}
+        .awb-st.issue{background:#fce8e6;color:#c5221f;} .awb-st.info{background:#f1f3f4;color:#444746;}
+        .dt-big{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:2px 0 14px;}
+        .dt-big .awb-st{margin:0;height:30px;font-size:14px;padding:0 14px 0 11px;border-radius:15px;cursor:default;}
+        .dt-big .awb-st i{width:9px;height:9px;}
+        .dt-eta{font-size:13px;color:#444746;}
+        .dt-tl{position:relative;margin:4px 0 0;padding:0;}
+        .dt-ev{position:relative;padding:0 0 14px 26px;}
+        .dt-ev:before{content:"";position:absolute;left:6px;top:16px;bottom:-2px;width:2px;background:#e3e3e3;}
+        .dt-ev:last-child:before{display:none;}
+        .dt-ev b.dot{position:absolute;left:0;top:3px;width:10px;height:10px;border-radius:50%;border:2px solid currentColor;background:#fff;box-sizing:content-box;}
+        
+        .dt-tl .l1{font-size:14px;color:#1f1f1f;font-weight:500;} .dt-tl .l2{font-size:12.5px;color:#5f6368;margin-top:2px;}
+        .dt-src{font-size:12px;color:#5f6368;margin-top:6px;padding:10px 12px;border-radius:12px;background:#f8fafd;}`;
         document.head.appendChild(st);
     }
 
@@ -75,6 +98,75 @@
             : `<span class="awb-eta wait" title="${esc(tip)}">≈ arrivée ${label}</span>`;
     }
 
+    // ── Statut réel (lu dans les e-mails DHL par Apps Script) ──
+    const CACHE_KEY = "orc_dhl_cache";
+    const OWNER = "mcformation1@gmail.com";
+    let DHL = { map: {}, syncedAt: "" };
+    try { const c = JSON.parse(localStorage.getItem(CACHE_KEY) || "null"); if (c && c.map) DHL = c; } catch (_) {}
+    const shortDate = iso => { const d = parseDate(iso); return d ? d.toLocaleDateString("fr-FR", { day: "numeric", month: "short" }) : ""; };
+    const longDate = iso => { const d = new Date(iso); return isNaN(d) ? "" : d.toLocaleDateString("fr-FR", { weekday: "short", day: "numeric", month: "short" }) + " · " + d.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" }); };
+    const ago = iso => { if (!iso) return "jamais"; const m = Math.round((Date.now() - new Date(iso)) / 60000); return m < 1 ? "à l'instant" : m < 60 ? `il y a ${m} min` : m < 1440 ? `il y a ${Math.round(m / 60)} h` : `le ${shortDate(iso)}`; };
+    const awbsOf = v => (String(v || "").match(/[A-Z]{0,4}\d[\dA-Z]{7,24}/gi) || []).filter(n => (n.match(/\d/g) || []).length >= 8).map(n => n.toUpperCase());
+
+    const CODE_COLOR = { delivered: "#137333", out: "#188038", transit: "#0b57d0", shipped: "#0b57d0", customs: "#8430ce", issue: "#c5221f", info: "#5f6368" };
+    function chipText(r) {
+        if (r.code === "delivered") return `Livré ${shortDate(r.at)}`;
+        if (r.eta && r.code !== "issue") return `${r.label} · prévu ${shortDate(r.eta)}`;
+        return r.label || "Notification DHL";
+    }
+    function statusChip(awb) {
+        const r = DHL.map[awb]; if (!r) return "";
+        return `<button type="button" class="awb-st ${esc(r.code || "info")}" data-awb-st="${esc(awb)}" title="Suivi DHL d'après vos e-mails — cliquer pour le détail"><i></i>${esc(chipText(r))}</button>`;
+    }
+
+    async function gas(action) {
+        const url = window.GOOGLE_APPS_SCRIPT_URL;
+        if (!url || url === "YOUR_WEB_APP_URL_HERE") throw new Error("URL Apps Script manquante");
+        const res = await fetch(url, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, redirect: "follow", body: JSON.stringify({ action }) });
+        const j = await res.json();
+        if (j.status !== "ok") throw new Error(j.message || "Erreur Apps Script");
+        const map = {};
+        (j.data || []).forEach(r => { map[String(r.awb).toUpperCase()] = r; });
+        DHL = { map, syncedAt: j.syncedAt || "" };
+        try { localStorage.setItem(CACHE_KEY, JSON.stringify(DHL)); } catch (_) {}
+        refresh();
+        return DHL;
+    }
+    function load() { gas("GET_DHL_STATUS").catch(e => console.info("[AWB] statut DHL indisponible :", e.message)); }
+    function refresh() {
+        document.querySelectorAll('#table-body td[data-awb-done]').forEach(td => delete td.dataset.awbDone);
+        enhance();
+    }
+
+    // ── Fenêtre de détail ──────────────────────────────────────
+    function openDetail(awb) {
+        const r = DHL.map[awb];
+        if (!r || typeof window.orcDialog !== "function") { window.open(DHL_URL(awb), "_blank", "noopener"); return; }
+        const isOwner = ((window.currentUser && window.currentUser.email) || "").toLowerCase() === OWNER;
+        const body = () => {
+            const x = DHL.map[awb] || r;
+            const ev = (x.events || []);
+            return `<div class="dt-big">${statusChip(awb).replace("<button", "<span").replace("</button>", "</span>")}
+                    ${x.eta && x.code !== "delivered" ? `<span class="dt-eta">Livraison prévue : <b>${esc(longDate(x.eta + "T12:00:00").split(" · ")[0])}</b></span>` : ""}</div>
+                <div class="dt-tl">${ev.map((e, k) => { const c = CODE_COLOR[e.code] || "#5f6368"; return `<div class="dt-ev">
+                    <b class="dot" style="border-color:${c};background:${k ? "#fff" : c}"></b><div class="l1">${esc(e.label)}</div><div class="l2">${esc(longDate(e.at))} — ${esc(e.subject || "")}</div></div>`; }).join("")}</div>
+                <div class="dt-src">Statut déduit des e-mails DHL reçus. Dernière lecture : <b>${esc(ago(DHL.syncedAt))}</b>. Pour le détail officiel (lieux, heures), ouvrez le suivi DHL.</div>`;
+        };
+        const actions = [
+            { id: "dt-ref", label: "Actualiser", kind: "text", onClick: async (ctx, b) => {
+                if (b) { b.disabled = true; b.innerHTML = '<span class="orc-ring"></span> Lecture des e-mails…'; }
+                try { await gas("GET_DHL_REFRESH"); const sec = ctx.root.querySelector(".dt-body"); if (sec) sec.innerHTML = body(); }
+                catch (e) { if (typeof window.showToast === "function") window.showToast("Actualisation impossible : " + e.message, "error"); }
+                if (b) { b.disabled = false; b.textContent = "Actualiser"; }
+            } }
+        ];
+        if (isOwner && r.thread) actions.push({ id: "dt-mail", label: "Voir l'e-mail", kind: "tonal",
+            onClick: () => window.open(`https://mail.google.com/mail/?authuser=${encodeURIComponent(OWNER)}#all/${encodeURIComponent(r.thread)}`, "_blank", "noopener") });
+        actions.push({ id: "dt-dhl", label: "Ouvrir sur DHL", kind: "fill", onClick: () => window.open(DHL_URL(awb), "_blank", "noopener") });
+        window.orcDialog({ id: "awb-dt", icon: (window.ORC_ICONS || {}).send, title: `Suivi DHL · ${awb}`, subtitle: "D'après vos e-mails DHL",
+            width: 560, body: `<div class="dt-body">${body()}</div>`, actions });
+    }
+
     function enhance() {
         const st = window.state;
         if (!st || st.activeView !== "sheet" || !SHEETS.includes(st.activeSheet)) return;
@@ -88,18 +180,35 @@
             if (!val) return;
             td.dataset.awbDone = "1";
             const inner = td.firstElementChild && td.children.length === 1 && !td.firstElementChild.matches("a") ? td.firstElementChild : td;
-            inner.innerHTML = linkify(val) + (st.activeSheet === "preship" && row ? etaChip(row) : "");
+            const list = awbsOf(val);
+            const chips = list.map(statusChip).join("");
+            // Le vrai statut (e-mails) remplace l'estimation
+            const est = st.activeSheet === "preship" && row && !chips ? etaChip(row) : "";
+            inner.innerHTML = linkify(val) + chips + est;
         });
     }
 
     // Un clic sur le lien ne doit pas ouvrir l'édition de la cellule
-    document.addEventListener("click", e => { if (e.target.closest("a.awb-link")) e.stopPropagation(); }, true);
-    document.addEventListener("dblclick", e => { if (e.target.closest("a.awb-link")) e.stopPropagation(); }, true);
+    document.addEventListener("click", e => {
+        const chip = e.target.closest("button.awb-st[data-awb-st]");
+        if (chip) { e.stopPropagation(); e.preventDefault(); openDetail(chip.dataset.awbSt); return; }
+        if (e.target.closest("a.awb-link")) e.stopPropagation();
+    }, true);
+    document.addEventListener("dblclick", e => { if (e.target.closest("a.awb-link,.awb-st")) e.stopPropagation(); }, true);
 
     // Ancien suivi simulé (désactivé) → ouvre le vrai suivi DHL
     window.awbDoTrack = function (btn, awb) { if (awb) window.open(DHL_URL(awb), "_blank", "noopener"); };
     window.orcAwbUrl = DHL_URL;
     window.orcAwbLinkify = linkify;
+    window.orcDhlStatus = awb => DHL.map[String(awb || "").toUpperCase()] || null;
+    window.orcDhlOpen = openDetail;
+    window.orcDhlRefresh = () => gas("GET_DHL_REFRESH");
+
+    // Chargement du statut quand l'app est prête, puis toutes les 20 min
+    const start = () => { load(); setInterval(load, 20 * 60 * 1000); };
+    // (orcWhenAppReady est défini plus loin, dans user-controls.js)
+    const boot = () => (typeof window.orcWhenAppReady === "function" ? window.orcWhenAppReady(start) : setTimeout(start, 4000));
+    if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot); else setTimeout(boot, 0);
 
     // Après chaque affichage du tableau
     function hook() {
