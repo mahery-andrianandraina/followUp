@@ -114,7 +114,8 @@
             style: String(row["Cust Style Ref"] || row["Style"] || "").trim(), ctl: String(row["CTLStyleRef"] || row["CTL Style Ref"] || "").trim(),
             client: String(row["Client"] || "").trim(), row: row._rowIndex || null,
             old: String(oldV ?? ""), new: String(newV ?? ""), oldISO: c.o, newISO: c.n, delta: c.delta, kind: c.kind,
-            source: source || "manuel", at: Date.now(), by: u.email || "", byName: u.displayName || ""
+            source: source || "manuel", at: Date.now(), by: u.email || "", byName: u.displayName || "",
+            base: curBase()            // base (utilisateur) à laquelle appartient ce style
         };
         if (!rec.style) return;
         history.push(rec); rebuild();
@@ -202,7 +203,7 @@
                 other: otherFields
             };
             const prev = imports[0] || null;
-            const rec = { at: Date.now(), by: me().email || "", byName: me().displayName || "", counts, items: changes.slice(0, 400) };
+            const rec = { at: Date.now(), by: me().email || "", byName: me().displayName || "", counts, items: changes.slice(0, 400), base: curBase() };
             if (db) db.collection("psd_imports").add(rec).catch(e => console.warn("[PSD imports]", e.code || e));
             imports.unshift(rec);
             setTimeout(() => showImportSummary(rec, prev), 700);
@@ -369,16 +370,28 @@
         return true;
     }
 
+    // Une base par utilisateur : l'historique ne montre que la base ouverte.
+    // Les anciens enregistrements (sans « base ») appartiennent à la base de l'admin.
+    const ADMIN = "mcformation1@gmail.com";
+    function curBase() {
+        if (typeof window.orcDbOwner === "function") return window.orcDbOwner();
+        return ((window.currentUser && window.currentUser.email) || "").toLowerCase();
+    }
+    const mine = d => (d.base || ADMIN) === curBase();
     function start() {
         if (started) return; started = true;
         db = firebase.firestore();
         css();
-        db.collection("psd_history").orderBy("at", "desc").limit(3000).onSnapshot(snap => {
-            history = snap.docs.map(d => d.data());
+        const isAdmin = ((window.currentUser && window.currentUser.email) || "").toLowerCase() === ADMIN;
+        // Admin : lit tout puis filtre ; utilisateur : seulement sa base (règles Firestore)
+        const q = (col, n) => isAdmin ? db.collection(col).orderBy("at", "desc").limit(n) : db.collection(col).where("base", "==", curBase()).limit(n);
+        const byAt = (a, b) => (b.at || 0) - (a.at || 0);
+        q("psd_history", 3000).onSnapshot(snap => {
+            history = snap.docs.map(d => d.data()).filter(mine).sort(byAt);
             rebuild(); decorate();
         }, e => console.warn("[PSD historique] lecture :", e.code || e));
-        db.collection("psd_imports").orderBy("at", "desc").limit(12).onSnapshot(snap => {
-            imports = snap.docs.map(d => d.data());
+        q("psd_imports", isAdmin ? 60 : 30).onSnapshot(snap => {
+            imports = snap.docs.map(d => d.data()).filter(mine).sort(byAt).slice(0, 12);
         }, e => console.warn("[PSD imports] lecture :", e.code || e));
         let pend = false;
         new MutationObserver(() => { if (pend) return; pend = true; requestAnimationFrame(() => { pend = false; decorate(); }); })
