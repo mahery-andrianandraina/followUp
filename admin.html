@@ -648,7 +648,7 @@
                     <div class="ctl" style="margin-top:16px" id="xfer-box">
                         <div class="ctl-head">
                             <div class="kpi-ic ic-amber"><span class="ms">swap_horiz</span></div>
-                            <div class="t"><b>Copier des menus d'une base à une autre</b><span>Les lignes des menus choisis sont ajoutées dans la base de destination (fusion). La base d'origine n'est pas modifiée.</span></div>
+                            <div class="t"><b>Copier des menus d'une base à une autre</b><span>Les lignes des menus choisis sont ajoutées dans la base de destination (fusion). Un utilisateur reçoit d'abord une demande à accepter. La base d'origine n'est pas modifiée.</span></div>
                         </div>
                         <div class="xfer-grid">
                             <div><label class="fl" for="xfer-from">De la base de</label><select class="field" id="xfer-from" onchange="xferLoadSheets()"></select></div>
@@ -664,6 +664,8 @@
                         <div style="display:flex;justify-content:flex-end">
                             <button class="btn btn-fill" id="xfer-go" onclick="xferRun()"><span class="ms">swap_horiz</span>Copier les menus</button>
                         </div>
+                        <div class="ctl-head" style="margin-top:4px"><div class="t"><b>Transferts envoyés</b><span>Vers un utilisateur, la copie se fait quand il accepte la demande dans l'app.</span></div></div>
+                        <div class="rows" id="xfer-hist" style="margin:0 -20px -20px"></div>
                     </div>
                 </section>
 
@@ -1175,6 +1177,7 @@
         // ── Bases : une base (Google Sheet) par utilisateur ───────────
         let basesData = null, basesRequire = false;
         async function basesLoad(force) {
+            xferStart();
             if (basesData && !force) return basesRender();
             const l = $("bases-list"); if (l && !basesData) l.innerHTML = `<div class="empty"><span class="ms">sync</span>Chargement…</div>`;
             try {
@@ -1210,6 +1213,7 @@
             }).join("") || emptyHTML("database", "Aucun utilisateur.");
         }
         // ── Copier des menus d'une base à une autre ──
+        let xferInfo = {}, xferList = [], xferStarted = false;
         function xferFillSelects() {
             const f = $("xfer-from"), t = $("xfer-to"); if (!f) return;
             const owners = (basesData || []).map(b => b.master ? ADMIN_EMAIL : b.owner);
@@ -1228,6 +1232,7 @@
             try {
                 const j = await dhlCall("DB_SHEETS", { owner: from });
                 const sh = (j.sheets || []);
+                xferInfo = {}; sh.forEach(x => { xferInfo[x.name] = x.rows; });
                 box.innerHTML = sh.length ? sh.map(x => `<label><input type="checkbox" value="${esc(x.name)}">${esc(x.name)} <span class="n">${x.rows} ligne${x.rows > 1 ? "s" : ""}</span></label>`).join("")
                     : `<span class="note">Aucun menu dans cette base.</span>`;
             } catch (e) { box.innerHTML = `<span class="note" style="color:#c5221f">${esc(e.message)}</span>`; }
@@ -1247,10 +1252,30 @@
             if (!sheets.length) return xferRes("err", "Cochez au moins un menu à copier.");
             const lbl = e => e === ADMIN_EMAIL ? "votre base" : "la base de " + nameOf(e);
             const ok = await dialog({ icon: "swap_horiz", tone: "blue", title: "Copier " + sheets.length + " menu" + (sheets.length > 1 ? "s" : "") + " ?",
-                text: `De ${esc(lbl(from))} vers ${esc(lbl(to))} : ${esc(sheets.join(", "))}. Les lignes sont ajoutées à celles qui existent déjà ; ${esc(lbl(from))} n'est pas modifiée.`,
-                okText: "Copier", okClass: "btn-fill" });
+                text: `De ${esc(lbl(from))} vers ${esc(lbl(to))} : ${esc(sheets.join(", "))}. Les lignes sont ajoutées à celles qui existent déjà ; ${esc(lbl(from))} n'est pas modifiée.` +
+                      (to !== ADMIN_EMAIL ? ` ${esc(nameOf(to))} recevra une demande et devra l'accepter.` : ""),
+                okText: to !== ADMIN_EMAIL ? "Envoyer la demande" : "Copier", okClass: "btn-fill" });
             if (!ok) return;
-            const b = $("xfer-go"); b.disabled = true; xferRes("wait", "Copie en cours…");
+            const b = $("xfer-go"); b.disabled = true;
+            if (to !== ADMIN_EMAIL) {
+                // Vers un utilisateur : demande de réception (il accepte ou refuse dans l'app)
+                xferRes("wait", "Envoi de la demande…");
+                try {
+                    const now = Date.now() + (clockOffset || 0);
+                    await db.collection("transfers").add({
+                        from, to, sheets: sheets.map(n => ({ name: n, rows: xferInfo[n] || 0 })),
+                        skipDuplicates: $("xfer-dup").checked, status: "pending",
+                        createdAt: now, expiresAt: now + 7 * 864e5,
+                        by: ADMIN_EMAIL, byName: (auth.currentUser && auth.currentUser.displayName) || "Mahery"
+                    });
+                    xferRes("ok", `Demande envoyée à ${esc(nameOf(to))}. La copie se fera quand il ou elle l'acceptera dans l'app (valable 7 jours).`);
+                    showToast("Demande de transfert envoyée");
+                    document.querySelectorAll("#xfer-sheets input:checked").forEach(i => { i.checked = false; });
+                } catch (e) { xferRes("err", e.code === "permission-denied" ? "Refusé par les règles Firestore : ajoutez le bloc « transfers »." : esc(e.message)); }
+                b.disabled = false;
+                return;
+            }
+            xferRes("wait", "Copie en cours…");
             try {
                 const j = await dhlCall("DB_COPY_SHEETS", { from, to, sheets, skipDuplicates: $("xfer-dup").checked });
                 const rep = (j.report || []).map(r => `<b>${esc(r.name)}</b> : ${r.added} ligne${r.added > 1 ? "s" : ""} ajoutée${r.added > 1 ? "s" : ""}` +
@@ -1260,6 +1285,46 @@
                 showToast("Menus copiés");
             } catch (e) { xferRes("err", esc(e.message)); }
             b.disabled = false;
+        }
+
+        // Historique des transferts (Firestore « transfers »)
+        function xferStart() {
+            if (xferStarted) return; xferStarted = true;
+            let first = true;
+            db.collection("transfers").orderBy("createdAt", "desc").limit(25).onSnapshot(snap => {
+                if (!first && typeof snap.docChanges === "function") snap.docChanges().forEach(ch => {
+                    if (ch.type !== "modified") return;
+                    const d = ch.doc.data();
+                    if (d.status === "accepted") showToast(`${nameOf(d.to)} a accepté le transfert`, "success");
+                    if (d.status === "refused") showToast(`${nameOf(d.to)} a refusé le transfert`, "info");
+                    if (d.status === "failed") showToast(`Transfert vers ${nameOf(d.to)} interrompu`, "error");
+                });
+                first = false;
+                xferList = snap.docs.map(d => Object.assign({ id: d.id }, d.data()));
+                xferRenderList();
+            }, e => { console.warn("[Admin] transfers :", e.code || e); const l = $("xfer-hist"); if (l) l.innerHTML = emptyHTML("error", e.code === "permission-denied" ? "Ajoutez le bloc « transfers » dans les règles Firestore." : "Historique indisponible."); });
+        }
+        function xferRenderList() {
+            const l = $("xfer-hist"); if (!l) return;
+            const now = Date.now() + (clockOffset || 0);
+            const ST = { pending: ["amber", "En attente"], accepted: ["green", "Accepté"], refused: ["grey", "Refusé"], cancelled: ["grey", "Annulé"], failed: ["red", "Interrompu"], expired: ["grey", "Expiré"] };
+            l.innerHTML = xferList.length ? xferList.map(t => {
+                const st = t.status === "pending" && t.expiresAt && t.expiresAt < now ? "expired" : t.status;
+                const [cls, lab] = ST[st] || ["grey", st];
+                let rep = "";
+                try { const r = JSON.parse(t.report || "[]"); const n = r.reduce((a, x) => a + (x.added || 0), 0); if (st === "accepted") rep = ` · ${n} ligne${n > 1 ? "s" : ""} ajoutée${n > 1 ? "s" : ""}`; } catch (_) {}
+                const names = (t.sheets || []).map(x => x.name || x).join(", ");
+                return `<div class="row">${avatar(nameOf(t.to), (presence[t.to] || {}).photo)}
+                    <div style="flex:1;min-width:0"><b>${esc(nameOf(t.to))}</b> <span class="note">← ${t.from === ADMIN_EMAIL ? "ma base" : esc(nameOf(t.from))}</span>
+                        <div class="note" style="font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(names)} · ${esc(ago(t.createdAt))}${rep}${t.error ? " · " + esc(t.error) : ""}</div></div>
+                    <span class="tag ${cls}">${lab}</span>
+                    ${st === "pending" ? `<button class="btn-icon danger" onclick="xferCancel('${esc(t.id)}')" title="Annuler la demande"><span class="ms">block</span></button>` : ""}
+                </div>`;
+            }).join("") : emptyHTML("swap_horiz", "Aucun transfert pour l'instant.");
+        }
+        async function xferCancel(id) {
+            try { await db.collection("transfers").doc(id).update({ status: "cancelled" }); showToast("Demande annulée"); }
+            catch (e) { showToast(e.message, "error"); }
         }
 
         async function basesCreate(email, btn) {
