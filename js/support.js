@@ -98,6 +98,23 @@
         .sp-rowb{border:none;background:#0b57d0;color:#fff;font:500 13px 'Google Sans',Roboto,Arial,sans-serif;height:34px;padding:0 14px;border-radius:17px;cursor:pointer;white-space:nowrap;}
         .sp-rowb:hover{background:#0842a0;}
         tr.sp-hit > td{animation:spHit 2.6s ease-out;}
+        @property --spp-a{syntax:"<angle>";inherits:false;initial-value:0deg;}
+        @keyframes sppSpin{to{--spp-a:360deg}}
+        #sp-pill{position:fixed;left:50%;bottom:22px;transform:translate(-50%,20px);opacity:0;transition:opacity .2s,transform .25s cubic-bezier(.2,1.2,.4,1);z-index:12600;
+            display:flex;align-items:center;gap:12px;padding:6px 6px 6px 8px;border-radius:28px;border:2px solid transparent;max-width:calc(100vw - 32px);
+            background:linear-gradient(#fff,#fff) padding-box,conic-gradient(from var(--spp-a),#4285F4,#EA4335,#FBBC05,#34A853,#4285F4) border-box;
+            box-shadow:0 6px 20px rgba(66,133,244,.22),0 2px 6px rgba(60,64,67,.18);font:400 14px Roboto,Arial,sans-serif;color:#1f1f1f;animation:sppSpin 4s linear infinite;}
+        #sp-pill.on{opacity:1;transform:translate(-50%,0);}
+        #sp-pill .spp-ic{width:36px;height:36px;border-radius:50%;background:#e8f0fe;display:flex;align-items:center;justify-content:center;flex-shrink:0;}
+        #sp-pill .spp-ic svg{width:20px;height:20px;}
+        #sp-pill span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:#444746;}
+        #sp-pill b{font-weight:500;color:#1f1f1f;}
+        #sp-pill button{border:none;background:transparent;font:500 14px 'Google Sans',Roboto,Arial,sans-serif;height:36px;padding:0 16px;border-radius:18px;cursor:pointer;white-space:nowrap;}
+        #sp-pill button[data-a="reply"]{background:#0b57d0;color:#fff;}
+        #sp-pill button[data-a="reply"]:hover{background:#0842a0;box-shadow:0 1px 3px rgba(60,64,67,.3);}
+        #sp-pill button[data-a="x"]{width:36px;padding:0;display:flex;align-items:center;justify-content:center;color:#444746;}
+        #sp-pill button[data-a="x"]:hover{background:rgba(68,71,70,.08);}
+        #sp-pill button[data-a="x"] svg{width:18px;height:18px;fill:currentColor;}
         @keyframes spHit{0%,35%{background:#fde293}100%{background:transparent}}
                 .sp-ctx{margin-top:12px;font-size:12px;color:#5f6368;display:flex;align-items:center;gap:6px;flex-wrap:wrap;}
         .sp-acts{display:flex;justify-content:flex-end;gap:8px;margin-top:16px;}
@@ -276,8 +293,32 @@
             <span>${esc(c.sheetLabel || c.sheet || "")}${c.desc && c.desc !== c.style ? " · " + esc(c.desc) : ""}</span></div>
             <button type="button" class="sp-rowb" data-go-row>Voir la ligne</button></div>`;
     }
-    function goToRow(c) {
+    // Titre de la fenêtre ouverte automatiquement
+    function autoTitle(t) {
+        if (t.status === "closed") return "Votre demande est résolue";
+        const startedByAdmin = t.createdBy === "admin" && ms(t.createdAt) === ms(t.updatedAt);   // pas encore de réponse
+        if (startedByAdmin) return t.category === "row" ? "L'assistance vous pose une question" : "Nouveau message de l'assistance";
+        return "L'assistance vous a répondu";
+    }
+    // Pastille « Répondre » affichée pendant qu'on regarde la ligne
+    function replyPill(id, c) {
+        let p = document.getElementById("sp-pill");
+        if (p) p.remove();
+        p = document.createElement("div");
+        p.id = "sp-pill";
+        p.innerHTML = `<span class="spp-ic"><svg viewBox="0 0 24 24"><defs><linearGradient id="sppg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#4285F4"/><stop offset=".45" stop-color="#EA4335"/><stop offset=".7" stop-color="#FBBC05"/><stop offset="1" stop-color="#34A853"/></linearGradient></defs><path fill="url(#sppg)" d="M20 2H4c-1.1 0-1.99.9-1.99 2L2 22l4-4h14c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zm-7 12h-2v-2h2v2zm0-4h-2V6h2v4z"/></svg></span>
+            <span>Question sur <b>${esc(c.style || "cette ligne")}</b></span>
+            <button type="button" data-a="reply">Répondre</button>
+            <button type="button" data-a="x" aria-label="Fermer"><svg viewBox="0 0 24 24"><path d="M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg></button>`;
+        document.body.appendChild(p);
+        requestAnimationFrame(() => p.classList.add("on"));
+        const close = () => { p.classList.remove("on"); setTimeout(() => p.remove(), 200); };
+        p.querySelector('[data-a="reply"]').onclick = () => { close(); setTimeout(() => openThread(id, false), 150); };
+        p.querySelector('[data-a="x"]').onclick = close;
+    }
+    function goToRow(c, id) {
         if (!c) return;
+        if (id) replyPill(id, c);
         const nav = document.querySelector(`.nav-item[data-sheet="${c.sheet}"]`);
         if (nav) nav.click();
         let tries = 0;
@@ -311,7 +352,7 @@
         const m = modal(`
           <div class="sp-head">
             <div class="sp-hic">${auto ? `<i class="ti ti-headset"></i>` : `<i class="ti ${(CATS[t0.category] || CATS.question).ic}"></i>`}</div>
-            <div class="sp-ht"><b id="sp-title">${auto ? (t0.status === "closed" ? "Votre demande est résolue" : "L'assistance vous a répondu") : esc(t0.subject)}</b>
+            <div class="sp-ht"><b id="sp-title">${auto ? autoTitle(t0) : esc(t0.subject)}</b>
               <span>${auto ? esc(t0.subject) + " · " : ""}${esc(t0.ref || "")} <span class="sp-tag" id="sp-st"></span></span></div>
             <button class="sp-x" data-close aria-label="Fermer"><i class="ti ti-x"></i></button>
           </div>
@@ -320,7 +361,7 @@
           <div class="sp-foot" id="sp-foot"></div>`, () => { openThreadId = null; threadRefresh = null; if (threadUnsub) { threadUnsub(); threadUnsub = null; } });
         const thread = m.ov.querySelector("#sp-thread"), scroll = m.ov.querySelector("#sp-scroll"), foot = m.ov.querySelector("#sp-foot");
         const goBtn = m.ov.querySelector("[data-go-row]");
-        if (goBtn) goBtn.addEventListener("click", () => { m.close ? m.close() : m.ov.querySelector("[data-close]").click(); goToRow(t0.context); });
+        if (goBtn) goBtn.addEventListener("click", () => { m.close(); goToRow(t0.context, id); });
         let msgs = [], lastStatus = null, draft = "";
 
         // Lu par l'utilisateur
