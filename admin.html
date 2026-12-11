@@ -192,6 +192,16 @@
         .tag.grey { background: var(--surface2); color: var(--text2); }
         .tag.blue { background: var(--blue-xl); color: var(--blue); }
         .tag.purple { background: #f3e8fd; color: #8430ce; }
+        .xfer-grid { display: grid; grid-template-columns: minmax(0,1fr) auto minmax(0,1fr); gap: 12px; align-items: end; }
+        .xfer-grid .field { width: 100%; min-width: 0; }
+        .xfer-arrow { width: 24px; height: 24px; color: var(--text2); margin-bottom: 10px; }
+        .xfer-sheets { display: flex; flex-wrap: wrap; gap: 8px; }
+        .xfer-sheets label { display: inline-flex; align-items: center; gap: 8px; height: 36px; padding: 0 14px 0 10px; border: 1px solid #c4c7c5; border-radius: 8px; cursor: pointer; font-size: 14px; color: var(--text); user-select: none; }
+        .xfer-sheets label:has(input:checked) { background: #d3e3fd; border-color: #d3e3fd; color: #041e49; }
+        .xfer-sheets input { accent-color: #0b57d0; width: 16px; height: 16px; margin: 0; }
+        .xfer-sheets .n { font-size: 12px; color: var(--text2); }
+        .xfer-chk { display: flex; align-items: center; gap: 10px; font-size: 14px; color: var(--text); cursor: pointer; }
+        .xfer-chk input { accent-color: #0b57d0; width: 18px; height: 18px; }
         .gas-cur { display: flex; align-items: center; gap: 14px; padding: 12px 8px 12px 16px; border-radius: 16px; background: var(--surface2, #f0f4f9); }
         .gas-dot { width: 10px; height: 10px; border-radius: 50%; background: #1e8e3e; box-shadow: 0 0 0 4px rgba(30,142,62,.15); flex-shrink: 0; }
         .gas-dot.warn { background: #f9ab00; box-shadow: 0 0 0 4px rgba(249,171,0,.18); }
@@ -635,6 +645,26 @@
                         </div>
                         <div class="rows" id="bases-list" style="margin:0 -20px -20px"></div>
                     </div>
+                    <div class="ctl" style="margin-top:16px" id="xfer-box">
+                        <div class="ctl-head">
+                            <div class="kpi-ic ic-amber"><span class="ms">swap_horiz</span></div>
+                            <div class="t"><b>Copier des menus d'une base à une autre</b><span>Les lignes des menus choisis sont ajoutées dans la base de destination (fusion). La base d'origine n'est pas modifiée.</span></div>
+                        </div>
+                        <div class="xfer-grid">
+                            <div><label class="fl" for="xfer-from">De la base de</label><select class="field" id="xfer-from" onchange="xferLoadSheets()"></select></div>
+                            <span class="ms xfer-arrow">arrow_forward</span>
+                            <div><label class="fl" for="xfer-to">Vers la base de</label><select class="field" id="xfer-to"></select></div>
+                        </div>
+                        <div>
+                            <label class="fl">Menus à copier</label>
+                            <div class="xfer-sheets" id="xfer-sheets"><span class="note">Choisissez d'abord la base d'origine.</span></div>
+                        </div>
+                        <label class="xfer-chk"><input type="checkbox" id="xfer-dup" checked> Ignorer les lignes déjà présentes dans la base de destination</label>
+                        <div class="gas-res" id="xfer-res" hidden></div>
+                        <div style="display:flex;justify-content:flex-end">
+                            <button class="btn btn-fill" id="xfer-go" onclick="xferRun()"><span class="ms">swap_horiz</span>Copier les menus</button>
+                        </div>
+                    </div>
                 </section>
 
                 <!-- ═══ SUIVI DHL ═══ -->
@@ -901,6 +931,8 @@
             forward: "M12 8V4l8 8-8 8v-4H4V8z",
             local_shipping: "M20 8h-3V4H3c-1.1 0-2 .9-2 2v11h2c0 1.66 1.34 3 3 3s3-1.34 3-3h6c0 1.66 1.34 3 3 3s3-1.34 3-3h2v-5l-3-4zM6 18.5c-.83 0-1.5-.67-1.5-1.5s.67-1.5 1.5-1.5 1.5.67 1.5 1.5-.67 1.5-1.5 1.5zm13.5-9l1.96 2.5H17V9.5h2.5zm-1.5 9c-.83 0-1.5-.67-1.5-1.5s.67-1.5 1.5-1.5 1.5.67 1.5 1.5-.67 1.5-1.5 1.5z",
             add: "M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z",
+            swap_horiz: "M6.99 11L3 15l3.99 4v-3H14v-2H6.99v-3zM21 9l-3.99-4v3H10v2h7.01v3L21 9z",
+            arrow_forward: "M12 4l-1.41 1.41L16.17 11H4v2h12.17l-5.58 5.59L12 20l8-8z",
             lock: "M18 8h-1V6c0-2.76-2.24-5-5-5S7 3.24 7 6v2H6c-1.1 0-2 .9-2 2v10c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V10c0-1.1-.9-2-2-2zm-6 9c-1.1 0-2-.9-2-2s.9-2 2-2 2 .9 2 2-.9 2-2 2zm3.1-9H8.9V6c0-1.71 1.39-3.1 3.1-3.1 1.71 0 3.1 1.39 3.1 3.1v2z",
             database: "M12 3C7.58 3 4 4.79 4 7v10c0 2.21 3.59 4 8 4s8-1.79 8-4V7c0-2.21-3.58-4-8-4zm6 14c0 .5-2.13 2-6 2s-6-1.5-6-2v-2.23c1.61.78 3.72 1.23 6 1.23s4.39-.45 6-1.23V17zm0-4.55c-1.3.95-3.58 1.55-6 1.55s-4.7-.6-6-1.55V9.64c1.47.83 3.61 1.36 6 1.36s4.53-.53 6-1.36v2.81zM12 9C8.13 9 6 7.5 6 7s2.13-2 6-2 6 1.5 6 2-2.13 2-6 2z",
             table: "M3 3v18h18V3H3zm8 16H5v-6h6v6zm0-8H5V5h6v6zm8 8h-6v-6h6v6zm0-8h-6V5h6v6z",
@@ -1162,6 +1194,7 @@
             $("cnt-bases").textContent = uniq.length - withBase || "";
             $("bases-req").checked = basesRequire;
             $("bases-req-st").textContent = basesRequire ? "Activée : sans connexion valide, le script refuse tout accès." : "Désactivée : une ancienne version de l'app (sans connexion) ouvre encore votre base.";
+            xferFillSelects();
             l.innerHTML = uniq.map(e => {
                 const b = by[e], adm = e === ADMIN_EMAIL;
                 const when = b && b.createdAt ? "créée le " + new Date(b.createdAt).toLocaleDateString("fr-FR", { day: "numeric", month: "short", year: "numeric" }) : "";
@@ -1176,6 +1209,59 @@
                 </div>`;
             }).join("") || emptyHTML("database", "Aucun utilisateur.");
         }
+        // ── Copier des menus d'une base à une autre ──
+        function xferFillSelects() {
+            const f = $("xfer-from"), t = $("xfer-to"); if (!f) return;
+            const owners = (basesData || []).map(b => b.master ? ADMIN_EMAIL : b.owner);
+            const label = e => e === ADMIN_EMAIL ? "Ma base" : nameOf(e) + " — " + e;
+            const keepF = f.value, keepT = t.value;
+            const opts = `<option value="">Choisir…</option>` + owners.map(e => `<option value="${esc(e)}">${esc(label(e))}</option>`).join("");
+            f.innerHTML = opts; t.innerHTML = opts;
+            if (owners.includes(keepF)) f.value = keepF;
+            if (owners.includes(keepT)) t.value = keepT;
+        }
+        async function xferLoadSheets() {
+            const from = $("xfer-from").value, box = $("xfer-sheets");
+            xferRes();
+            if (!from) { box.innerHTML = `<span class="note">Choisissez d'abord la base d'origine.</span>`; return; }
+            box.innerHTML = `<span class="note">Chargement des menus…</span>`;
+            try {
+                const j = await dhlCall("DB_SHEETS", { owner: from });
+                const sh = (j.sheets || []);
+                box.innerHTML = sh.length ? sh.map(x => `<label><input type="checkbox" value="${esc(x.name)}">${esc(x.name)} <span class="n">${x.rows} ligne${x.rows > 1 ? "s" : ""}</span></label>`).join("")
+                    : `<span class="note">Aucun menu dans cette base.</span>`;
+            } catch (e) { box.innerHTML = `<span class="note" style="color:#c5221f">${esc(e.message)}</span>`; }
+        }
+        function xferRes(kind, msg) {
+            const r = $("xfer-res"); if (!r) return;
+            if (!kind) { r.hidden = true; return; }
+            const ic = { ok: "check_circle", warn: "warning", err: "error", wait: "sync" }[kind];
+            r.hidden = false; r.className = "gas-res " + kind;
+            r.innerHTML = `<span class="ms">${ic}</span><span>${msg}</span>`;
+        }
+        async function xferRun() {
+            const from = $("xfer-from").value, to = $("xfer-to").value;
+            const sheets = [...document.querySelectorAll("#xfer-sheets input:checked")].map(i => i.value);
+            if (!from || !to) return xferRes("err", "Choisissez la base d'origine et la base de destination.");
+            if (from === to) return xferRes("err", "Choisissez deux bases différentes.");
+            if (!sheets.length) return xferRes("err", "Cochez au moins un menu à copier.");
+            const lbl = e => e === ADMIN_EMAIL ? "votre base" : "la base de " + nameOf(e);
+            const ok = await dialog({ icon: "swap_horiz", tone: "blue", title: "Copier " + sheets.length + " menu" + (sheets.length > 1 ? "s" : "") + " ?",
+                text: `De ${esc(lbl(from))} vers ${esc(lbl(to))} : ${esc(sheets.join(", "))}. Les lignes sont ajoutées à celles qui existent déjà ; ${esc(lbl(from))} n'est pas modifiée.`,
+                okText: "Copier", okClass: "btn-fill" });
+            if (!ok) return;
+            const b = $("xfer-go"); b.disabled = true; xferRes("wait", "Copie en cours…");
+            try {
+                const j = await dhlCall("DB_COPY_SHEETS", { from, to, sheets, skipDuplicates: $("xfer-dup").checked });
+                const rep = (j.report || []).map(r => `<b>${esc(r.name)}</b> : ${r.added} ligne${r.added > 1 ? "s" : ""} ajoutée${r.added > 1 ? "s" : ""}` +
+                    (r.skipped ? `, ${r.skipped} déjà présente${r.skipped > 1 ? "s" : ""}` : "") + (r.created ? " (menu créé)" : "") +
+                    (r.newCols && r.newCols.length ? ` · colonnes ajoutées : ${esc(r.newCols.join(", "))}` : "") + (r.note ? ` · ${esc(r.note)}` : "")).join("<br>");
+                xferRes("ok", rep || "Terminé.");
+                showToast("Menus copiés");
+            } catch (e) { xferRes("err", esc(e.message)); }
+            b.disabled = false;
+        }
+
         async function basesCreate(email, btn) {
             if (btn) { btn.disabled = true; btn.innerHTML = `<span class="ms">sync</span>Création… (peut prendre 30 s)`; }
             try { await dhlCall("DB_CREATE", { email }); showToast("Base créée pour " + email); await basesLoad(true); }
