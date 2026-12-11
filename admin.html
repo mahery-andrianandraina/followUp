@@ -645,6 +645,26 @@
                         </div>
                         <div class="rows" id="bases-list" style="margin:0 -20px -20px"></div>
                     </div>
+                    <div class="ctl" style="margin-top:16px" id="push-box">
+                        <div class="ctl-head">
+                            <div class="kpi-ic ic-blue"><span class="ms">account_tree</span></div>
+                            <div class="t"><b>Envoyer une structure à plusieurs bases</b><span>Crée les menus manquants (vides) et ajoute les colonnes manquantes. Rien n'est supprimé, renommé ni copié comme ligne.</span></div>
+                        </div>
+                        <div><label class="fl" for="push-from">Modèle : la base de</label><select class="field" id="push-from" style="width:100%;min-width:0" onchange="pushLoadSheets()"></select></div>
+                        <div>
+                            <label class="fl">Menus à envoyer</label>
+                            <div class="xfer-sheets" id="push-sheets"><span class="note">Choisissez la base modèle.</span></div>
+                        </div>
+                        <div>
+                            <label class="fl">Vers</label>
+                            <div class="xfer-sheets" id="push-targets"></div>
+                        </div>
+                        <label class="xfer-chk"><input type="checkbox" id="push-reload" checked> Recharger l'app des personnes connectées (pour voir la nouvelle structure tout de suite)</label>
+                        <div class="gas-res" id="push-res" hidden></div>
+                        <div style="display:flex;justify-content:flex-end">
+                            <button class="btn btn-fill" id="push-go" onclick="pushRun()"><span class="ms">account_tree</span>Envoyer la structure</button>
+                        </div>
+                    </div>
                     <div class="ctl" style="margin-top:16px" id="xfer-box">
                         <div class="ctl-head">
                             <div class="kpi-ic ic-amber"><span class="ms">swap_horiz</span></div>
@@ -933,6 +953,7 @@
             forward: "M12 8V4l8 8-8 8v-4H4V8z",
             local_shipping: "M20 8h-3V4H3c-1.1 0-2 .9-2 2v11h2c0 1.66 1.34 3 3 3s3-1.34 3-3h6c0 1.66 1.34 3 3 3s3-1.34 3-3h2v-5l-3-4zM6 18.5c-.83 0-1.5-.67-1.5-1.5s.67-1.5 1.5-1.5 1.5.67 1.5 1.5-.67 1.5-1.5 1.5zm13.5-9l1.96 2.5H17V9.5h2.5zm-1.5 9c-.83 0-1.5-.67-1.5-1.5s.67-1.5 1.5-1.5 1.5.67 1.5 1.5-.67 1.5-1.5 1.5z",
             add: "M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z",
+            account_tree: "M22 11V3h-7v3H9V3H2v8h7V8h2v10h4v3h7v-8h-7v3h-2V8h2v3z",
             swap_horiz: "M6.99 11L3 15l3.99 4v-3H14v-2H6.99v-3zM21 9l-3.99-4v3H10v2h7.01v3L21 9z",
             arrow_forward: "M12 4l-1.41 1.41L16.17 11H4v2h12.17l-5.58 5.59L12 20l8-8z",
             lock: "M18 8h-1V6c0-2.76-2.24-5-5-5S7 3.24 7 6v2H6c-1.1 0-2 .9-2 2v10c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V10c0-1.1-.9-2-2-2zm-6 9c-1.1 0-2-.9-2-2s.9-2 2-2 2 .9 2 2-.9 2-2 2zm3.1-9H8.9V6c0-1.71 1.39-3.1 3.1-3.1 1.71 0 3.1 1.39 3.1 3.1v2z",
@@ -1177,8 +1198,10 @@
         async function adminToken() {
             let u = auth.currentUser;
             if (!u) u = await new Promise(res => {
-                const stop = auth.onAuthStateChanged(x => { if (x) { stop(); res(x); } });
-                setTimeout(() => { stop(); res(auth.currentUser); }, 15000);
+                let stop = null, done = false;
+                const fin = x => { if (done) return; done = true; if (typeof stop === "function") stop(); res(x); };
+                stop = auth.onAuthStateChanged(x => { if (x) fin(x); });
+                setTimeout(() => fin(auth.currentUser), 15000);
             });
             try { return u ? await u.getIdToken() : ""; } catch (_) { return ""; }
         }
@@ -1207,6 +1230,7 @@
             $("bases-req").checked = basesRequire;
             $("bases-req-st").textContent = basesRequire ? "Activée : sans connexion valide, le script refuse tout accès." : "Désactivée : une ancienne version de l'app (sans connexion) ouvre encore votre base.";
             xferFillSelects();
+            pushFill();
             l.innerHTML = uniq.map(e => {
                 const b = by[e], adm = e === ADMIN_EMAIL;
                 const when = b && b.createdAt ? "créée le " + new Date(b.createdAt).toLocaleDateString("fr-FR", { day: "numeric", month: "short", year: "numeric" }) : "";
@@ -1296,6 +1320,74 @@
             b.disabled = false;
         }
 
+        // ── Envoyer une structure (menus / colonnes) à plusieurs bases ──
+        function pushFill() {
+            const f = $("push-from"); if (!f) return;
+            const owners = (basesData || []).map(b => b.master ? ADMIN_EMAIL : b.owner);
+            const label = e => e === ADMIN_EMAIL ? "Ma base" : nameOf(e) + " — " + e;
+            const keep = f.value || ADMIN_EMAIL;
+            f.innerHTML = owners.map(e => `<option value="${esc(e)}">${esc(label(e))}</option>`).join("");
+            if (owners.includes(keep)) f.value = keep;
+            pushTargets();
+            if (!$("push-sheets").dataset.for || $("push-sheets").dataset.for !== f.value) pushLoadSheets();
+        }
+        function pushTargets() {
+            const from = $("push-from").value, box = $("push-targets");
+            const owners = (basesData || []).map(b => b.master ? ADMIN_EMAIL : b.owner).filter(e => e !== from);
+            const was = new Set([...box.querySelectorAll("input:not(:checked)")].map(i => i.value));
+            box.innerHTML = owners.length ? owners.map(e => `<label><input type="checkbox" value="${esc(e)}" ${was.has(e) ? "" : "checked"}>${esc(e === ADMIN_EMAIL ? "Ma base" : nameOf(e))}</label>`).join("")
+                : `<span class="note">Aucune autre base pour l'instant.</span>`;
+        }
+        async function pushLoadSheets() {
+            const from = $("push-from").value, box = $("push-sheets");
+            pushRes(); pushTargets();
+            box.dataset.for = from;
+            box.innerHTML = `<span class="note">Chargement des menus…</span>`;
+            try {
+                const j = await dhlCall("DB_SHEETS", { owner: from });
+                const sh = j.sheets || [];
+                box.innerHTML = sh.length ? sh.map(x => `<label><input type="checkbox" value="${esc(x.name)}">${esc(x.name)}</label>`).join("") : `<span class="note">Aucun menu dans cette base.</span>`;
+            } catch (e) { box.innerHTML = `<span class="note" style="color:#c5221f">${esc(e.message)}</span>`; }
+        }
+        function pushRes(kind, msg) {
+            const r = $("push-res"); if (!r) return;
+            if (!kind) { r.hidden = true; return; }
+            const ic = { ok: "check_circle", warn: "warning", err: "error", wait: "sync" }[kind];
+            r.hidden = false; r.className = "gas-res " + kind;
+            r.innerHTML = `<span class="ms">${ic}</span><span>${msg}</span>`;
+        }
+        async function pushRun() {
+            const from = $("push-from").value;
+            const sheets = [...document.querySelectorAll("#push-sheets input:checked")].map(i => i.value);
+            const targets = [...document.querySelectorAll("#push-targets input:checked")].map(i => i.value);
+            if (!sheets.length) return pushRes("err", "Cochez au moins un menu.");
+            if (!targets.length) return pushRes("err", "Cochez au moins une base de destination.");
+            const ok = await dialog({ icon: "account_tree", tone: "blue", title: `Envoyer ${sheets.length} menu${sheets.length > 1 ? "s" : ""} à ${targets.length} base${targets.length > 1 ? "s" : ""} ?`,
+                text: `${esc(sheets.join(", "))}. Les menus manquants seront créés vides et les colonnes manquantes ajoutées. Aucune donnée n'est supprimée.`,
+                okText: "Envoyer", okClass: "btn-fill" });
+            if (!ok) return;
+            const b = $("push-go"); b.disabled = true; pushRes("wait", "Mise à jour des bases…");
+            try {
+                const j = await dhlCall("DB_PUSH_STRUCTURE", { from, sheets, targets });
+                let changed = 0;
+                const lines = (j.report || []).map(r => {
+                    const who = r.owner === ADMIN_EMAIL ? "Ma base" : nameOf(r.owner);
+                    if (r.error) return `<b>${esc(who)}</b> : erreur — ${esc(r.error)}`;
+                    const parts = (r.items || []).filter(i => i.created || (i.newCols && i.newCols.length)).map(i =>
+                        i.created ? `${esc(i.name)} créé` : `${esc(i.name)} + ${esc(i.newCols.join(", "))}`);
+                    if (parts.length) changed++;
+                    return `<b>${esc(who)}</b> : ${parts.length ? parts.join(" · ") : "déjà à jour"}`;
+                });
+                pushRes("ok", lines.join("<br>") || "Terminé.");
+                showToast(changed ? `Structure envoyée à ${changed} base${changed > 1 ? "s" : ""}` : "Toutes les bases étaient déjà à jour");
+                if (changed && $("push-reload").checked) {
+                    const live = targets.filter(e => e !== ADMIN_EMAIL && presence[e] && isLive(liveStatus(presence[e])));
+                    for (const e of live) await sendCmd(e, "reload");
+                }
+            } catch (e) { pushRes("err", esc(e.message)); }
+            b.disabled = false;
+        }
+
         // Historique des transferts (Firestore « transfers »)
         function xferStart() {
             if (xferStarted) return; xferStarted = true;
@@ -1309,7 +1401,7 @@
                     if (d.status === "failed") showToast(`Transfert vers ${nameOf(d.to)} interrompu`, "error");
                 });
                 first = false;
-                xferList = snap.docs.map(d => Object.assign({ id: d.id }, d.data()));
+                xferList = (snap.docs || []).map(d => Object.assign({ id: d.id }, d.data()));
                 xferRenderList();
             }, e => { console.warn("[Admin] transfers :", e.code || e); const l = $("xfer-hist"); if (l) l.innerHTML = emptyHTML("error", e.code === "permission-denied" ? "Ajoutez le bloc « transfers » dans les règles Firestore." : "Historique indisponible."); });
         }
