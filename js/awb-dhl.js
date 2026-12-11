@@ -34,14 +34,15 @@
         .awb-eta.wait{background:#e8f0fe;color:#0b57d0;} .awb-eta.late{background:#fef7e0;color:#8a4b00;}
         .awb-st{display:inline-flex;align-items:center;gap:5px;margin-left:8px;height:22px;padding:0 9px 0 7px;border-radius:11px;border:none;cursor:pointer;
             font:500 11.5px/22px 'Google Sans',Roboto,Arial,sans-serif;white-space:nowrap;vertical-align:middle;}
-        .awb-st i{width:7px;height:7px;border-radius:50%;background:currentColor;flex-shrink:0;}
+        .awb-st i{width:14px;height:14px;display:inline-flex;flex-shrink:0;} .awb-st i svg{width:100%;height:100%;fill:currentColor;}
         .awb-st:hover{filter:brightness(.96);box-shadow:0 1px 2px rgba(60,64,67,.25);}
-        .awb-st.delivered{background:#e6f4ea;color:#137333;} .awb-st.out{background:#e6f4ea;color:#188038;}
-        .awb-st.transit,.awb-st.shipped{background:#e8f0fe;color:#0b57d0;} .awb-st.customs{background:#f3e8fd;color:#8430ce;}
+        .awb-st.delivered{background:#137333;color:#fff;font-weight:500;} .awb-st.out{background:#e4f7fb;color:#007b83;}
+        .awb-st.transit{background:#e8f0fe;color:#0b57d0;} .awb-st.shipped{background:#fff;color:#5f6368;box-shadow:inset 0 0 0 1px #c4c7c5;}
+        .awb-st.customs{background:#f3e8fd;color:#8430ce;}
         .awb-st.issue{background:#fce8e6;color:#c5221f;} .awb-st.info{background:#f1f3f4;color:#444746;}
         .dt-big{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:2px 0 14px;}
         .dt-big .awb-st{margin:0;height:30px;font-size:14px;padding:0 14px 0 11px;border-radius:15px;cursor:default;}
-        .dt-big .awb-st i{width:9px;height:9px;}
+        .dt-big .awb-st i{width:18px;height:18px;}
         .dt-eta{font-size:13px;color:#444746;}
         .dt-tl{position:relative;margin:4px 0 0;padding:0;}
         .dt-ev{position:relative;padding:0 0 14px 26px;}
@@ -123,15 +124,28 @@
     const ago = iso => { if (!iso) return "jamais"; const m = Math.round((Date.now() - new Date(iso)) / 60000); return m < 1 ? "à l'instant" : m < 60 ? `il y a ${m} min` : m < 1440 ? `il y a ${Math.round(m / 60)} h` : `le ${shortDate(iso)}`; };
     const awbsOf = v => (String(v || "").match(/[A-Z]{0,4}\d[\dA-Z]{7,24}/gi) || []).filter(n => (n.match(/\d/g) || []).length >= 8).map(n => n.toUpperCase());
 
-    const CODE_COLOR = { delivered: "#137333", out: "#188038", transit: "#0b57d0", shipped: "#0b57d0", customs: "#8430ce", issue: "#c5221f", info: "#5f6368" };
+    const CODE_COLOR = { delivered: "#137333", out: "#007b83", transit: "#0b57d0", shipped: "#5f6368", customs: "#8430ce", issue: "#c5221f", info: "#5f6368" };
+    // Livré depuis moins de 7 jours : on montre la date ; au-delà, juste « Livré »
+    const recentDelivery = r => r.code === "delivered" && r.at && (Date.now() - new Date(r.at)) < 7 * 864e5;
     function chipText(r) {
-        if (r.code === "delivered") return `Livré ${shortDate(r.at)}`;
+        if (r.code === "delivered") return recentDelivery(r) ? `Livré le ${shortDate(r.at)}` : "Livré";
         if (r.eta && r.code !== "issue") return `${r.label} · prévu ${shortDate(r.eta)}`;
         return r.label || "Notification DHL";
     }
+    // Une icône par statut, pour ne pas confondre (livré = coche dans un rond plein)
+    const ST_ICON = {
+        delivered: "M12 2a10 10 0 100 20 10 10 0 000-20zm-2 15l-5-5 1.41-1.41L10 14.17l7.59-7.59L19 8l-9 9z",
+        out: "M20 8h-3V4H3c-1.1 0-2 .9-2 2v11h2a3 3 0 006 0h6a3 3 0 006 0h2v-5l-3-4zM6 18.5a1.5 1.5 0 110-3 1.5 1.5 0 010 3zm13.5-9l1.96 2.5H17V9.5h2.5zM18 18.5a1.5 1.5 0 110-3 1.5 1.5 0 010 3z",
+        transit: "M21 16v-2l-8-5V3.5a1.5 1.5 0 00-3 0V9l-8 5v2l8-2.5V19l-2 1.5V22l3.5-1 3.5 1v-1.5L13 19v-5.5l8 2.5z",
+        shipped: "M20 2H4c-1 0-2 .9-2 2v3.01c0 .72.43 1.34 1 1.69V20c0 1.1 1.1 2 2 2h14c.9 0 2-.9 2-2V8.7c.57-.35 1-.97 1-1.69V4c0-1.1-1-2-2-2zm-5 12H9v-2h6v2zm5-7H4V4h16v3z",
+        customs: "M12 1L3 5v6c0 5.55 3.84 10.74 9 12 5.16-1.26 9-6.45 9-12V5l-9-4zm0 10.99h7c-.53 4.12-3.28 7.79-7 8.94V12H5V6.3l7-3.11v8.8z",
+        issue: "M1 21h22L12 2 1 21zm12-3h-2v-2h2v2zm0-4h-2v-4h2v4z",
+        info: "M20 4H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2zm0 4l-8 5-8-5V6l8 5 8-5v2z"
+    };
+    const stIcon = c => `<svg viewBox="0 0 24 24"><path d="${ST_ICON[c] || ST_ICON.info}"/></svg>`;
     function statusChip(awb) {
         const r = DHL.map[awb]; if (!r) return "";
-        return `<button type="button" class="awb-st ${esc(r.code || "info")}" data-awb-st="${esc(awb)}" title="${esc(((r.events || [])[0] || {}).loc ? "Dernier lieu : " + r.events[0].loc + " — " : "")}Suivi DHL d'après vos e-mails — cliquer pour le détail"><i></i>${esc(chipText(r))}</button>`;
+        return `<button type="button" class="awb-st ${esc(r.code || "info")}" data-awb-st="${esc(awb)}" title="${esc(((r.events || [])[0] || {}).loc ? "Dernier lieu : " + r.events[0].loc + " — " : "")}Suivi DHL d'après vos e-mails — cliquer pour le détail"><i>${stIcon(r.code)}</i>${esc(chipText(r))}</button>`;
     }
 
     async function gas(action, extra) {
@@ -232,7 +246,7 @@
                 <div class="scan-kpi">${k.map(x => `<div style="background:${x[3]};color:${x[2]}"><b>${x[1]}</b><span>${x[0]}</span></div>`).join("")}</div>
                 <div class="scan-list">${list.map(x => `
                     <div class="scan-row" data-awb="${esc(x.awb)}">
-                        ${x.st ? statusChip(x.awb) : `<span class="awb-st info" style="cursor:default"><i></i>Aucun e-mail</span>`}
+                        ${x.st ? statusChip(x.awb) : `<span class="awb-st info" style="cursor:default"><i>${stIcon("info")}</i>Aucun e-mail</span>`}
                         <div class="scan-tx"><div class="t1"><a class="awb-link" href="${DHL_URL(x.awb)}" target="_blank" rel="noopener">${esc(x.awb)}</a> · ${esc(x.styles.join(", ") || "—")}</div>
                         <div class="t2">${esc([x.sheet, x.desc, x.dest].filter(Boolean).join(" · "))}${x.st && x.st.events && x.st.events[0] && x.st.events[0].loc ? " · 📍 " + esc(x.st.events[0].loc) : ""}</div></div>
                     </div>`).join("") || `<div class="scan-empty">Aucun AWB dans Sample ni Pre Shipment.</div>`}</div>
