@@ -814,7 +814,7 @@
         }
         function ago(ms) {
             if (!ms) return "—";
-            const s = Math.round((Date.now() - ms) / 1000);
+            const s = Math.max(0, Math.round((Date.now() + (clockOffset || 0) - ms) / 1000));
             if (s < 60) return "à l'instant";
             const m = Math.round(s / 60); if (m < 60) return `il y a ${m} min`;
             const h = Math.round(m / 60); if (h < 24) return `il y a ${h} h`;
@@ -1095,6 +1095,15 @@
 
             // Présence
             db.collection("presence").onSnapshot(snap => {
+                // Heure de RÉCEPTION de chaque signal (horloge de ce PC) : ne dépend pas
+                // de l'heure, parfois fausse, des appareils.
+                (typeof snap.docChanges === "function" ? snap.docChanges() : []).forEach(ch => {
+                    if (ch.type === "removed") return;
+                    const d = ch.doc.data(), old = presence[ch.doc.id];
+                    if (!old || tsMs(d.lastSeen) !== tsMs(old.lastSeen) || d.lastSeenMs !== old.lastSeenMs) {
+                        if (loaded.pr) seenAt[ch.doc.id] = Date.now();
+                    }
+                });
                 presence = {};
                 snap.forEach(d => presence[d.id] = d.data());
                 loaded.pr = true; delete errs.pr;
@@ -1107,6 +1116,7 @@
                 renderMaint();
             }, err => console.warn("[Admin] settings :", err));
 
+            measureClock();
             startMessagesAdmin();
             startTickets();
             loadLiveBuild();
@@ -1394,9 +1404,27 @@
 
         // ── Statut d'une personne ─────────────────────────────────────
         const msOf = p => p ? (tsMs(p.lastSeen) || p.lastSeenMs || 0) : 0;
+        // Écart entre l'horloge de ce PC et celle de Google (mesuré au démarrage)
+        var clockOffset = 0;
+        var seenAt = {};
+        const serverNow = () => Date.now() + clockOffset;
+        async function measureClock() {
+            try {
+                const ref = db.collection("settings").doc("_clock");
+                const t0 = Date.now();
+                await ref.set({ t: firebase.firestore.FieldValue.serverTimestamp() });
+                const d = await ref.get({ source: "server" });
+                const t1 = Date.now(), srv = tsMs(d.data().t);
+                if (srv) clockOffset = srv - (t0 + t1) / 2;
+                if (Math.abs(clockOffset) > 60000) console.warn("[Admin] L'horloge de ce PC est décalée de", Math.round(clockOffset / 1000), "s par rapport à Google — corrigé automatiquement.");
+                renderAll();
+            } catch (e) { console.warn("[Admin] horloge :", e.code || e); }
+        }
         function liveStatus(p) {
             if (!p) return "never";
-            if (Date.now() - msOf(p) >= ONLINE_MS || p.state === "offline") return "offline";
+            const email = p.email || Object.keys(presence).find(k => presence[k] === p);
+            const fresh = (serverNow() - msOf(p) < ONLINE_MS) || (email && seenAt[email] && Date.now() - seenAt[email] < ONLINE_MS);
+            if (!fresh || p.state === "offline") return "offline";
             return p.state === "away" ? "away" : "online";
         }
         const isLive = st => st === "online" || st === "away";
