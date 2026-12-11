@@ -2106,10 +2106,11 @@
         function notifyTicket(t) {
             const isNew = tsMs(t.createdAt) === tsMs(t.updatedAt);
             const who = t.name || t.email;
-            showToast((isNew ? "Nouvelle demande d'assistance : " : "Réponse de ") + who + " · " + t.subject, "info");
+            const answer = t.createdBy === "admin";          // réponse à une question que VOUS avez posée
+            showToast((answer ? who + " a répondu à votre question · " : isNew ? "Nouvelle demande d'assistance : " + who + " · " : "Réponse de " + who + " · ") + t.subject, "info");
             try {
                 if ("Notification" in window && Notification.permission === "granted") {
-                    const n = new Notification(isNew ? "ORCHESTRA — nouvelle demande" : "ORCHESTRA — " + who + " a répondu",
+                    const n = new Notification(answer ? "ORCHESTRA — " + who + " a répondu à votre question" : isNew ? "ORCHESTRA — nouvelle demande" : "ORCHESTRA — " + who + " a répondu",
                         { body: t.subject + "\n" + (t.lastText || ""), icon: "assets/orchestra-favicon.png" });
                     n.onclick = () => { window.focus(); showView("support"); openTicket(t.id); n.close(); };
                 }
