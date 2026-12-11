@@ -1656,8 +1656,10 @@
 
         async function createMessage(text, recipients, toLabel, showAt, toAll, extra) {
             const now = Date.now();
+            // sentAt = heure de Google : permet à l'app de corriger un PC admin mal réglé
             const data = Object.assign({ text, to: toAll ? "*" : recipients, toLabel, recipients, createdAt: now, showAt: showAt || now,
-                           expiresAt: (showAt || now) + MSG_TTL, by: ADMIN_EMAIL }, extra || {});
+                           expiresAt: (showAt || now) + MSG_TTL + Math.max(0, -(clockOffset || 0)), by: ADMIN_EMAIL,
+                           sentAt: firebase.firestore.FieldValue.serverTimestamp() }, extra || {});
             try {
                 await db.collection("messages").add(data);
                 showToast(showAt && showAt > now + 30000 ? "Message programmé pour le " + fmtDateTime(showAt) : "Message envoyé à " + toLabel, "success");
