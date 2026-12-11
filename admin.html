@@ -272,6 +272,7 @@
         .switch .th { position: absolute; top: 8px; left: 8px; width: 16px; height: 16px; border-radius: 50%; background: var(--text3); transition: .2s; }
         .switch input:checked ~ .tr { background: #e37400; border-color: #e37400; }
         .switch input:checked ~ .th { left: 24px; top: 4px; width: 24px; height: 24px; background: #fff; }
+        #bases-req:checked ~ .tr { background: #0b57d0; border-color: #0b57d0; }
 
         /* Dialogue */
         .dlg-bg { position: fixed; inset: 0; background: rgba(32,33,36,.4); display: flex; align-items: center; justify-content: center; z-index: 80; padding: 16px; animation: fade .15s; }
@@ -463,6 +464,7 @@
             <button class="nav-item" data-view="support"><span class="ms">headset_mic</span><span class="lbl">Assistance</span><span class="nav-count red" id="cnt-tk"></span></button>
             <button class="nav-item" data-view="messages"><span class="ms">campaign</span><span class="lbl">Messages</span><span class="nav-count" id="cnt-msg" style="background:var(--blue-l);color:#041e49"></span></button>
             <div class="nav-sep"></div>
+            <button class="nav-item" data-view="bases"><span class="ms">database</span><span class="lbl">Bases</span><span class="nav-count" id="cnt-bases" style="color:var(--text2)"></span></button>
             <button class="nav-item" data-view="dhl"><span class="ms">local_shipping</span><span class="lbl">Suivi DHL</span><span class="nav-count" id="cnt-dhl" style="background:#fff4c2;color:#8a4b00"></span></button>
             <button class="nav-item" data-view="system"><span class="ms">build</span><span class="lbl">Maintenance &amp; version</span><span class="nav-count amber" id="cnt-sys"></span></button>
             <div class="nav-foot">Les changements s'appliquent en direct chez les utilisateurs.</div>
@@ -607,6 +609,31 @@
                             <button class="tab" data-mf="sent">Envoyés</button>
                         </div>
                         <div id="msg-list"><div class="skel"></div><div class="skel"></div></div>
+                    </div>
+                </section>
+
+                <!-- ═══ BASES ═══ -->
+                <section class="view" id="view-bases">
+                    <div class="page-head">
+                        <div>
+                            <div class="page-title">Bases</div>
+                            <div class="page-sub">Chaque utilisateur a sa propre base (un Google Sheet dans votre Drive, dossier « ORCHESTRA – Bases »). Un seul déploiement : le vôtre.</div>
+                        </div>
+                        <button class="btn btn-tonal" onclick="basesLoad(true)"><span class="ms">refresh</span>Actualiser</button>
+                    </div>
+                    <div class="ctl">
+                        <div class="ctl-head">
+                            <div class="kpi-ic ic-blue"><span class="ms">lock</span></div>
+                            <div class="t"><b>Exiger la connexion</b><span id="bases-req-st">—</span></div>
+                            <label class="switch" title="Exiger la connexion"><input type="checkbox" id="bases-req" onclick="event.preventDefault();basesToggleRequire()"><span class="tr"></span><span class="th"></span></label>
+                        </div>
+                    </div>
+                    <div class="ctl" style="margin-top:16px">
+                        <div class="ctl-head">
+                            <div class="kpi-ic ic-green"><span class="ms">database</span></div>
+                            <div class="t"><b>Bases de l'équipe</b><span id="bases-sub">—</span></div>
+                        </div>
+                        <div class="rows" id="bases-list" style="margin:0 -20px -20px"></div>
                     </div>
                 </section>
 
@@ -873,6 +900,10 @@
             delete: "M6 19c0 1.1.9 2 2 2h8c1.1 0 2-.9 2-2V7H6v12zM19 4h-3.5l-1-1h-5l-1 1H5v2h14V4z",
             forward: "M12 8V4l8 8-8 8v-4H4V8z",
             local_shipping: "M20 8h-3V4H3c-1.1 0-2 .9-2 2v11h2c0 1.66 1.34 3 3 3s3-1.34 3-3h6c0 1.66 1.34 3 3 3s3-1.34 3-3h2v-5l-3-4zM6 18.5c-.83 0-1.5-.67-1.5-1.5s.67-1.5 1.5-1.5 1.5.67 1.5 1.5-.67 1.5-1.5 1.5zm13.5-9l1.96 2.5H17V9.5h2.5zm-1.5 9c-.83 0-1.5-.67-1.5-1.5s.67-1.5 1.5-1.5 1.5.67 1.5 1.5-.67 1.5-1.5 1.5z",
+            add: "M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z",
+            lock: "M18 8h-1V6c0-2.76-2.24-5-5-5S7 3.24 7 6v2H6c-1.1 0-2 .9-2 2v10c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V10c0-1.1-.9-2-2-2zm-6 9c-1.1 0-2-.9-2-2s.9-2 2-2 2 .9 2 2-.9 2-2 2zm3.1-9H8.9V6c0-1.71 1.39-3.1 3.1-3.1 1.71 0 3.1 1.39 3.1 3.1v2z",
+            database: "M12 3C7.58 3 4 4.79 4 7v10c0 2.21 3.59 4 8 4s8-1.79 8-4V7c0-2.21-3.58-4-8-4zm6 14c0 .5-2.13 2-6 2s-6-1.5-6-2v-2.23c1.61.78 3.72 1.23 6 1.23s4.39-.45 6-1.23V17zm0-4.55c-1.3.95-3.58 1.55-6 1.55s-4.7-.6-6-1.55V9.64c1.47.83 3.61 1.36 6 1.36s4.53-.53 6-1.36v2.81zM12 9C8.13 9 6 7.5 6 7s2.13-2 6-2 6 1.5 6 2-2.13 2-6 2z",
+            table: "M3 3v18h18V3H3zm8 16H5v-6h6v6zm0-8H5V5h6v6zm8 8h-6v-6h6v6zm0-8h-6V5h6v6z",
             content_copy: "M16 1H4c-1.1 0-2 .9-2 2v14h2V3h12V1zm3 4H8c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h11c1.1 0 2-.9 2-2V7c0-1.1-.9-2-2-2zm0 16H8V7h11v14z",
             content_paste: "M19 2h-4.18C14.4.84 13.3 0 12 0c-1.3 0-2.4.84-2.82 2H5c-1.1 0-2 .9-2 2v16c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zm-7 0c.55 0 1 .45 1 1s-.45 1-1 1-1-.45-1-1 .45-1 1-1zm7 18H5V4h2v3h10V4h2v16z",
             edit_note: "M3 10h11v2H3v-2zm0-2h11V6H3v2zm0 8h7v-2H3v2zm15.01-3.13l.71-.71c.39-.39 1.02-.39 1.41 0l.71.71c.39.39.39 1.02 0 1.41l-.71.71-2.12-2.12zm-.71.71l-5.3 5.3V21h2.12l5.3-5.3-2.12-2.12z",
@@ -1019,7 +1050,7 @@
         }
         document.querySelectorAll(".nav-item").forEach(b => b.addEventListener("click", () => showView(b.dataset.view)));
         // (différé : les variables de données sont déclarées plus bas dans ce script)
-        setTimeout(() => { if (["live", "requests", "users", "support", "messages", "dhl", "system"].includes(location.hash.slice(1))) showView(location.hash.slice(1)); }, 0);
+        setTimeout(() => { if (["live", "requests", "users", "support", "messages", "bases", "dhl", "system"].includes(location.hash.slice(1))) showView(location.hash.slice(1)); }, 0);
 
         // ══════════════════════════════════════════════════════════
         //  DONNÉES TEMPS RÉEL
@@ -1093,6 +1124,67 @@
             if (currentView === "messages") renderMessages();
             if (currentView === "support") renderTickets();
             if (currentView === "dhl") dhlOpenView();
+            if (currentView === "bases") basesLoad(false);
+        }
+
+        // Preuve de connexion Firebase envoyée au script (une base par utilisateur)
+        async function adminToken() { try { return auth.currentUser ? await auth.currentUser.getIdToken() : ""; } catch (_) { return ""; } }
+
+        // ── Bases : une base (Google Sheet) par utilisateur ───────────
+        let basesData = null, basesRequire = false;
+        async function basesLoad(force) {
+            if (basesData && !force) return basesRender();
+            const l = $("bases-list"); if (l && !basesData) l.innerHTML = `<div class="empty"><span class="ms">sync</span>Chargement…</div>`;
+            try {
+                const j = await dhlCall("DB_LIST");
+                basesData = j.bases || []; basesRequire = !!j.requireToken;
+            } catch (e) { basesData = basesData || []; showToast("Bases : " + e.message, "error"); }
+            basesRender();
+        }
+        function basesRender() {
+            const l = $("bases-list"); if (!l) return;
+            const by = {}; (basesData || []).forEach(b => { by[b.master ? ADMIN_EMAIL : b.owner] = b; });
+            const people = [ADMIN_EMAIL].concat(allUsers().filter(e => (whitelist[e] || {}).status === "approved" || by[e]))
+                .concat(Object.keys(by).filter(e => e !== ADMIN_EMAIL && !whitelist[e]));
+            const uniq = people.filter((e, i) => people.indexOf(e) === i);
+            const withBase = uniq.filter(e => by[e]).length;
+            $("bases-sub").textContent = `${withBase} base(s) sur ${uniq.length} compte(s). Une base est créée automatiquement à la 1re connexion de la personne.`;
+            $("cnt-bases").textContent = uniq.length - withBase || "";
+            $("bases-req").checked = basesRequire;
+            $("bases-req-st").textContent = basesRequire ? "Activée : sans connexion valide, le script refuse tout accès." : "Désactivée : une ancienne version de l'app (sans connexion) ouvre encore votre base.";
+            l.innerHTML = uniq.map(e => {
+                const b = by[e], adm = e === ADMIN_EMAIL;
+                const when = b && b.createdAt ? "créée le " + new Date(b.createdAt).toLocaleDateString("fr-FR", { day: "numeric", month: "short", year: "numeric" }) : "";
+                return `<div class="row">${avatar(adm ? "Moi" : nameOf(e), (presence[e] || {}).photo)}
+                    <div style="flex:1;min-width:0"><b>${adm ? "Ma base" : esc(nameOf(e))}</b>
+                        <div class="note" style="font-size:12px">${esc(e)}${adm ? " · base d'origine" : when ? " · " + esc(when) : ""}</div></div>
+                    ${b ? `<span class="tag green">Base prête</span>
+                        <button class="btn btn-text" onclick="basesOpenApp('${esc(e)}')"><span class="ms">open_in_new</span>Ouvrir dans l'app</button>
+                        <a class="btn-icon" href="${esc(b.url)}" target="_blank" rel="noopener" title="Ouvrir le Google Sheet"><span class="ms">table</span></a>`
+                        : `<span class="tag grey">Pas encore de base</span>
+                        <button class="btn btn-tonal" onclick="basesCreate('${esc(e)}', this)"><span class="ms">add</span>Créer maintenant</button>`}
+                </div>`;
+            }).join("") || emptyHTML("database", "Aucun utilisateur.");
+        }
+        async function basesCreate(email, btn) {
+            if (btn) { btn.disabled = true; btn.innerHTML = `<span class="ms">sync</span>Création… (peut prendre 30 s)`; }
+            try { await dhlCall("DB_CREATE", { email }); showToast("Base créée pour " + email); await basesLoad(true); }
+            catch (e) { showToast(e.message, "error"); if (btn) { btn.disabled = false; btn.innerHTML = `<span class="ms">add</span>Créer maintenant`; } }
+        }
+        function basesOpenApp(email) {
+            try { if (email === ADMIN_EMAIL) localStorage.removeItem("orc_as_user"); else localStorage.setItem("orc_as_user", email); } catch (_) {}
+            window.open("index.html", "_blank");
+        }
+        async function basesToggleRequire() {
+            const on = !basesRequire;
+            if (on) {
+                const ok = await dialog({ icon: "lock", tone: "blue", title: "Exiger la connexion ?",
+                    text: "À activer quand toute l'équipe a rechargé l'app (ou après « Forcer la mise à jour »). Une ancienne version de l'app, ouverte quelque part, ne pourra plus lire ni enregistrer.",
+                    okText: "Activer", okClass: "btn-fill" });
+                if (!ok) return;
+            }
+            try { const j = await dhlCall("DB_REQUIRE_TOKEN", { on }); basesRequire = !!j.requireToken; basesRender(); showToast(on ? "Connexion exigée" : "Connexion non exigée"); }
+            catch (e) { showToast(e.message, "error"); }
         }
 
         // ── Adresse Apps Script : forcer tout le monde sur le même déploiement ──
@@ -1140,7 +1232,7 @@
                 <span class="tag amber">à aligner</span></div>`).join("");
         }
         async function gasPing(url) {
-            const r = await fetch(url, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, redirect: "follow", body: JSON.stringify({ action: "DHL_MANUAL_LIST" }) });
+            const r = await fetch(url, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, redirect: "follow", body: JSON.stringify({ action: "DHL_MANUAL_LIST", idToken: await adminToken() }) });
             const j = await r.json();
             if (j.status === "ok") return "ok";
             return /sheet/i.test(j.message || "") ? "old" : "err";
@@ -1194,7 +1286,7 @@
             if (!adminGasUrl) await dhlFindGasUrl();
             if (!adminGasUrl) throw new Error("URL Apps Script introuvable : ouvrez l'app une fois avec ce compte, puis rechargez l'admin.");
             const r = await fetch(adminGasUrl, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, redirect: "follow",
-                body: JSON.stringify(Object.assign({ action }, extra || {})) });
+                body: JSON.stringify(Object.assign({ action, idToken: await adminToken(), allBases: true }, extra || {})) });
             const j = await r.json();
             if (j.status !== "ok") {
                 if (/sheet/i.test(j.message || "")) throw new Error("Apps Script n'est pas à jour : collez la dernière version de DhlMail.gs puis Deploy > Manage deployments > ✏️ > New version.");
@@ -1226,15 +1318,15 @@
             l.innerHTML = sorted.length ? sorted.map(r => {
                 const ev = (r.events || [])[0] || {};
                 return `<div class="row"><div style="flex:1;min-width:0"><b>${esc(r.awb)}</b>
-                    <div class="note" style="font-size:12px">${esc(dhlDate(r.at))}${ev.loc ? " · " + esc(ev.loc) : ""}</div></div>
+                    <div class="note" style="font-size:12px">${esc(dhlDate(r.at))}${ev.loc ? " · " + esc(ev.loc) : ""}${r.base && r.base !== ADMIN_EMAIL ? " · base de " + esc(r.base) : ""}</div></div>
                     <span class="tag ${DHL_C[r.code] || "grey"}">${esc(r.label || "—")}</span>
                     <a class="btn-icon" href="https://www.dhl.com/mg-fr/home/tracking.html?tracking-id=${encodeURIComponent(r.awb)}&submit=1" target="_blank" rel="noopener" title="Ouvrir sur DHL"><span class="ms">open_in_new</span></a></div>`;
             }).join("") : emptyHTML("local_shipping", "Aucun statut DHL pour l'instant.");
             const m = $("dhl-manual");
             m.innerHTML = dhlManual.length ? dhlManual.map(x => `<div class="row"><div style="flex:1;min-width:0">
                     <div style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(x.text.replace(/\s+/g, " ").slice(0, 120))}</div>
-                    <div class="note" style="font-size:12px">${esc(dhlDate(x.at))}${x.by ? " · " + esc(x.by) : ""}</div></div>
-                    <button class="btn-icon danger" onclick="dhlDel('${esc(x.at)}')" title="Supprimer cette saisie"><span class="ms">delete</span></button></div>`).join("")
+                    <div class="note" style="font-size:12px">${esc(dhlDate(x.at))}${x.by ? " · " + esc(x.by) : ""}${x.owner && x.owner !== ADMIN_EMAIL ? " · base de " + esc(x.owner) : ""}</div></div>
+                    <button class="btn-icon danger" onclick="dhlDel('${esc(x.at)}','${esc(x.base || "")}')" title="Supprimer cette saisie"><span class="ms">delete</span></button></div>`).join("")
                 : emptyHTML("edit_note", "Aucune saisie manuelle.");
             $("dhl-sync").textContent = dhlData.length + " AWB avec un statut" + (dhlSynced ? " · dernière lecture " + dhlDate(dhlSynced) : "");
             const c = $("cnt-dhl"); if (c) c.textContent = dhlData.filter(r => r.code === "issue").length || "";
@@ -1287,10 +1379,10 @@
             } catch (e) { res.style.color = "#c5221f"; res.textContent = e.message; }
             btn.disabled = false;
         }
-        async function dhlDel(at) {
+        async function dhlDel(at, base) {
             const ok = await dialog({ icon: "delete", tone: "red", title: "Supprimer cette saisie ?", text: "Le statut qu'elle donnait sera retiré (sauf s'il vient aussi d'un e-mail).", okText: "Supprimer", okClass: "btn-danger" });
             if (!ok) return;
-            try { const j = await dhlCall("DHL_MANUAL_DELETE", { at }); dhlData = j.data || dhlData; dhlManual = dhlManual.filter(x => x.at !== at); dhlRender(); showToast("Saisie supprimée"); }
+            try { const j = await dhlCall("DHL_MANUAL_DELETE", { at, base }); dhlData = j.data || dhlData; dhlManual = dhlManual.filter(x => x.at !== at); dhlRender(); showToast("Saisie supprimée"); }
             catch (e) { showToast(e.message, "error"); }
         }
         async function dhlScan() {
