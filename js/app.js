@@ -3911,7 +3911,7 @@ function collectAllAlerts() {
         const styleMeta = `${r.Style || "—"}${desc && desc !== r.Style ? " · " + desc : ""}${r.Color ? " · " + r.Color : ""}`;
         const supplierMeta = r.Supplier ? ` · ${r.Supplier}` : "";
         const poMeta = ` · ${poNum || poUrl ? poLabel : "⚠ PO manquant"}`;
-        const ordExtra = { layout: "ord", desc, poNum, poUrl, supplier: r.Supplier || "" };
+        const ordExtra = { layout: "ord", desc, poNum, poUrl, supplier: r.Supplier || "", readyDate: hasReadyDate ? r["Ready Date"] : "" };
         const relance = r.Supplier ? `Relancer ${r.Supplier}` : "Relancer le supplier";
 
         if (!hasReadyDate) {
@@ -4946,58 +4946,58 @@ function _renderGndFull() {
 
     const urgencyOrder = { high: 0, mid: 1, low: 2 };
 
-    // Carte Ordering : ligne 1 = CTL Style · description · couleur ; ligne 2 = trim + PO
+    // Lignes façon Google Tasks : regroupées par gravité (voir _gndGroupHtml)
+    const goto = item => item.rowIndex != null ? `onclick="navigateToRow('${item.sheet}',${item.rowIndex})"` : "";
+    const stripTags = s => String(s || "").replace(/<[^>]*>/g, "").trim();
+    const ring = item => `<span class="gt-ring gt-${(item.dotCls || "").replace("dot-", "")}"></span>`;
+    const line1 = item => {
+        const d = item.desc || _styleDescOf(item.style);
+        return `${esc(item.style)}${d && d !== item.style ? " · " + esc(d) : ""}${item.color ? " · " + esc(item.color) : ""}`;
+    };
+
+    // Ordering : ligne 1 = CTL Style · description · couleur ; ligne 2 = trim · PO · fournisseur ; à droite = date
     const renderOrd = item => {
         const po = item.poNum
-            ? (item.poUrl ? `<a class="gnd-po" href="${esc(item.poUrl)}" target="_blank" rel="noopener" onclick="event.stopPropagation()" title="Ouvrir le PO">${ICONS.clipboard || ""}PO ${esc(item.poNum)}</a>`
-                          : `<span class="gnd-po">PO ${esc(item.poNum)}</span>`)
-            : item.poUrl ? `<a class="gnd-po" href="${esc(item.poUrl)}" target="_blank" rel="noopener" onclick="event.stopPropagation()" title="Ouvrir le PO">📎 PO joint</a>`
-            : `<span class="gnd-po gnd-po-miss">⚠ PO manquant</span>`;
+            ? (item.poUrl ? `<a class="gt-po" href="${esc(item.poUrl)}" target="_blank" rel="noopener" onclick="event.stopPropagation()" title="Ouvrir le PO">PO ${esc(item.poNum)}</a>`
+                          : `<span class="gt-po">PO ${esc(item.poNum)}</span>`)
+            : item.poUrl ? `<a class="gt-po" href="${esc(item.poUrl)}" target="_blank" rel="noopener" onclick="event.stopPropagation()" title="Ouvrir le PO">PO joint</a>`
+            : `<span class="gt-po gt-po-miss">PO manquant</span>`;
+        const parts = [item.trims ? esc(item.trims) : "", po, item.supplier ? esc(item.supplier) : ""].filter(Boolean);
+        let when = "Sans date", sub = "";
+        if (item.readyDate) {
+            when = String(_fmtDate(item.readyDate) || "").replace(/\s+\d{4}$/, "");
+            const dd = _daysDiff(item.readyDate);
+            sub = dd < 0 ? `+${Math.abs(dd)} j` : dd === 0 ? "Aujourd'hui" : `dans ${dd} j`;
+        }
         return `
-    <div class="gnd-row${item.urgency === "high" ? " gnd-row-high" : item.urgency === "mid" ? " gnd-row-mid" : ""}${item.rowIndex != null ? " gnd-row-clickable" : ""}"
-         ${item.rowIndex != null ? `onclick="navigateToRow('${item.sheet}',${item.rowIndex})"` : ""}>
-        <span class="gnd-row-dot ${item.dotCls}"></span>
-        <div class="gnd-row-info">
-            <div class="gnd-ord-l1">
-                <span class="gnd-row-style">${esc(item.style)}</span>
-                ${item.desc && item.desc !== item.style ? `<span class="gnd-ord-desc">· ${esc(item.desc)}</span>` : ""}
-                ${item.color ? `<span class="gnd-row-badge gnd-badge-color"><span class="gnd-badge-color-dot"></span>${esc(item.color)}</span>` : ""}
-            </div>
-            <div class="gnd-ord-l2">
-                ${item.trims ? `<span class="gnd-row-badge gnd-badge-type">${esc(item.trims)}</span>` : ""}
-                ${po}
-            </div>
-            <span class="gnd-row-tag ${item.tagCls}" style="margin-top:8px;display:inline-flex">${item.tagLabel}</span>
-            <div class="gnd-row-action">→ ${esc(item.action)}</div>
-            <div class="gnd-row-meta">${item.meta || ""}</div>
+    <div class="gt-row${item.rowIndex != null ? " gt-click" : ""}" ${goto(item)} title="${esc(item.action)}">
+        ${ring(item)}
+        <div class="gt-main">
+            <div class="gt-l1">${line1(item)}</div>
+            <div class="gt-l2">${parts.join('<span class="gt-sep">·</span>')}</div>
         </div>
-        ${item.rowIndex != null ? `<span class="gnd-row-goto">
-            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor" width="13" height="13"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M9 5l7 7-7 7"/></svg>
-        </span>` : ""}
+        <div class="gt-when gt-w-${(item.dotCls || "").replace("dot-", "")}">
+            <span>${esc(when)}</span>${sub ? `<small>${esc(sub)}</small>` : ""}
+        </div>
     </div>`;
     };
 
-    const renderRow = item => item.layout === "ord" ? renderOrd(item) : `
-    <div class="gnd-row${item.urgency === "high" ? " gnd-row-high" : item.urgency === "mid" ? " gnd-row-mid" : ""}${item.rowIndex != null ? " gnd-row-clickable" : ""}"
-         ${item.rowIndex != null ? `onclick="navigateToRow('${item.sheet}',${item.rowIndex})"` : ""}>
-        <span class="gnd-row-dot ${item.dotCls}"></span>
-        <div class="gnd-row-info">
-            <div class="gnd-row-top">
-                <span class="gnd-row-style">${esc(item.style)}</span>
-                ${(() => { const d = item.desc || _styleDescOf(item.style); return d && d !== item.style ? `<span class="gnd-row-desc" title="Style description">${esc(d)}</span>` : ""; })()}
-                ${/* client masqué pour gagner de la place (toujours dans item.client) */ ""}
-                ${(item.sampleType || item.trims) ? `<span class="gnd-row-badge gnd-badge-type">${esc(item.sampleType || item.trims)}</span>` : ""}
-                ${item.color ? `<span class="gnd-row-badge gnd-badge-color"><span class="gnd-badge-color-dot"></span>${esc(item.color)}</span>` : ""}
-                <span class="gnd-row-tag ${item.tagCls}">${item.tagLabel}</span>
-            </div>
-            <div class="gnd-row-title">${esc(item.title)}</div>
-            <div class="gnd-row-action">→ ${esc(item.action)}</div>
-            <div class="gnd-row-meta">${item.meta || ""}</div>
+    // Autres menus : ligne 1 = style · description · couleur ; ligne 2 = type · motif ; ligne 3 = action
+    const renderGen = item => {
+        const type = item.sampleType || item.trims;
+        const reason = stripTags(item.tagLabel);
+        return `
+    <div class="gt-row${item.rowIndex != null ? " gt-click" : ""}" ${goto(item)}>
+        ${ring(item)}
+        <div class="gt-main">
+            <div class="gt-l1">${line1(item)}</div>
+            <div class="gt-l2">${[type ? esc(type) : "", esc(reason)].filter(Boolean).join('<span class="gt-sep">·</span>')}</div>
+            ${item.action ? `<div class="gt-l3">${esc(item.action)}</div>` : ""}
         </div>
-        ${item.rowIndex != null ? `<span class="gnd-row-goto">
-            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor" width="13" height="13"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M9 5l7 7-7 7"/></svg>
-        </span>` : ""}
     </div>`;
+    };
+
+    const renderRow = item => item.layout === "ord" ? renderOrd(item) : renderGen(item);
 
     // ── Vue liste : une ligne par menu, tout fermé ──
     let listHtml = `<div class="gnd-menu-list" id="gnd-menu-list">`;
@@ -5098,6 +5098,28 @@ function _renderGndFull() {
     body._gndUrgOrder = urgencyOrder;
 }
 
+// Regroupe les alertes par gravité, avec un titre de section (style Google Tasks)
+function _gndGroupHtml(items, renderRow) {
+    const groups = [
+        { cls: "dot-late",    label: "En retard",           k: "late" },
+        { cls: "dot-today",   label: "Aujourd'hui",         k: "today" },
+        { cls: "dot-risk",    label: "À surveiller",        k: "risk" },
+        { cls: "dot-approve", label: "Approval en attente", k: "approve" },
+        { cls: "dot-send",    label: "À envoyer",           k: "send" },
+        { cls: "dot-nopo",    label: "Info manquante",      k: "nopo" },
+    ];
+    const known = new Set(groups.map(g => g.cls));
+    let html = "";
+    groups.forEach(g => {
+        const list = items.filter(i => i.dotCls === g.cls);
+        if (!list.length) return;
+        html += `<div class="gt-group"><div class="gt-head gt-h-${g.k}">${g.label}<span>${list.length}</span></div>${list.map(renderRow).join("")}</div>`;
+    });
+    const rest = items.filter(i => !known.has(i.dotCls));
+    if (rest.length) html += `<div class="gt-group"><div class="gt-head">Autres<span>${rest.length}</span></div>${rest.map(renderRow).join("")}</div>`;
+    return html;
+}
+
 function gndOpenDetail(safeKey) {
     const body = document.getElementById("gnd-body");
     const all = body._gndAll;
@@ -5142,7 +5164,7 @@ function gndOpenDetail(safeKey) {
     body._gndActiveTypes = new Set();
 
     document.getElementById("gnd-detail-label").textContent = `${data.label} — ${items.length} alerte${items.length > 1 ? "s" : ""}`;
-    document.getElementById("gnd-detail-rows").innerHTML = items.map(renderRow).join("");
+    document.getElementById("gnd-detail-rows").innerHTML = _gndGroupHtml(items, renderRow);
     document.getElementById("gnd-menu-list").style.display = "none";
     document.getElementById("gnd-detail-view").style.display = "block";
     body.scrollTop = 0;
@@ -5195,7 +5217,7 @@ function gndApplyDetailFilters() {
     const emptyEl = document.getElementById("gnd-detail-empty");
     const labelEl = document.getElementById("gnd-detail-label");
 
-    if (rowsEl) rowsEl.innerHTML = filtered.map(renderRow).join("");
+    if (rowsEl) rowsEl.innerHTML = _gndGroupHtml(filtered, renderRow);
     if (emptyEl) emptyEl.style.display = filtered.length === 0 ? "flex" : "none";
     if (labelEl) {
         const suffix = filtered.length !== items.length ? ` (${filtered.length}/${items.length})` : ` — ${items.length} alerte${items.length > 1 ? "s" : ""}`;
