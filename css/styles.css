@@ -4712,6 +4712,17 @@ select.filter-select {
     color: var(--text-primary);
 }
 
+/* Description du style (alertes Sample) */
+.gnd-row-desc {
+    font-size: 0.74rem;
+    font-weight: 500;
+    color: #444746;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
 .gnd-row-client {
     font-size: 0.67rem;
     font-weight: 600;
@@ -6818,3 +6829,12 @@ td.editing-cell {
 }
 
 
+
+/* ── Alertes Ordering : style + description + couleur, puis trim + PO ── */
+.gnd-ord-l1 { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; line-height: 1.35; }
+.gnd-ord-desc { font-size: 13.5px; color: #3c4043; font-weight: 400; }
+.gnd-ord-l2 { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 6px; }
+.gnd-po { display: inline-flex; align-items: center; gap: 4px; font-size: 12.5px; font-weight: 500; color: #0b57d0; text-decoration: none; }
+.gnd-po svg { width: 13px; height: 13px; }
+a.gnd-po:hover { text-decoration: underline; }
+.gnd-po-miss { color: #c5221f; }
