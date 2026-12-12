@@ -63,8 +63,18 @@
         const tds = tr.querySelectorAll("td");
         if (!tds.length) return { key: null, priority: 100 };
 
-        const readyTxt    = iReady    !== -1 ? (tds[iReady]?.textContent || "").trim()    : "";
-        const deliveryTxt = iDelivery !== -1 ? (tds[iDelivery]?.textContent || "").trim() : "";
+        // Texte visible de la cellule : sans les <option> des listes déroulantes
+        // (sinon « Delivered » est toujours trouvé dans les choix du menu).
+        const cellText = td => {
+            if (!td) return "";
+            const badge = td.querySelector(".quick-badge");
+            if (badge) return badge.textContent || "";
+            const c = td.cloneNode(true);
+            c.querySelectorAll("select, option, datalist").forEach(x => x.remove());
+            return c.textContent || "";
+        };
+        const readyTxt    = iReady    !== -1 ? cellText(tds[iReady]).trim()    : "";
+        const deliveryTxt = iDelivery !== -1 ? cellText(tds[iDelivery]).trim() : "";
         const delivery    = deliveryTxt.toLowerCase();
 
         if (delivery.includes("delivered")) return { key: "delivered", priority: 90 };
