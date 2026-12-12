@@ -1982,10 +1982,35 @@ function renderTable() {
     ${isOrdering ? `<th style="white-space:nowrap;">🚦 Track</th>` : ""}
     <th>Actions</th></tr>`;
 
+    if (!state._loadedOnce && !rows.length) {
+        // Chargement : lignes grises animées (squelette)
+        const _n = cfg.cols.length + (isOrdering ? 2 : 1);
+        const _w = [62, 40, 78, 55, 48, 70];
+        tableBody.innerHTML = Array.from({ length: 6 }, (_, r) => `<tr class="orc-skel-row">${
+            Array.from({ length: _n }, (_, c) => `<td><span class="orc-skel" style="width:${_w[(r + c) % _w.length]}%"></span></td>`).join("")}</tr>`).join("");
+        return;
+    }
+
     if (!rows.length) {
+        // État vide façon Google : message clair + action utile
+        const _q = (document.getElementById("search-input")?.value || "").trim();
+        const _total = (state.data[state.activeSheet] || []).length;
+        const _filtered = !!_q || _total > 0;
+        const _ill = `<svg class="orc-empty-ill" width="120" height="96" viewBox="0 0 120 96" aria-hidden="true">
+            <rect x="14" y="10" width="72" height="76" rx="10" fill="#E8F0FE"/>
+            <rect x="26" y="26" width="40" height="6" rx="3" fill="#AECBFA"/><rect x="26" y="40" width="48" height="6" rx="3" fill="#D2E3FC"/><rect x="26" y="54" width="32" height="6" rx="3" fill="#D2E3FC"/>
+            ${_filtered ? `<circle cx="84" cy="62" r="16" fill="#fff" stroke="#1A73E8" stroke-width="5"/><path d="M96 74l12 12" stroke="#1A73E8" stroke-width="6" stroke-linecap="round"/>`
+                        : `<circle cx="88" cy="66" r="16" fill="#1A73E8"/><path d="M88 58v16M80 66h16" stroke="#fff" stroke-width="4" stroke-linecap="round"/>`}
+        </svg>`;
         tableBody.innerHTML = `<tr><td colspan="${cfg.cols.length + (isOrdering ? 2 : 1)}">
-            <div class="empty-state"><div class="empty-icon"><svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"/></svg></div>
-            <h3>Aucune donnée</h3><p>Ajoutez une ligne ou modifiez votre recherche.</p></div>
+            <div class="orc-empty" style="width:${Math.max(280, (tableBody.closest(".table-wrap")?.clientWidth || 900) - 2)}px">${_ill}
+                <div class="orc-empty-t">${_filtered ? "Aucune ligne ne correspond" : "Ce menu est encore vide"}</div>
+                <div class="orc-empty-s">${_filtered ? (_q ? `Rien trouvé pour « ${esc(_q)} ». Essayez un autre mot ou retirez un filtre.` : "Retirez un filtre pour revoir toutes les lignes.")
+                                                    : "Ajoutez une première ligne pour commencer le suivi."}</div>
+                ${_filtered
+                    ? (_q ? `<button type="button" class="orc-btn orc-btn-tonal" onclick="(function(){const i=document.getElementById('search-input');if(i){i.value='';i.dispatchEvent(new Event('input',{bubbles:true}));}})()">Effacer la recherche</button>` : "")
+                    : `<button type="button" class="orc-btn orc-btn-filled" onclick="openAddModal()">Ajouter une ligne</button>`}
+            </div>
         </td></tr>`;
         return;
     }
@@ -4799,11 +4824,35 @@ function navigateToRow(sheetKey, rowIndex) {
 }
 
 // ── Badge cloche dans le header ───────────────────────────────
+// Compteur d'alertes à droite de chaque menu (style Gmail)
+function _orcNavCounts(all) {
+    try {
+        document.querySelectorAll(".nav-item[data-sheet]").forEach(btn => {
+            const key = btn.dataset.sheet;
+            const n = all && all[key] ? all[key].items.length : 0;
+            const late = n && all[key].items.some(i => i.dotCls === "dot-late");
+            let c = btn.querySelector(".nav-count");
+            if (!n) { if (c) c.remove(); return; }
+            if (!c) {
+                c = document.createElement("span");
+                c.className = "nav-count";
+                const edit = btn.querySelector(".mb-nav-edit-btn");
+                btn.insertBefore(c, edit || null);
+            }
+            c.textContent = n > 99 ? "99+" : n;
+            c.classList.toggle("nav-count-late", !!late);
+            c.title = `${n} alerte${n > 1 ? "s" : ""}`;
+        });
+    } catch (_) {}
+}
+
 function updateGlobalNotifBadge() {
     const btn = document.getElementById("btn-notif-global");
     const badge = document.getElementById("notif-global-badge");
     if (!btn || !badge) return;
-    const total = Object.values(collectAllAlerts()).reduce((s, v) => s + v.items.length, 0);
+    const _all = collectAllAlerts();
+    _orcNavCounts(_all);
+    const total = Object.values(_all).reduce((s, v) => s + v.items.length, 0);
     if (total === 0) {
         btn.style.display = "none";
         btn.classList.remove("has-alerts");
