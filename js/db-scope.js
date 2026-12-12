@@ -72,12 +72,20 @@
         st.id = "db-scope-css";
         st.textContent = `
         #db-banner{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);z-index:12500;display:flex;align-items:center;gap:12px;
-            padding:8px 8px 8px 16px;border-radius:24px;background:#1f1f1f;color:#fff;font:400 14px Roboto,Arial,sans-serif;
-            box-shadow:0 4px 14px rgba(0,0,0,.28);max-width:calc(100vw - 32px);}
-        #db-banner svg{width:18px;height:18px;fill:#a8c7fa;flex-shrink:0;}
-        #db-banner b{font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:42vw;display:inline-block;vertical-align:bottom;}
-        #db-banner button{border:none;background:transparent;color:#a8c7fa;font:500 14px 'Google Sans',Roboto,Arial,sans-serif;padding:8px 12px;border-radius:18px;cursor:pointer;white-space:nowrap;}
-        #db-banner button:hover{background:rgba(168,199,250,.12);}
+            padding:8px 8px 8px 10px;border-radius:28px;background:#E8F0FE;color:#174EA6;border:1px solid #D2E3FC;font:400 13px Roboto,Arial,sans-serif;
+            box-shadow:0 1px 3px rgba(60,64,67,.15),0 4px 12px rgba(60,64,67,.12);max-width:calc(100vw - 32px);}
+        #db-banner .dbb-av{width:32px;height:32px;border-radius:50%;display:flex;align-items:center;justify-content:center;color:#fff;font:500 14px 'Google Sans',Roboto,sans-serif;flex-shrink:0;}
+        #db-banner .dbb-tx{display:flex;flex-direction:column;min-width:0;line-height:1.3;}
+        #db-banner .dbb-t1{font:500 14px 'Google Sans',Roboto,Arial,sans-serif;color:#0B57D0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:46vw;}
+        #db-banner .dbb-t2{font-size:12px;color:#3C4043;white-space:nowrap;}
+        #db-banner button{border:none;background:transparent;color:#0B57D0;font:500 14px 'Google Sans',Roboto,Arial,sans-serif;padding:8px 14px;border-radius:20px;cursor:pointer;white-space:nowrap;}
+        #db-banner button:hover{background:rgba(11,87,208,.08);}
+        #db-banner button.dbb-main{background:#0B57D0;color:#fff;}
+        #db-banner button.dbb-main:hover{background:#0A4DB8;box-shadow:0 1px 3px rgba(60,64,67,.3);}
+        [data-theme="dark"] #db-banner{background:#1F3760;border-color:#2C4A7C;color:#D3E3FD;}
+        [data-theme="dark"] #db-banner .dbb-t1{color:#A8C7FA;} [data-theme="dark"] #db-banner .dbb-t2{color:#C4C7C5;}
+        [data-theme="dark"] #db-banner button{color:#A8C7FA;} [data-theme="dark"] #db-banner button.dbb-main{background:#A8C7FA;color:#062E6F;}
+        @media (max-width:600px){#db-banner .dbb-t2{display:none;} #db-banner button[data-a="pick"]{display:none;}}
         .db-list{display:flex;flex-direction:column;border:1px solid #e3e3e3;border-radius:16px;overflow:hidden;}
         .db-row{display:flex;align-items:center;gap:12px;padding:10px 14px;border-top:1px solid #f1f3f4;cursor:pointer;}
         .db-row:first-child{border-top:none;} .db-row:hover{background:#f8fafd;} .db-row.on{background:#e8f0fe;}
@@ -115,8 +123,10 @@
             b.setAttribute("role", "status");
             document.body.appendChild(b);
         }
-        b.innerHTML = `<svg viewBox="0 0 24 24"><path d="${ICON_DB}"/></svg><span>Base de <b>${esc(as)}</b></span>
-            <button type="button" data-a="pick">Changer</button><button type="button" data-a="back">Revenir à ma base</button>`;
+        const ini = (String(as).trim()[0] || "?").toUpperCase();
+        b.innerHTML = `<span class="dbb-av" style="background:${colorOf(as)}">${esc(ini)}</span>
+            <span class="dbb-tx"><span class="dbb-t1">Vous consultez la base de ${esc(as)}</span><span class="dbb-t2">Vos modifications sont enregistrées dans sa base</span></span>
+            <button type="button" data-a="pick">Changer</button><button type="button" class="dbb-main" data-a="back">Revenir à ma base</button>`;
         b.querySelector('[data-a="back"]').onclick = () => switchTo("");
         b.querySelector('[data-a="pick"]').onclick = openPicker;
     }
