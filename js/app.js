@@ -3902,21 +3902,28 @@ function collectAllAlerts() {
         if (_isRowCompleted(r)) return;
         const hasReadyDate = !!(r["Ready Date"] && String(r["Ready Date"]).trim());
         const rdDiff = hasReadyDate ? _daysDiff(r["Ready Date"]) : null;
-        const poLabel = r.PO ? `PO ${r.PO}` : "PO manquant";
-        const styleMeta = `${r.Style || "—"}${r.Color ? " · " + r.Color : ""}${r.Trims ? " · " + r.Trims : ""}`;
+        // PO présent = numéro rempli (colonne « PO » ou « PO # ») OU fichier PO joint
+        const poNum = String(r.PO || r["PO #"] || "").trim();
+        const poUrl = String(r["PO URL"] || "").trim();
+        const poLabel = poNum ? `PO ${poNum}` : poUrl ? "PO joint" : "PO manquant";
+        const desc = String(r.Description || "").trim() || _styleDescOf(r.Style);
+        // Ligne 1 : CTL Style · description · couleur
+        const styleMeta = `${r.Style || "—"}${desc && desc !== r.Style ? " · " + desc : ""}${r.Color ? " · " + r.Color : ""}`;
         const supplierMeta = r.Supplier ? ` · ${r.Supplier}` : "";
-        const poMeta = r.PO ? ` · PO : ${r.PO}` : " · ⚠ PO manquant";
+        const poMeta = ` · ${poNum || poUrl ? poLabel : "⚠ PO manquant"}`;
+        const ordExtra = { layout: "ord", desc, poNum, poUrl, supplier: r.Supplier || "" };
+        const relance = r.Supplier ? `Relancer ${r.Supplier}` : "Relancer le supplier";
 
         if (!hasReadyDate) {
             ordItems.push({
                 dotCls: "dot-nopo", tagCls: "tag-nopo",
-                tagLabel: `${ICONS.clipboard} ${poLabel} — Ready Date manquante`,
-                title: `${styleMeta} — Ready Date non renseignée`,
-                action: `Relancer le supplier pour obtenir la Ready Date${supplierMeta}`,
+                tagLabel: `${ICONS.clipboard} Ready Date manquante`,
+                title: `${styleMeta}${r.Trims ? " · " + r.Trims : ""} — Ready Date non renseignée`,
+                action: `${relance} pour obtenir la Ready Date`,
                 style: r.Style || "—", client: r.Client || "",
                 trims: r.Trims || "", color: r.Color || "",
                 meta: `${poLabel} · Statut : ${r.Status || "—"}${supplierMeta}`,
-                urgency: "mid", sheet: "ordering", rowIndex: r._rowIndex
+                urgency: "mid", sheet: "ordering", rowIndex: r._rowIndex, ...ordExtra
             });
             return;
         }
@@ -3926,13 +3933,13 @@ function collectAllAlerts() {
             const urgency = days >= 14 ? "high" : "mid";
             ordItems.push({
                 dotCls: "dot-late", tagCls: "tag-late",
-                tagLabel: `${ICONS.alert} ${poLabel} — Ready Date dépassée ${days}j`,
-                title: `${styleMeta} — Ready Date dépassée de ${days}j, non expédié`,
-                action: `Relancer le supplier : confirmer si prêt ou délai prévu${supplierMeta}`,
+                tagLabel: `${ICONS.alert} Ready Date dépassée de ${days} j`,
+                title: `${styleMeta}${r.Trims ? " · " + r.Trims : ""} — Ready Date dépassée de ${days}j, non expédié`,
+                action: `${relance} : confirmer si prêt ou délai prévu`,
                 style: r.Style || "—", client: r.Client || "",
                 trims: r.Trims || "", color: r.Color || "",
-                meta: `Ready Date : ${_fmtDate(r["Ready Date"])}${poMeta}${supplierMeta} · Statut : ${r["Delivery Status"] || "—"}`,
-                urgency, sheet: "ordering", rowIndex: r._rowIndex
+                meta: `Ready Date : ${_fmtDate(r["Ready Date"])}${poMeta}${supplierMeta} · Livraison : ${r["Delivery Status"] || "—"}`,
+                urgency, sheet: "ordering", rowIndex: r._rowIndex, ...ordExtra
             });
             return;
         }
@@ -3944,17 +3951,17 @@ function collectAllAlerts() {
             ordItems.push({
                 dotCls: rdDiff === 0 ? "dot-today" : "dot-risk",
                 tagCls: rdDiff === 0 ? "tag-today" : "tag-risk",
-                tagLabel: `${icon} ${poLabel} — prêt ${daysTxt}`,
-                title: `${styleMeta} — prêt ${daysTxt}`,
+                tagLabel: `${icon} Prêt ${daysTxt}`,
+                title: `${styleMeta}${r.Trims ? " · " + r.Trims : ""} — prêt ${daysTxt}`,
                 action: rdDiff === 0
                     ? `Prévoir l'expédition aujourd'hui${supplierMeta}`
                     : rdDiff <= 7
-                        ? `Confirmer l'expédition imminente avec le supplier${supplierMeta}`
+                        ? `Confirmer l'expédition imminente avec ${r.Supplier || "le supplier"}`
                         : `Surveiller l'avancement — Ready Date le ${_fmtDate(r["Ready Date"])}`,
                 style: r.Style || "—", client: r.Client || "",
                 trims: r.Trims || "", color: r.Color || "",
                 meta: `Ready Date : ${_fmtDate(r["Ready Date"])}${poMeta}${supplierMeta}`,
-                urgency, sheet: "ordering", rowIndex: r._rowIndex
+                urgency, sheet: "ordering", rowIndex: r._rowIndex, ...ordExtra
             });
         }
     });
@@ -4939,7 +4946,38 @@ function _renderGndFull() {
 
     const urgencyOrder = { high: 0, mid: 1, low: 2 };
 
-    const renderRow = item => `
+    // Carte Ordering : ligne 1 = CTL Style · description · couleur ; ligne 2 = trim + PO
+    const renderOrd = item => {
+        const po = item.poNum
+            ? (item.poUrl ? `<a class="gnd-po" href="${esc(item.poUrl)}" target="_blank" rel="noopener" onclick="event.stopPropagation()" title="Ouvrir le PO">${ICONS.clipboard || ""}PO ${esc(item.poNum)}</a>`
+                          : `<span class="gnd-po">PO ${esc(item.poNum)}</span>`)
+            : item.poUrl ? `<a class="gnd-po" href="${esc(item.poUrl)}" target="_blank" rel="noopener" onclick="event.stopPropagation()" title="Ouvrir le PO">📎 PO joint</a>`
+            : `<span class="gnd-po gnd-po-miss">⚠ PO manquant</span>`;
+        return `
+    <div class="gnd-row${item.urgency === "high" ? " gnd-row-high" : item.urgency === "mid" ? " gnd-row-mid" : ""}${item.rowIndex != null ? " gnd-row-clickable" : ""}"
+         ${item.rowIndex != null ? `onclick="navigateToRow('${item.sheet}',${item.rowIndex})"` : ""}>
+        <span class="gnd-row-dot ${item.dotCls}"></span>
+        <div class="gnd-row-info">
+            <div class="gnd-ord-l1">
+                <span class="gnd-row-style">${esc(item.style)}</span>
+                ${item.desc && item.desc !== item.style ? `<span class="gnd-ord-desc">· ${esc(item.desc)}</span>` : ""}
+                ${item.color ? `<span class="gnd-row-badge gnd-badge-color"><span class="gnd-badge-color-dot"></span>${esc(item.color)}</span>` : ""}
+            </div>
+            <div class="gnd-ord-l2">
+                ${item.trims ? `<span class="gnd-row-badge gnd-badge-type">${esc(item.trims)}</span>` : ""}
+                ${po}
+            </div>
+            <span class="gnd-row-tag ${item.tagCls}" style="margin-top:8px;display:inline-flex">${item.tagLabel}</span>
+            <div class="gnd-row-action">→ ${esc(item.action)}</div>
+            <div class="gnd-row-meta">${item.meta || ""}</div>
+        </div>
+        ${item.rowIndex != null ? `<span class="gnd-row-goto">
+            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor" width="13" height="13"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M9 5l7 7-7 7"/></svg>
+        </span>` : ""}
+    </div>`;
+    };
+
+    const renderRow = item => item.layout === "ord" ? renderOrd(item) : `
     <div class="gnd-row${item.urgency === "high" ? " gnd-row-high" : item.urgency === "mid" ? " gnd-row-mid" : ""}${item.rowIndex != null ? " gnd-row-clickable" : ""}"
          ${item.rowIndex != null ? `onclick="navigateToRow('${item.sheet}',${item.rowIndex})"` : ""}>
         <span class="gnd-row-dot ${item.dotCls}"></span>
