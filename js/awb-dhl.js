@@ -140,14 +140,16 @@
     const OWNER = "mcformation1@gmail.com";
     let DHL = { map: {}, syncedAt: "" };
     try { const c = JSON.parse(localStorage.getItem(CACHE_KEY) || "null"); if (c && c.map) DHL = c; } catch (_) {}
-    const shortDate = iso => { const d = parseDate(iso); return d ? d.toLocaleDateString("fr-FR", { day: "numeric", month: "short" }) : ""; };
+    const shortDate = iso => { const d = parseDate(iso); if (!d) return "";
+        const o = { day: "numeric", month: "short" }; if (d.getFullYear() !== new Date().getFullYear()) o.year = "numeric";
+        return d.toLocaleDateString("fr-FR", o); };
     const longDate = iso => { const d = new Date(iso); return isNaN(d) ? "" : d.toLocaleDateString("fr-FR", { weekday: "short", day: "numeric", month: "short" }) + " · " + d.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" }); };
     const ago = iso => { if (!iso) return "jamais"; const m = Math.round((Date.now() - new Date(iso)) / 60000); return m < 1 ? "à l'instant" : m < 60 ? `il y a ${m} min` : m < 1440 ? `il y a ${Math.round(m / 60)} h` : `le ${shortDate(iso)}`; };
     const awbsOf = v => (String(v || "").match(/[A-Z]{0,4}\d[\dA-Z]{7,24}/gi) || []).filter(n => (n.match(/\d/g) || []).length >= 8).map(n => n.toUpperCase());
 
     const CODE_COLOR = { delivered: "#137333", out: "#007b83", transit: "#0b57d0", shipped: "#5f6368", customs: "#8430ce", issue: "#c5221f", info: "#5f6368" };
-    // Livré depuis moins de 7 jours : on montre la date ; au-delà, juste « Livré »
-    const recentDelivery = r => r.code === "delivered" && r.at && (Date.now() - new Date(r.at)) < 7 * 864e5;
+    // Livré : la date de livraison est toujours affichée, même ancienne (avec l'année si besoin)
+    const recentDelivery = r => r.code === "delivered" && !!r.at;
     function chipText(r) {
         if (r.code === "delivered") return recentDelivery(r) ? `Livré le ${shortDate(r.at)}` : "Livré";
         if (r.eta && r.code !== "issue") return `${r.label} · prévu ${shortDate(r.eta)}`;
@@ -337,7 +339,7 @@
         if (r.code === "delivered") {
             const parts = [];
             if (place) parts.push(esc(place));
-            if (days < 7) parts.push("le " + esc(shortDate(r.at)));
+            if (r.at) parts.push("le " + esc(shortDate(r.at)));
             l2 = parts.length ? `<i>${PIN}</i>${parts.join(" · ")}` : "";
         } else if (["shipped", "transit", "customs", "info"].includes(r.code) && days >= STALE_DAYS) {
             cls = " stale";
