@@ -4,7 +4,7 @@
 //
 //  • Chaque chargement complet réussi est gardé dans le navigateur
 //    (IndexedDB, une copie par base : la vôtre, ou celle d'un user
-//    que l'admin consulte).
+//    que l'admin consulte). 
 //  • À l'ouverture suivante, l'app affiche tout de suite cette copie,
 //    pendant que le serveur Google Sheets répond. Une bande en haut
 //    indique « Mise à jour des données… ».
