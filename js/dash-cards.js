@@ -189,6 +189,7 @@
         const v = view(), s = sortBy();
         b.innerHTML = `
             <div class="dbc-chips">${Object.keys(counts).length > 1 ? chips.join("") : ""}</div>
+            ${typeof window.orcImportStylesButton === "function" ? window.orcImportStylesButton() : ""}
             <label class="dbc-sort"><span>Trier</span>
                 <select aria-label="Trier les styles">
                     <option value="exfty"${s === "exfty" ? " selected" : ""}>Ex-Fty la plus proche</option>
