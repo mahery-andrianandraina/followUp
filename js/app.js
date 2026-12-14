@@ -4905,15 +4905,15 @@ function openGlobalNotifDrawer() {
         st.id = "gnd-summary-styles";
         st.textContent = `
         .gnd-menu-list { display:flex; flex-direction:column; padding:8px 10px; gap:3px; }
-        .gnd-mline { display:flex; align-items:center; gap:10px; padding:10px 12px; cursor:pointer; border-radius:10px; border:0.5px solid transparent; transition:border-color .12s,background .12s; }
-        .gnd-mline:hover { border-color:var(--color-border-secondary,#d1d5db); }
-        .gnd-mline-high { background:#FFF0F0; } .gnd-mline-high:hover { background:#FFE4E4; }
-        .gnd-mline-mid  { background:#FFFDE7; } .gnd-mline-mid:hover  { background:#FFFAC0; }
-        .gnd-mline-low  { background:var(--color-background-secondary,#f9fafb); }
-        .gnd-mline-badge { width:30px; height:30px; border-radius:8px; display:flex; align-items:center; justify-content:center; flex-shrink:0; }
-        .gnd-mline-high .gnd-mline-badge { background:#FFBCBC; }
-        .gnd-mline-mid  .gnd-mline-badge { background:#FFF176; }
-        .gnd-mline-low  .gnd-mline-badge { background:#D3D1C7; }
+        .gnd-mline { display:flex; align-items:center; gap:14px; padding:12px 14px; cursor:pointer; border-radius:12px; border:1px solid #E0E3E7; background:#fff; transition:background .12s, box-shadow .12s; }
+        .gnd-mline:hover { background:#F8F9FA; box-shadow:0 1px 2px rgba(60,64,67,.2); }
+        .gnd-mline-badge { width:36px; height:36px; border-radius:50%; display:flex; align-items:center; justify-content:center; flex-shrink:0; }
+        .gnd-mline-late    .gnd-mline-badge { background:#FCE8E6; color:#D93025; }
+        .gnd-mline-today   .gnd-mline-badge { background:#FEF7E0; color:#B06000; }
+        .gnd-mline-risk    .gnd-mline-badge { background:#FEEFE3; color:#E8710A; }
+        .gnd-mline-approve .gnd-mline-badge { background:#F3E8FD; color:#9334E6; }
+        .gnd-mline-send    .gnd-mline-badge { background:#E6F4EA; color:#188038; }
+        .gnd-mline-nopo    .gnd-mline-badge { background:#E8F0FE; color:#1A73E8; }
         .gnd-mline-body { flex:1; min-width:0; }
         .gnd-mline-name { font-size:13px; font-weight:500; color:var(--color-text-primary,#111827); margin-bottom:4px; }
         .gnd-mline-types { display:flex; flex-wrap:wrap; gap:4px; }
@@ -4928,12 +4928,12 @@ function openGlobalNotifDrawer() {
         .gnd-legend { display:flex; align-items:center; flex-wrap:wrap; gap:8px 14px; padding:10px 14px 12px; border-top:0.5px solid var(--color-border-tertiary,#e5e7eb); margin-top:2px; }
         .gnd-leg-item { display:flex; align-items:center; gap:5px; font-size:11px; color:var(--color-text-secondary,#6b7280); white-space:nowrap; }
         .gnd-leg-dot { width:8px; height:8px; border-radius:50%; flex-shrink:0; display:inline-block; }
-        .dot-late    { background:#FF6B6B !important; }
-        .dot-today   { background:#FFD600 !important; }
-        .dot-send    { background:#22C55E !important; }
-        .dot-approve { background:#3B82F6 !important; }
-        .dot-nopo    { background:#D946EF !important; }
-        .dot-risk    { background:#7C2D12 !important; }
+        .dot-late    { background:#D93025 !important; }
+        .dot-today   { background:#F9AB00 !important; }
+        .dot-send    { background:#188038 !important; }
+        .dot-approve { background:#9334E6 !important; }
+        .dot-nopo    { background:#1A73E8 !important; }
+        .dot-risk    { background:#E8710A !important; }
         .tag-late    { background:#FFF0F0; color:#C0392B; border:0.5px solid #FFBCBC; }
         .tag-today   { background:#FFFDE7; color:#827717; border:0.5px solid #FFF176; }
         .tag-send    { background:#F0FDF4; color:#166534; border:0.5px solid #86EFAC; }
@@ -5052,25 +5052,28 @@ function _renderGndFull() {
     let listHtml = `<div class="gnd-menu-list" id="gnd-menu-list">`;
     keys.forEach(k => {
         const items = [...all[k].items].sort((a, b) => (urgencyOrder[a.urgency] ?? 9) - (urgencyOrder[b.urgency] ?? 9));
-        const hasHigh = items.some(i => i.urgency === "high");
-        const hasMid = !hasHigh && items.some(i => i.urgency === "mid");
-        const barCls = hasHigh ? "gnd-mline-high" : hasMid ? "gnd-mline-mid" : "gnd-mline-low";
         const safeKey = k.replace(/[^a-zA-Z0-9_]/g, "_");
 
-        // Compter par dotCls
+        // Compter par dotCls (même ordre et mêmes couleurs que la légende et les sections)
         const dotCount = {};
         items.forEach(i => { dotCount[i.dotCls] = (dotCount[i.dotCls] || 0) + 1; });
-        const dotOrder = ["dot-late", "dot-today", "dot-approve", "dot-send", "dot-nopo", "dot-risk"];
+        const dotOrder = ["dot-late", "dot-today", "dot-risk", "dot-approve", "dot-send", "dot-nopo"];
         const typesHtml = dotOrder
             .filter(d => dotCount[d])
             .map(d => `<span class="gnd-mtype"><span class="gnd-mtype-dot ${d}"></span>${dotCount[d]}</span>`)
             .join("");
-
-        const iconSvg = hasHigh
-            ? `<svg width="14" height="14" viewBox="0 0 16 16" fill="none"><path d="M8 2L1 14h14L8 2z" stroke="#C0392B" stroke-width="1.6" stroke-linejoin="round"/><path d="M8 6v3.5M8 11v.5" stroke="#C0392B" stroke-width="1.6" stroke-linecap="round"/></svg>`
-            : hasMid
-                ? `<svg width="14" height="14" viewBox="0 0 16 16" fill="none"><circle cx="8" cy="8" r="5.5" stroke="#827717" stroke-width="1.6"/><path d="M8 5v3.5M8 10.5v.5" stroke="#827717" stroke-width="1.6" stroke-linecap="round"/></svg>`
-                : `<svg width="14" height="14" viewBox="0 0 16 16" fill="none"><circle cx="8" cy="8" r="5.5" stroke="#5F5E5A" stroke-width="1.6"/><path d="M5.5 8l2 2 3-3" stroke="#5F5E5A" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+        // Couleur de la carte = l'alerte la plus grave du menu
+        const worst = (dotOrder.find(d => dotCount[d]) || "dot-nopo").replace("dot-", "");
+        const barCls = "gnd-mline-" + worst;
+        const ICONS = {
+            late:    `<path d="M12 2L1 21h22L12 2zm1 15h-2v-2h2v2zm0-4h-2V9h2v4z"/>`,
+            today:   `<path d="M11.99 2C6.47 2 2 6.48 2 12s4.47 10 9.99 10C17.52 22 22 17.52 22 12S17.52 2 11.99 2zM12 20c-4.42 0-8-3.58-8-8s3.58-8 8-8 8 3.58 8 8-3.58 8-8 8zm.5-13H11v6l5.25 3.15.75-1.23-4.5-2.67z"/>`,
+            risk:    `<path d="M12 2L1 21h22L12 2zm1 15h-2v-2h2v2zm0-4h-2V9h2v4z"/>`,
+            approve: `<path d="M6 2v6h.01L6 8.01 10 12l-4 4 .01.01H6V22h12v-5.99h-.01L18 16l-4-4 4-3.99-.01-.01H18V2H6z"/>`,
+            send:    `<path d="M2.01 21L23 12 2.01 3 2 10l15 2-15 2z"/>`,
+            nopo:    `<path d="M11 7h2v2h-2zm0 4h2v6h-2zm1-9C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 18c-4.41 0-8-3.59-8-8s3.59-8 8-8 8 3.59 8 8-3.59 8-8 8z"/>`
+        };
+        const iconSvg = `<svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">${ICONS[worst]}</svg>`;
 
         listHtml += `
         <div class="gnd-mline ${barCls}" onclick="gndOpenDetail('${safeKey}')">
@@ -5089,10 +5092,10 @@ function _renderGndFull() {
     const legendDots = [
         { cls: "dot-late", label: "En retard" },
         { cls: "dot-today", label: "Aujourd'hui" },
+        { cls: "dot-risk", label: "À surveiller" },
         { cls: "dot-approve", label: "Approval en attente" },
         { cls: "dot-send", label: "À envoyer" },
         { cls: "dot-nopo", label: "Info manquante" },
-        { cls: "dot-risk", label: "À risque" },
     ];
     const legendItems = legendDots.map(d =>
         `<span class="gnd-leg-item">
