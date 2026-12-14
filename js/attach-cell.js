@@ -150,11 +150,14 @@
         }
     }
 
+    // Fenêtre animée Google (bulle → fenêtre), icône « lien retiré »
     async function remove(td) {
         const row = rowOf(td), key = td.dataset.key;
         if (!row) return;
+        const name = nameOf(row[key]) || "ce fichier";
         const ok = typeof window.orcConfirm === "function"
-            ? await window.orcConfirm({ title: "Retirer le fichier ?", subtitle: "Le lien sera retiré de la ligne. Le fichier reste dans Google Drive.", okText: "Retirer" })
+            ? await window.orcConfirm({ icon: "linkOff", title: "Retirer le fichier ?", subtitle: esc(name),
+                html: "Le lien sera retiré de cette ligne. Le fichier reste dans <strong>Google Drive</strong>.", okText: "Retirer", danger: true })
             : confirm("Retirer le fichier de cette ligne ?");
         if (!ok) return;
         const st = window.state, cfg = (window.SHEET_CONFIG || {})[st.activeSheet] || {};
