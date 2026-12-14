@@ -151,7 +151,7 @@
             ov.innerHTML = `
             <div id="si-box" role="dialog" aria-modal="true" aria-labelledby="si-title" style="width:min(640px,100%)">
                 <div class="si-hd"><h2 id="si-title">Ajouter des styles</h2>
-                    <p>${esc(file.name)} · <span class="si-count"></span></p></div>
+                    <p>${esc(file.name)} · <span class="si-count"></span> · <button type="button" class="si-link" data-a="help" style="padding:2px 6px">Instructions</button></p></div>
                 <div class="si-body" style="padding-bottom:16px">
                     ${tables.length > 1 ? `
                     <label class="si-lbl" for="si-sheet">Feuille</label>
@@ -227,6 +227,7 @@
             };
             $('[data-a="all"]').onclick = () => { all.forEach(r => picked.set(compact(r.data["Cust Style Ref"]), r)); drawChips(); drawSugg(); };
             $('[data-a="cancel"]').onclick = () => { close(); resolve(null); };
+            $('[data-a="help"]').onclick = () => { close(); resolve(null); window.orcImportStylesHelp(); };
             ov.addEventListener("click", e => { if (e.target === ov) { close(); resolve(null); } });
             $('[data-a="next"]').onclick = () => {
                 const client = cl.value.trim();
@@ -303,6 +304,7 @@
         .si-btn { height: 40px; padding: 0 24px; border-radius: 20px; border: none; font: 500 14px ${FONT}; cursor: pointer; }
         .si-btn-t { background: transparent; color: #0B57D0; } .si-btn-t:hover { background: rgba(11,87,208,.08); }
         .si-btn-f { background: #0B57D0; color: #fff; } .si-btn-f:hover { background: #0A4DB8; box-shadow: 0 1px 3px rgba(60,64,67,.3); }
+        .si-btn:focus { outline: none; } .si-btn:focus-visible { outline: 2px solid #0B57D0; outline-offset: 2px; }
         .si-btn[disabled] { opacity: .5; cursor: default; box-shadow: none; }
         .si-prog { height: 4px; background: #E8EAED; border-radius: 2px; overflow: hidden; margin: 0 24px; display: none; }
         .si-prog i { display: block; height: 100%; width: 0; background: #0B57D0; transition: width .2s; }
@@ -324,6 +326,18 @@
         .si-opt em { font-style: normal; font-size: 11.5px; color: #B06000; background: #FEF7E0; padding: 1px 8px; border-radius: 10px; }
         .si-opt.on, .si-opt:hover { background: #F1F3F4; }
         .si-opt.si-none { color: #5F6368; cursor: default; }
+        .si-hd .si-ico { width: 40px; height: 40px; border-radius: 50%; background: #E8F0FE; color: #0B57D0; display: flex; align-items: center; justify-content: center; margin-bottom: 12px; }
+        .si-hd .si-ico svg { width: 22px; height: 22px; fill: currentColor; }
+        .si-steps { display: flex; flex-direction: column; gap: 12px; margin: 4px 0 16px; }
+        .si-step { display: flex; gap: 14px; align-items: flex-start; font-size: 14px; color: #1F1F1F; }
+        .si-step b { font-weight: 500; }
+        .si-step .si-m { font-size: 13px; color: #444746; margin-top: 2px; line-height: 1.45; }
+        .si-num { width: 26px; height: 26px; border-radius: 50%; background: #D3E3FD; color: #041E49; font: 500 13px ${FONT}; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+        .si-info { background: #FEF7E0; color: #3C4043; border-radius: 12px; padding: 10px 14px; font-size: 12.5px; line-height: 1.5; margin-bottom: 8px; }
+        .si-info b { font-weight: 500; color: #B06000; }
+        .si-info-b { background: #E8F0FE; }
+        .si-chk { display: flex; align-items: center; gap: 10px; font-size: 13px; color: #444746; margin: 12px 0 4px; cursor: pointer; }
+        .si-chk input { width: 18px; height: 18px; accent-color: #0B57D0; cursor: pointer; }
         .dbc-import { display: inline-flex; align-items: center; gap: 8px; height: 36px; padding: 0 18px 0 14px; border: none; border-radius: 18px; background: #0B57D0; color: #fff;
             font: 500 14px ${FONT}; cursor: pointer; white-space: nowrap; }
         .dbc-import:hover { background: #0A4DB8; box-shadow: 0 1px 3px rgba(60,64,67,.3); }
@@ -466,7 +480,68 @@
     }
 
     // ── Point d'entrée ───────────────────────────────────────
-    window.orcImportStyles = async function () {
+    // ── Fenêtre d'instructions (avant de choisir le fichier) ──
+    const KEY_INTRO = "orc_import_intro_off";
+    function importableHeaders() {
+        return [...targetHeaders().values()].filter(h => !APP_COLS.has(compact(h)));
+    }
+    async function downloadTemplate() {
+        try {
+            const XLSX = await waitXLSX();
+            const heads = importableHeaders();
+            const ws = XLSX.utils.aoa_to_sheet([heads]);
+            ws["!cols"] = heads.map(h => ({ wch: Math.max(12, Math.min(28, h.length + 4)) }));
+            const wb = XLSX.utils.book_new();
+            XLSX.utils.book_append_sheet(wb, ws, "Styles");
+            XLSX.writeFile(wb, "ORCHESTRA_modele_styles.xlsx");
+        } catch (e) { toast(e.message || "Modèle indisponible.", "error"); }
+    }
+    function intro(onGo) {
+        css(); close();
+        const ov = document.createElement("div");
+        ov.id = "si-ov";
+        const step = (n, t, d) => `<div class="si-step"><span class="si-num">${n}</span><div><b>${t}</b><div class="si-m">${d}</div></div></div>`;
+        ov.innerHTML = `
+        <div id="si-box" role="dialog" aria-modal="true" aria-labelledby="si-title" style="width:min(600px,100%)">
+            <div class="si-hd">
+                <div class="si-ico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 2H6c-1.1 0-2 .9-2 2v16c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V8l-6-6zm-1 7V3.5L18.5 9H13zm-4.5 9.5L7 16l1.5-1.5L10 16l3.5-3.5L15 14l-5 5-1.5-.5z"/></svg></div>
+                <h2 id="si-title">Ajouter des styles depuis Excel</h2>
+                <p>Les styles du Dashboard viennent de votre fichier Excel des styles. Voici comment faire.</p></div>
+            <div class="si-body" style="padding-bottom:8px">
+                <div class="si-steps">
+                    ${step(1, "Préparez le fichier", "Une ligne par style, avec les mêmes colonnes que Details : Cust Style Ref, CTLStyleRef, Coll, Conf Total, Possible etd…")}
+                    ${step(2, "Choisissez le fichier", "L'app lit les feuilles visibles et prend celle qui a le plus de styles. Les feuilles masquées sont ignorées.")}
+                    ${step(3, "Tapez le client", "Il s'applique à tous les styles importés.")}
+                    ${step(4, "Choisissez les styles", "Tapez quelques lettres puis Entrée, collez une liste, ou prenez toute la feuille.")}
+                    ${step(5, "Vérifiez l'aperçu", "Nouveaux styles ajoutés. Styles déjà présents : choisissez Mettre à jour ou Ignorer.")}
+                </div>
+                <div class="si-info"><b>Colonnes jamais importées</b> (remplies par l'app, en jaune dans le fichier) : Client, PSD, Image, TP_URL, BDC_URL, SRS_Launching, Sewing_Trims, Packing_Trims, PPS_Approval, A4_Approval, PPS_Sending, Leadtime_Production, PSD_Comments.</div>
+                <div class="si-info si-info-b">Une mise à jour ne remplace que les cases remplies : une case vide dans l'Excel ne vide pas la valeur de l'app.</div>
+                <label class="si-chk"><input type="checkbox" id="si-off"> Ne plus afficher ces instructions</label>
+            </div>
+            <div class="si-ft">
+                <button type="button" class="si-btn si-btn-t" data-a="tpl" style="margin-right:auto">Télécharger un modèle</button>
+                <button type="button" class="si-btn si-btn-t" data-a="cancel">Annuler</button>
+                <button type="button" class="si-btn si-btn-f" data-a="go">Choisir le fichier</button></div>
+        </div>`;
+        document.body.appendChild(ov);
+        const done = () => { if (ov.querySelector("#si-off").checked) try { localStorage.setItem(KEY_INTRO, "1"); } catch (_) {} close(); };
+        ov.querySelector('[data-a="tpl"]').onclick = downloadTemplate;
+        ov.querySelector('[data-a="cancel"]').onclick = done;
+        ov.addEventListener("click", e => { if (e.target === ov) close(); });
+        const onKey = e => { if (e.key === "Escape") { close(); document.removeEventListener("keydown", onKey); } };
+        document.addEventListener("keydown", onKey);
+        ov.querySelector('[data-a="go"]').onclick = () => { done(); document.removeEventListener("keydown", onKey); onGo(); };
+        setTimeout(() => ov.querySelector('[data-a="go"]').focus(), 50);
+    }
+    window.orcImportStylesHelp = () => intro(start);
+
+    window.orcImportStyles = function () {
+        let off = false;
+        try { off = localStorage.getItem(KEY_INTRO) === "1"; } catch (_) {}
+        if (off) start(); else intro(start);
+    };
+    async function start() {
         const file = await pickFile();
         if (!file) return;
         try {
