@@ -11,7 +11,7 @@
 //   orcDialog({ id, icon, title, subtitle, subtitleId, body, width,
 //               actions:[{ id, label, kind:"fill"|"tonal"|"text", icon, onClick(ctx) }],
 //               onOpen(ctx), onClose(), dismissable })  → ctx { root, box, close() }
-//   orcConfirm({ icon, title, html, okText, cancelText }) → Promise<boolean>
+//   orcConfirm({ icon, title, html, okText, cancelText, danger }) → Promise<boolean>
 //   ORC_ICONS : quelques icônes Material (chemins SVG)
 //
 //  Les anciennes fenêtres de l'app (.modal-overlay > .modal) reçoivent
@@ -35,7 +35,11 @@
         close:    "M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z",
         arrow:    "M12 4l-1.41 1.41L16.17 11H4v2h12.17l-5.58 5.59L12 20l8-8z",
         add:      "M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z",
-        warning:  "M1 21h22L12 2 1 21zm12-3h-2v-2h2v2zm0-4h-2v-4h2v4z"
+        warning:  "M1 21h22L12 2 1 21zm12-3h-2v-2h2v2zm0-4h-2v-4h2v4z",
+        trash:    "M6 19c0 1.1.9 2 2 2h8c1.1 0 2-.9 2-2V7H6v12zM19 4h-3.5l-1-1h-5l-1 1H5v2h14V4z",
+        copy:     "M16 1H4c-1.1 0-2 .9-2 2v14h2V3h12V1zm3 4H8c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h11c1.1 0 2-.9 2-2V7c0-1.1-.9-2-2-2zm0 16H8V7h11v14z",
+        linkOff:  "M17 7h-4v2h4c1.65 0 3 1.35 3 3 0 1.43-1 2.63-2.34 2.93l1.46 1.46C20.88 15.61 22 13.95 22 12c0-2.76-2.24-5-5-5zm-1 4h-2.19l2 2H16v-2zM2 4.27l3.11 3.11A4.991 4.991 0 002 12c0 2.76 2.24 5 5 5h4v-2H7c-1.65 0-3-1.35-3-3 0-1.59 1.24-2.89 2.81-2.98l2.07 2.07H8v2h2.73L13 15.36V17h1.64l4.01 4L20 19.73 3.27 3 2 4.27z",
+        addCircle:"M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm5 11h-4v4h-2v-4H7v-2h4V7h2v4h4v2z"
     };
     window.ORC_ICONS = ICONS;
 
@@ -125,6 +129,7 @@
         .od-btn.fill{background:#0b57d0;color:#fff;} .od-btn.fill:hover{box-shadow:0 1px 3px rgba(60,64,67,.3),0 4px 8px 3px rgba(60,64,67,.15);}
         .od-btn.tonal{background:#d3e3fd;color:#041e49;} .od-btn.tonal:hover{box-shadow:0 1px 3px rgba(60,64,67,.3);}
         .od-btn.text{background:none;color:#0b57d0;padding:0 14px;} .od-btn.text:hover{background:rgba(11,87,208,.08);}
+        .od-btn.danger{background:#b3261e;color:#fff;} .od-btn.danger:hover{box-shadow:0 1px 3px rgba(60,64,67,.3),0 4px 8px 3px rgba(60,64,67,.15);}
         .od-btn:disabled{opacity:.45;cursor:default;box-shadow:none!important;}
         .od-spin{width:16px;height:16px;border-radius:50%;border:2px solid rgba(255,255,255,.4);border-top-color:#fff;animation:odRot .7s linear infinite;}
         .od-btn.tonal .od-spin,.od-btn.text .od-spin{border-color:rgba(11,87,208,.25);border-top-color:#0b57d0;}
@@ -250,7 +255,7 @@
                 onClose: () => fin(false),
                 actions: [
                     { label: o.cancelText || "Annuler", kind: "text", onClick: ctx => ctx.close() },
-                    { label: o.okText || "Continuer", kind: "fill", icon: o.okIcon || "arrow", onClick: ctx => { fin(true); ctx.close(); } }
+                    { label: o.okText || "Continuer", kind: o.danger ? "danger" : "fill", icon: o.okIcon || (o.danger ? "" : "arrow"), onClick: ctx => { fin(true); ctx.close(); } }
                 ]
             });
         });
