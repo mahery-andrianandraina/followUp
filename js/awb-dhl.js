@@ -30,6 +30,17 @@
         return out;
     }
     const noteKeyOf = row => Object.keys(row || {}).find(k => NOTE_COL.test(k));
+    // Colonnes qui contiennent un numéro de suivi (dans n'importe quel menu, menus perso compris)
+    const TRACK_COL = /^\s*awb\b|tracking|waybill|\blta\b|\bdhl\b|\btnt\b|n[°o]\s*de\s*suivi/i;
+    const isTrackCol = k => TRACK_COL.test(String(k || "")) && !NOTE_COL.test(String(k || "")) && String(k).charAt(0) !== "_";
+    function trackColsOf(sheet) {
+        const cfg = (window.SHEET_CONFIG || {})[sheet];
+        const keys = new Set();
+        ((cfg && cfg.cols) || []).forEach(c => { if (isTrackCol(c.key)) keys.add(c.key); });
+        (((window.state && window.state.data) || {})[sheet] || []).slice(0, 30).forEach(r => Object.keys(r).forEach(k => { if (isTrackCol(k)) keys.add(k); }));
+        return [...keys];
+    }
+    const hasTracking = sheet => SHEETS.includes(sheet) || trackColsOf(sheet).length > 0;
     // Délais DHL Express habituels depuis Madagascar (jours ouvrés) — estimation
     const TRANSIT = { MAURITIUS: 2, HEADQUARTERS: 4, ARRAS: 4 };
     const TRANSIT_DEFAULT = 4;
@@ -289,8 +300,14 @@
         const data = (window.state && window.state.data) || {};
         const cfg = window.SHEET_CONFIG || {};
         const out = [], seen = {};
-        const awbList = (sh, r) => NOTE_SHEETS.includes(sh) ? awbsInNote(r[noteKeyOf(r)]) : awbsOf(r.AWB);
-        SHEETS.concat(NOTE_SHEETS).forEach(sh => (data[sh] || []).forEach(r => awbList(sh, r).forEach(awb => {
+        const sheets = Object.keys(data).filter(sh => Array.isArray(data[sh]) && data[sh].length && sh !== "preShipment" && (NOTE_SHEETS.includes(sh) || hasTracking(sh)));
+        const colsBy = {}; sheets.forEach(sh => { colsBy[sh] = trackColsOf(sh); });
+        const awbList = (sh, r) => {
+            const out = NOTE_SHEETS.includes(sh) ? awbsInNote(r[noteKeyOf(r)]) : [];
+            colsBy[sh].forEach(k => awbsOf(r[k]).forEach(n => { if (!out.includes(n)) out.push(n); }));
+            return out;
+        };
+        sheets.forEach(sh => (data[sh] || []).forEach(r => awbList(sh, r).forEach(awb => {
             const style = r["Style"] || r["Cust Style Ref"] || r["CTLStyleRef"] || "";
             const key = awb;
             if (seen[key]) { if (style && !seen[key].styles.includes(style)) seen[key].styles.push(style); return; }
@@ -407,7 +424,7 @@
 
     function enhance() {
         const st = window.state;
-        const onSheet = !!(st && st.activeView === "sheet" && (SHEETS.includes(st.activeSheet) || NOTE_SHEETS.includes(st.activeSheet)));
+        const onSheet = !!(st && st.activeView === "sheet" && (NOTE_SHEETS.includes(st.activeSheet) || hasTracking(st.activeSheet)));
         scanButton(onSheet);
         if (!onSheet) return;
         const rows = (st.data && st.data[st.activeSheet]) || [];
@@ -430,11 +447,12 @@
             });
             return;
         }
-        document.querySelectorAll('#table-body td[data-key="AWB"]').forEach(td => {
-            if (td.dataset.awbDone) return;
+        const tcols = new Set(trackColsOf(st.activeSheet));
+        document.querySelectorAll('#table-body td[data-key]').forEach(td => {
+            if (td.dataset.awbDone || !tcols.has(td.dataset.key)) return;
             const ri = +td.dataset.rowIndex;
             const row = rows.find(r => r._rowIndex === ri);
-            const val = row ? String(row["AWB"] || "").trim() : td.textContent.trim();
+            const val = row ? String(row[td.dataset.key] || "").trim() : td.textContent.trim();
             if (!val) return;
             td.dataset.awbDone = "1";
             const inner = td.firstElementChild && td.children.length === 1 && !td.firstElementChild.matches("a") ? td.firstElementChild : td;
