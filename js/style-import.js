@@ -92,11 +92,15 @@
         const wb = XLSX.read(buf, { type: "array", cellDates: true, cellStyles: true });
         const targets = targetHeaders();
         const isYellow = c => { const rgb = String(c && c.s && (c.s.fgColor && c.s.fgColor.rgb || c.s.bgColor && c.s.bgColor.rgb) || "").toUpperCase(); return /^(FF)?FFFF00$/.test(rgb); };
-        // On cherche la feuille et la ligne d'en-tête contenant « Cust Style Ref »
-        for (const name of wb.SheetNames) {
+        // Toutes les feuilles avec une colonne « Cust Style Ref » (les feuilles masquées sont ignorées)
+        const meta = (wb.Workbook && wb.Workbook.Sheets) || [];
+        const tables = [];
+        wb.SheetNames.forEach((name, si) => {
+            const hidden = !!(meta[si] && meta[si].Hidden);
             const ws = wb.Sheets[name];
+            if (!ws || !ws["!ref"]) return;
             const aoa = XLSX.utils.sheet_to_json(ws, { header: 1, raw: true, defval: null, blankrows: true });
-            const range = XLSX.utils.decode_range(ws["!ref"] || "A1");
+            const range = XLSX.utils.decode_range(ws["!ref"]);
             for (let h = 0; h < Math.min(aoa.length, 20); h++) {
                 const head = (aoa[h] || []).map(x => String(x == null ? "" : x));
                 if (!head.some(x => norm(x) === "cust style ref")) continue;
@@ -113,32 +117,46 @@
                     const line = aoa[r] || [];
                     const o = {};
                     map.forEach((t, i) => { if (!t) return; const v = cellValue(line[i]); if (v !== "") o[t] = v; });
-                    if (o["Cust Style Ref"]) rows.push({ line: r + 1, data: o });
+                    const st = String(o["Cust Style Ref"] || "");
+                    if (st && !/^\(vide\)$|^\(blank\)$/i.test(st)) rows.push({ line: r + 1, data: o });
                 }
-                return { sheet: name, rows, unknown, appCols, known: map.filter(Boolean).length };
+                if (rows.length) tables.push({ sheet: name, hidden, rows, unknown, appCols, known: map.filter(Boolean).length });
+                break;
             }
-        }
-        throw new Error("Colonne « Cust Style Ref » introuvable dans le fichier.");
+        });
+        const visible = tables.filter(t => !t.hidden);
+        const list = (visible.length ? visible : tables).sort((a, b) => b.rows.length - a.rows.length);
+        if (list.length) return list;
+        throw new Error("Aucune feuille avec une colonne « Cust Style Ref » et des styles.");
     }
 
     // ── Étape 1 : client + styles à importer ─────────────────
-    function chooseStep(file, parsed) {
+    function chooseStep(file, tables) {
+        let parsed = tables[0];
         css(); close();
         return new Promise(resolve => {
             const clients = [...new Set((window.state?.data?.details || []).map(r => r.Client).filter(Boolean))].sort();
             const inApp = new Set((window.state?.data?.details || []).map(r => compact(r["Cust Style Ref"])));
             // Liste des styles du fichier (dernière ligne gardée en cas de doublon)
-            const byKey = new Map();
-            parsed.rows.forEach(r => byKey.set(compact(r.data["Cust Style Ref"]), r));
-            const all = [...byKey.values()];
+            let byKey = new Map(), all = [];
+            const load = t => {
+                parsed = t; byKey = new Map();
+                t.rows.forEach(r => byKey.set(compact(r.data["Cust Style Ref"]), r));
+                all = [...byKey.values()];
+            };
+            load(parsed);
             const picked = new Map(); // clé → ligne
             const ov = document.createElement("div");
             ov.id = "si-ov";
             ov.innerHTML = `
             <div id="si-box" role="dialog" aria-modal="true" aria-labelledby="si-title" style="width:min(640px,100%)">
                 <div class="si-hd"><h2 id="si-title">Ajouter des styles</h2>
-                    <p>${esc(file.name)} · ${all.length} style${all.length > 1 ? "s" : ""} dans le fichier</p></div>
+                    <p>${esc(file.name)} · <span class="si-count"></span></p></div>
                 <div class="si-body" style="padding-bottom:16px">
+                    ${tables.length > 1 ? `
+                    <label class="si-lbl" for="si-sheet">Feuille</label>
+                    <select id="si-sheet" class="si-in">${tables.map((t, i) => `<option value="${i}">${esc(t.sheet)} · ${t.rows.length} ligne${t.rows.length > 1 ? "s" : ""}</option>`).join("")}</select>
+                    <div class="si-help" style="margin-bottom:14px">La feuille avec le plus de styles est choisie d'office.</div>` : ""}
                     <label class="si-lbl" for="si-client">Client</label>
                     <input id="si-client" class="si-in" list="si-clients" placeholder="ORCHESTRA" autocomplete="off">
                     <datalist id="si-clients">${clients.map(c => `<option value="${esc(c)}">`).join("")}</datalist>
@@ -150,7 +168,7 @@
                         <input id="si-q" class="si-in si-in-flat" placeholder="Tapez un style, un CTL ref ou un thème…" autocomplete="off">
                     </div>
                     <div class="si-help">Entrée pour ajouter · vous pouvez coller plusieurs styles (un par ligne ou séparés par des virgules).
-                        <button type="button" class="si-link" data-a="all">Tout le fichier (${all.length})</button></div>
+                        <button type="button" class="si-link" data-a="all">Toute la feuille</button></div>
                     <div class="si-sugg" role="listbox"></div>
                 </div>
                 <div class="si-ft"><span class="si-msg"></span>
@@ -161,6 +179,12 @@
             const $ = q => ov.querySelector(q);
             const qIn = $("#si-q"), sugg = $(".si-sugg"), chips = $(".si-chips"), msg = $(".si-msg"), cl = $("#si-client");
             if (clients.length === 1) cl.value = clients[0];
+            const drawCount = () => {
+                $(".si-count").textContent = `${all.length} style${all.length > 1 ? "s" : ""} dans « ${parsed.sheet} »`;
+                $('[data-a="all"]').textContent = `Toute la feuille (${all.length})`;
+            };
+            const sheetSel = $("#si-sheet");
+            if (sheetSel) sheetSel.onchange = () => { load(tables[+sheetSel.value]); picked.clear(); qIn.value = ""; drawChips(); drawSugg(); drawCount(); };
             setTimeout(() => (cl.value ? qIn : cl).focus(), 50);
 
             const label = r => [r.data.CTLStyleRef, r.data.Theme].filter(Boolean).join(" · ");
@@ -208,9 +232,9 @@
                 const client = cl.value.trim();
                 if (!client) { msg.textContent = "Tapez le client."; cl.focus(); return; }
                 if (!picked.size) { msg.textContent = "Choisissez au moins un style."; qIn.focus(); return; }
-                resolve({ client, rows: [...picked.values()] });
+                resolve({ client, rows: [...picked.values()], table: parsed });
             };
-            drawChips();
+            drawChips(); drawCount();
         });
     }
 
@@ -446,11 +470,10 @@
         const file = await pickFile();
         if (!file) return;
         try {
-            const parsed = await readFile(file);
-            if (!parsed.rows.length) { toast("Aucune ligne de style dans le fichier.", "warning"); return; }
-            const pick = await chooseStep(file, parsed);
+            const tables = await readFile(file);
+            const pick = await chooseStep(file, tables);
             if (!pick) return;
-            const sub = Object.assign({}, parsed, { rows: pick.rows, client: pick.client });
+            const sub = Object.assign({}, pick.table, { rows: pick.rows, client: pick.client });
             preview(file, sub, analyse(sub, pick.client));
         } catch (e) {
             toast(e.message || "Fichier illisible.", "error", 6000);
