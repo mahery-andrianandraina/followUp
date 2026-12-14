@@ -466,6 +466,7 @@
     window.orcDhlStatus = awb => DHL.map[String(awb || "").toUpperCase()] || null;
     window.orcDhlOpen = openDetail;
     window.orcDhlRefresh = () => gas("GET_DHL_REFRESH", { force: true });
+    window.orcDhlReload = load;
     window.orcDhlScanAll = () => openScan(true);
 
     // Chargement du statut quand l'app est prête, puis toutes les 20 min
