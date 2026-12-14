@@ -65,7 +65,7 @@
           run: () => openGuide() }
     ];
     // Guide d'utilisation (PDF dans assets/) : s'ouvre dans un nouvel onglet, téléchargeable
-    const GUIDE_URL = "assets/guide-orchestra.pdf?v=20261203";
+    const GUIDE_URL = "assets/guide-orchestra.pdf?v=20261214";
     function openGuide() { window.open(GUIDE_URL, "_blank", "noopener"); }
     window.openOrchestraGuide = openGuide;
     const DEFAULT_FAV = ["psd", "rep", "chat", "bot", "todo", "tp"];
