@@ -147,6 +147,8 @@
             state = "done"; paint();
             // Les données (et un éventuel nouveau menu) sont rechargées
             try { if (typeof window.fetchAllData === "function") window.fetchAllData(); } catch (_) {}
+            // Statuts DHL des AWB copiés (repris par le serveur depuis la base d'origine)
+            try { if (typeof window.orcDhlReload === "function") setTimeout(window.orcDhlReload, 1500); } catch (_) {}
         }
         async function refuse() {
             try { await firebase.firestore().collection("transfers").doc(t.id).update({ status: "refused", respondedAt: Date.now() }); }
@@ -191,6 +193,12 @@
         const email = me();
         if (!email || typeof firebase === "undefined" || !firebase.firestore) return;
         started = true;
+        listen(email);
+        console.log("[ORCHESTRA] Réception des transferts ✓");
+    }
+    // Écoute des demandes ; si Firestore refuse (règles pas encore publiées, réseau…),
+    // on réessaie toutes les 30 s au lieu d'abandonner.
+    function listen(email) {
         firebase.firestore().collection("transfers").where("to", "==", email).where("status", "==", "pending")
             .onSnapshot(snap => {
                 snap.docs.map(d => Object.assign({ id: d.id }, d.data()))
@@ -198,8 +206,7 @@
                     .sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0))
                     .forEach(t => { if (!handled.has(t.id) && !queue.some(q => q.id === t.id)) queue.push(t); });
                 next();
-            }, e => console.warn("[Transfert] écoute :", e.code || e));
-        console.log("[ORCHESTRA] Réception des transferts ✓");
+            }, e => { console.warn("[Transfert] écoute :", e.code || e, "— nouvel essai dans 30 s"); setTimeout(() => listen(email), 30000); });
     }
     const waitUser = setInterval(() => { if (me()) { clearInterval(waitUser); start(); } }, 1000);
     setTimeout(() => clearInterval(waitUser), 10 * 60 * 1000);
