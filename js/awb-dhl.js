@@ -247,6 +247,7 @@
         document.querySelectorAll('#table-body td[data-awb-done]').forEach(td => delete td.dataset.awbDone);
         enhance();
         autoDeliver().catch(e => console.info("[AWB]", e.message));
+        try { if (typeof window.updateGlobalNotifBadge === "function") window.updateGlobalNotifBadge(); } catch (_) {}
     }
 
     // ── Fenêtre de détail ──────────────────────────────────────
@@ -481,6 +482,12 @@
     window.awbDoTrack = function (btn, awb) { if (awb) window.open(DHL_URL(awb), "_blank", "noopener"); };
     window.orcAwbUrl = DHL_URL;
     window.orcAwbLinkify = linkify;
+    // Tous les AWB d'une ligne (colonnes de suivi du menu + Remarks pour Ordering)
+    window.orcRowAwbs = (sheet, row) => {
+        const out = NOTE_SHEETS.includes(sheet) ? awbsInNote(row && row[noteKeyOf(row)]) : [];
+        trackColsOf(sheet).forEach(k => awbsOf(row && row[k]).forEach(n => { if (!out.includes(n)) out.push(n); }));
+        return out;
+    };
     window.orcDhlStatus = awb => DHL.map[String(awb || "").toUpperCase()] || null;
     window.orcDhlOpen = openDetail;
     window.orcDhlRefresh = () => gas("GET_DHL_REFRESH", { force: true });
