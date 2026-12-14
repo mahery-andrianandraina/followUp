@@ -30,6 +30,7 @@
         answered: { label: "Répondu",               cls: "blue" },
         closed:   { label: "Résolu",                cls: "green" }
     };
+    const HEADSET = "M12 1c-4.97 0-9 4.03-9 9v7c0 1.66 1.34 3 3 3h3v-8H5v-2c0-3.87 3.13-7 7-7s7 3.13 7 7v2h-4v8h4v1h-7v2h6c1.66 0 3-1.34 3-3V10c0-4.97-4.03-9-9-9z";
     const SPARK = "M12 0C12 6.6 17.4 12 24 12C17.4 12 12 17.4 12 24C12 17.4 6.6 12 0 12C6.6 12 12 6.6 12 0Z";
 
     let db = null, me = null, tickets = [], started = false;
@@ -153,7 +154,32 @@
         .sp-send{width:40px;height:40px;border-radius:50%;border:none;background:#0b57d0;color:#fff;cursor:pointer;display:flex;align-items:center;justify-content:center;font-size:19px;flex-shrink:0;}
         .sp-send:disabled{background:#c4c7c5;cursor:default;}
         .sp-hint{font-size:11px;color:#80868b;margin:6px 0 0 16px;}
-        @media (prefers-reduced-motion:reduce){.sp-box,.sp-box::after,.sp-msg{animation:none!important;transition:none!important}}`;
+        /* Ouverture : bulle aux 4 couleurs Google avec l'icône → fenêtre (même effet que les autres fenêtres) */
+        .sp-box.sp-anim{width:72px;height:72px;border-radius:36px;max-height:none;transform:scale(0);opacity:0;
+            transition:width .55s cubic-bezier(.3,1.25,.5,1),height .55s cubic-bezier(.3,1.25,.5,1),border-radius .5s,transform .25s,opacity .25s;}
+        .sp-ov.show .sp-box.sp-anim{transform:scale(0);opacity:0;}
+        .sp-ov.show .sp-box.sp-anim.pop{animation:spPop .45s cubic-bezier(.2,1.6,.4,1) forwards;}
+        .sp-ov.show .sp-box.sp-anim.open{transform:none;opacity:1;}
+        .sp-ov.out .sp-box.sp-anim{transform:scale(.92);opacity:0;}
+        @keyframes spPop{0%{transform:scale(0) rotate(-30deg);opacity:0}100%{transform:none;opacity:1}}
+        .sp-bg{position:absolute;left:50%;top:36px;width:160px;height:160px;margin:-80px 0 0 -80px;z-index:-1;border-radius:50%;
+            background:conic-gradient(#4285F4,#EA4335,#FBBC05,#34A853,#4285F4);filter:blur(6px);animation:spRot 1.4s linear infinite;transition:opacity .35s;}
+        @keyframes spRot{to{transform:rotate(360deg)}}
+        .sp-box.open .sp-bg{opacity:0;animation:none;}
+        .sp-spark{position:absolute;left:18px;top:18px;width:36px;height:36px;transition:opacity .25s,transform .3s;z-index:2;}
+        .sp-spark svg{width:100%;height:100%;fill:#fff;filter:drop-shadow(0 1px 2px rgba(0,0,0,.2));animation:spBob 1s ease-in-out infinite;}
+        @keyframes spBob{50%{transform:translateY(-3px) rotate(-8deg)}}
+        .sp-box.open .sp-spark{opacity:0;transform:scale(.3);pointer-events:none;}
+        .sp-box.sp-anim .sp-wash{opacity:0;transition:opacity .5s .15s;} .sp-box.sp-anim.open .sp-wash{opacity:1;}
+        .sp-box.sp-anim::after{opacity:0;transition:opacity .5s .2s;} .sp-box.sp-anim.open::after{opacity:1;}
+        .sp-wrap{width:min(560px,calc(100vw - 32px));max-height:min(720px,calc(100vh - 32px));display:flex;flex-direction:column;min-height:0;opacity:0;transition:opacity .2s .15s;}
+        .sp-box.sp-anim .sp-wrap{flex-shrink:0;}
+        .sp-box.open .sp-wrap{opacity:1;}
+        .sp-box.open .sp-wrap > *{animation:spLine .4s cubic-bezier(.2,.9,.3,1) both;}
+        .sp-box.open .sp-wrap > *:nth-child(1){animation-delay:.05s} .sp-box.open .sp-wrap > *:nth-child(2){animation-delay:.12s}
+        .sp-box.open .sp-wrap > *:nth-child(3){animation-delay:.19s} .sp-box.open .sp-wrap > *:nth-child(n+4){animation-delay:.26s}
+        @keyframes spLine{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+        @media (prefers-reduced-motion:reduce){.sp-box,.sp-box::after,.sp-msg,.sp-wrap > *,.sp-bg,.sp-spark svg{animation:none!important;transition:none!important}}`;
         document.head.appendChild(st);
     }
 
@@ -163,10 +189,34 @@
         const ov = document.createElement("div");
         ov.className = "sp-ov";
         ov.setAttribute("role", "dialog"); ov.setAttribute("aria-modal", "true");
-        ov.innerHTML = `<div class="sp-box"><div class="sp-wash"></div>${html}</div>`;
+        const reduce = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+        ov.innerHTML = `<div class="sp-box${reduce ? "" : " sp-anim"}"><div class="sp-bg"></div><div class="sp-wash"></div>
+            <div class="sp-spark"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${HEADSET}"/></svg></div>
+            <div class="sp-wrap">${html}</div></div>`;
         document.body.appendChild(ov);
-        requestAnimationFrame(() => ov.classList.add("show"));
+        const box = ov.querySelector(".sp-box"), inner = ov.querySelector(".sp-wrap");
         let closed = false;
+        if (reduce) {
+            box.classList.add("open");
+            requestAnimationFrame(() => ov.classList.add("show"));
+        } else {
+            // Bulle → fenêtre
+            requestAnimationFrame(() => { ov.classList.add("show"); box.classList.add("pop"); });
+            setTimeout(() => {
+                if (closed) return;
+                box.classList.remove("pop"); box.classList.add("open");
+                box.style.width = inner.offsetWidth + "px";
+                box.style.height = inner.offsetHeight + "px";
+                box.style.borderRadius = "28px";
+                setTimeout(() => {
+                    if (closed) return;
+                    box.style.height = "auto"; box.style.width = "";
+                    box.classList.remove("sp-anim");
+                    box.style.transform = "none"; box.style.opacity = "1";
+                    const f = ov.querySelector("[autofocus]"); f && f.focus({ preventScroll: true });
+                }, 600);
+            }, 700);
+        }
         const close = () => {
             if (closed) return; closed = true;
             document.removeEventListener("keydown", key);
