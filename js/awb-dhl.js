@@ -184,10 +184,58 @@
         refresh();
         return DHL;
     }
+    // ── Ordering : AWB livré → Delivery Status « Delivered » automatiquement ──
+    // Règle : la ligne a au moins un AWB (dans Remarks / Comments ou colonne AWB),
+    // TOUS ses AWB sont « Livré » chez DHL, la commande n'est pas annulée et
+    // Delivery Status n'est pas déjà « Delivered ».
+    const _autoDone = new Set();
+    async function autoDeliver() {
+        const st = window.state;
+        const rows = st && st.data && st.data.ordering;
+        if (!rows || !rows.length || !Object.keys(DHL.map).length) return;
+        if (typeof window.orcRole === "function" && window.orcRole() === "viewer") return;
+        const send = window.sendRequest || (typeof sendRequest === "function" ? sendRequest : null);
+        if (!send) return;
+        const todo = rows.filter(r => {
+            if (/deliver/i.test(r["Delivery Status"] || "") || /cancel/i.test(r.Status || "")) return false;
+            const list = awbsInNote(r[noteKeyOf(r)]).concat(r.AWB ? awbsOf(r.AWB) : []).filter((x, i, a) => a.indexOf(x) === i);
+            if (!list.length) return false;
+            if (!list.every(a => (DHL.map[a] || {}).code === "delivered")) return false;
+            const key = r._rowIndex + "|" + list.join(",");
+            if (_autoDone.has(key)) return false;
+            _autoDone.add(key);
+            r._autoAwbs = list;
+            return true;
+        });
+        if (!todo.length) return;
+        const ok = [];
+        for (const r of todo) {
+            const before = r["Delivery Status"];
+            try {
+                await send("UPDATE", { data: { "Delivery Status": "Delivered" }, rowIndex: r._rowIndex }, "ordering");
+                r["Delivery Status"] = "Delivered";
+                ok.push(r);
+            } catch (e) {
+                r["Delivery Status"] = before;
+                console.info("[AWB] passage auto en Delivered impossible :", e.message);
+            }
+            delete r._autoAwbs;
+        }
+        if (!ok.length) return;
+        try { if (typeof window.applyFilters === "function") window.applyFilters(); } catch (_) {}
+        try { if (st.activeView === "sheet" && st.activeSheet === "ordering" && typeof window.renderTable === "function") window.renderTable(); } catch (_) {}
+        try { if (typeof window.updateGlobalNotifBadge === "function") window.updateGlobalNotifBadge(); } catch (_) {}
+        const names = ok.map(r => [r.Style, r.Trims].filter(Boolean).join(" · ")).slice(0, 3).join(", ");
+        if (typeof window.showToast === "function")
+            window.showToast(`Ordering : ${ok.length} ligne${ok.length > 1 ? "s" : ""} passée${ok.length > 1 ? "s" : ""} en Delivered (AWB livré chez DHL) — ${names}${ok.length > 3 ? "…" : ""}`, "success", 7000);
+    }
+    window.orcAwbAutoDeliver = autoDeliver;
+
     function load() { gas("GET_DHL_STATUS").catch(e => console.info("[AWB] statut DHL indisponible :", e.message)); }
     function refresh() {
         document.querySelectorAll('#table-body td[data-awb-done]').forEach(td => delete td.dataset.awbDone);
         enhance();
+        autoDeliver().catch(e => console.info("[AWB]", e.message));
     }
 
     // ── Fenêtre de détail ──────────────────────────────────────
@@ -430,7 +478,7 @@
     function hook() {
         if (typeof window.renderTable !== "function" || window.renderTable._awb) return false;
         const orig = window.renderTable;
-        const w = function () { const r = orig.apply(this, arguments); try { enhance(); } catch (e) { console.warn("[AWB]", e); } return r; };
+        const w = function () { const r = orig.apply(this, arguments); try { enhance(); } catch (e) { console.warn("[AWB]", e); } autoDeliver().catch(() => {}); return r; };
         Object.assign(w, orig);   // garde les marqueurs d'autres modules
         w._awb = true;
         window.renderTable = w;
