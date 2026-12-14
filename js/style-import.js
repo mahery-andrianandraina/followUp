@@ -17,7 +17,11 @@
     const FONT = `"Google Sans","Google Sans Text",Roboto,"Segoe UI",Arial,sans-serif`;
     const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
     const norm = s => String(s == null ? "" : s).toLowerCase().replace(/\s+/g, " ").replace(/[^a-z0-9$/ ]/g, "").trim();
-    const keyOf = (style, client) => norm(style) + "||" + norm(client);
+    const compact = s => String(s == null ? "" : s).toLowerCase().replace(/[^a-z0-9]/g, "");
+    const keyOf = (style, client) => compact(style) + "||" + compact(client);
+    // Colonnes remplies par l'app (en jaune dans le fichier) : jamais importées
+    const APP_COLS = new Set(["client", "psd", "image", "tp_url", "bdc_url", "srs_launching", "sewing_trims", "packing_trims",
+        "pps_approval", "a4_approval", "pps_sending", "leadtime_production", "psd_comments"].map(x => x.replace(/[^a-z0-9]/g, "")));
     const toast = (m, t, d) => { if (typeof window.showToast === "function") window.showToast(m, t || "info", d || 4000); };
     const pad = n => String(n).padStart(2, "0");
 
@@ -44,7 +48,13 @@
             return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
         }
         if (typeof v === "number") return Math.round(v * 1e6) / 1e6;
-        return String(v).trim();
+        const t = String(v).trim();
+        // « 2026-12-24T21:00:00.000Z » (export de l'app) → date locale « 2026-12-25 »
+        if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(t)) {
+            const d = new Date(t);
+            if (!isNaN(d)) return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+        }
+        return t;
     }
     const sameVal = (a, b, isDate) => {
         const A = String(a == null ? "" : a).trim(), B = String(b == null ? "" : b).trim();
@@ -79,17 +89,22 @@
     async function readFile(file) {
         const XLSX = await waitXLSX();
         const buf = await file.arrayBuffer();
-        const wb = XLSX.read(buf, { type: "array", cellDates: true });
+        const wb = XLSX.read(buf, { type: "array", cellDates: true, cellStyles: true });
         const targets = targetHeaders();
+        const isYellow = c => { const rgb = String(c && c.s && (c.s.fgColor && c.s.fgColor.rgb || c.s.bgColor && c.s.bgColor.rgb) || "").toUpperCase(); return /^(FF)?FFFF00$/.test(rgb); };
         // On cherche la feuille et la ligne d'en-tête contenant « Cust Style Ref »
         for (const name of wb.SheetNames) {
-            const aoa = XLSX.utils.sheet_to_json(wb.Sheets[name], { header: 1, raw: true, defval: null, blankrows: true });
+            const ws = wb.Sheets[name];
+            const aoa = XLSX.utils.sheet_to_json(ws, { header: 1, raw: true, defval: null, blankrows: true });
+            const range = XLSX.utils.decode_range(ws["!ref"] || "A1");
             for (let h = 0; h < Math.min(aoa.length, 20); h++) {
                 const head = (aoa[h] || []).map(x => String(x == null ? "" : x));
                 if (!head.some(x => norm(x) === "cust style ref")) continue;
-                const map = [], unknown = [];
+                const map = [], unknown = [], appCols = [];
                 head.forEach((x, i) => {
                     if (!x.trim()) return;
+                    const cell = ws[XLSX.utils.encode_cell({ r: range.s.r + h, c: range.s.c + i })];
+                    if (APP_COLS.has(compact(x)) || isYellow(cell)) { appCols.push(x.trim()); return; }
                     const t = targets.get(norm(x));
                     if (t) map[i] = t; else unknown.push(x.trim());
                 });
@@ -98,22 +113,116 @@
                     const line = aoa[r] || [];
                     const o = {};
                     map.forEach((t, i) => { if (!t) return; const v = cellValue(line[i]); if (v !== "") o[t] = v; });
-                    if (Object.keys(o).length) rows.push({ line: r + 1, data: o });
+                    if (o["Cust Style Ref"]) rows.push({ line: r + 1, data: o });
                 }
-                return { sheet: name, rows, unknown, known: map.filter(Boolean).length };
+                return { sheet: name, rows, unknown, appCols, known: map.filter(Boolean).length };
             }
         }
         throw new Error("Colonne « Cust Style Ref » introuvable dans le fichier.");
     }
 
+    // ── Étape 1 : client + styles à importer ─────────────────
+    function chooseStep(file, parsed) {
+        css(); close();
+        return new Promise(resolve => {
+            const clients = [...new Set((window.state?.data?.details || []).map(r => r.Client).filter(Boolean))].sort();
+            const inApp = new Set((window.state?.data?.details || []).map(r => compact(r["Cust Style Ref"])));
+            // Liste des styles du fichier (dernière ligne gardée en cas de doublon)
+            const byKey = new Map();
+            parsed.rows.forEach(r => byKey.set(compact(r.data["Cust Style Ref"]), r));
+            const all = [...byKey.values()];
+            const picked = new Map(); // clé → ligne
+            const ov = document.createElement("div");
+            ov.id = "si-ov";
+            ov.innerHTML = `
+            <div id="si-box" role="dialog" aria-modal="true" aria-labelledby="si-title" style="width:min(640px,100%)">
+                <div class="si-hd"><h2 id="si-title">Ajouter des styles</h2>
+                    <p>${esc(file.name)} · ${all.length} style${all.length > 1 ? "s" : ""} dans le fichier</p></div>
+                <div class="si-body" style="padding-bottom:16px">
+                    <label class="si-lbl" for="si-client">Client</label>
+                    <input id="si-client" class="si-in" list="si-clients" placeholder="ORCHESTRA" autocomplete="off">
+                    <datalist id="si-clients">${clients.map(c => `<option value="${esc(c)}">`).join("")}</datalist>
+                    <div class="si-help">Ce client sera appliqué à tous les styles importés.</div>
+
+                    <label class="si-lbl" for="si-q" style="margin-top:18px">Styles à importer</label>
+                    <div class="si-pick">
+                        <div class="si-chips"></div>
+                        <input id="si-q" class="si-in si-in-flat" placeholder="Tapez un style, un CTL ref ou un thème…" autocomplete="off">
+                    </div>
+                    <div class="si-help">Entrée pour ajouter · vous pouvez coller plusieurs styles (un par ligne ou séparés par des virgules).
+                        <button type="button" class="si-link" data-a="all">Tout le fichier (${all.length})</button></div>
+                    <div class="si-sugg" role="listbox"></div>
+                </div>
+                <div class="si-ft"><span class="si-msg"></span>
+                    <button type="button" class="si-btn si-btn-t" data-a="cancel">Annuler</button>
+                    <button type="button" class="si-btn si-btn-f" data-a="next">Continuer</button></div>
+            </div>`;
+            document.body.appendChild(ov);
+            const $ = q => ov.querySelector(q);
+            const qIn = $("#si-q"), sugg = $(".si-sugg"), chips = $(".si-chips"), msg = $(".si-msg"), cl = $("#si-client");
+            if (clients.length === 1) cl.value = clients[0];
+            setTimeout(() => (cl.value ? qIn : cl).focus(), 50);
+
+            const label = r => [r.data.CTLStyleRef, r.data.Theme].filter(Boolean).join(" · ");
+            const drawChips = () => {
+                chips.innerHTML = [...picked.values()].map(r => `<span class="si-chip">${esc(r.data["Cust Style Ref"])}<button type="button" aria-label="Retirer" data-k="${esc(compact(r.data["Cust Style Ref"]))}">×</button></span>`).join("");
+                chips.querySelectorAll("button").forEach(b => b.onclick = () => { picked.delete(b.dataset.k); drawChips(); drawSugg(); });
+                $('[data-a="next"]').textContent = picked.size ? `Continuer (${picked.size})` : "Continuer";
+            };
+            let active = 0, list = [];
+            const drawSugg = () => {
+                const q = compact(qIn.value);
+                if (!q) { sugg.innerHTML = ""; list = []; return; }
+                list = all.filter(r => !picked.has(compact(r.data["Cust Style Ref"])) &&
+                    (compact(r.data["Cust Style Ref"]).includes(q) || compact(r.data.CTLStyleRef).includes(q) || compact(r.data.Theme).includes(q))).slice(0, 8);
+                active = Math.min(active, Math.max(0, list.length - 1));
+                sugg.innerHTML = list.length ? list.map((r, i) => `
+                    <div class="si-opt${i === active ? " on" : ""}" data-i="${i}" role="option">
+                        <b>${esc(r.data["Cust Style Ref"])}</b><span>${esc(label(r))}</span>
+                        ${inApp.has(compact(r.data["Cust Style Ref"])) ? `<em>déjà dans l'app</em>` : ""}
+                    </div>`).join("") : `<div class="si-opt si-none">Aucun style « ${esc(qIn.value)} » dans le fichier</div>`;
+                sugg.querySelectorAll(".si-opt[data-i]").forEach(o => o.onmousedown = e => { e.preventDefault(); add(list[+o.dataset.i]); });
+            };
+            const add = r => { if (!r) return; picked.set(compact(r.data["Cust Style Ref"]), r); qIn.value = ""; active = 0; drawChips(); drawSugg(); msg.textContent = ""; };
+            qIn.oninput = () => { active = 0; drawSugg(); };
+            qIn.onkeydown = e => {
+                if (e.key === "ArrowDown") { active = Math.min(active + 1, list.length - 1); drawSugg(); e.preventDefault(); }
+                else if (e.key === "ArrowUp") { active = Math.max(active - 1, 0); drawSugg(); e.preventDefault(); }
+                else if (e.key === "Enter") { e.preventDefault(); add(list[active]); }
+                else if (e.key === "Backspace" && !qIn.value && picked.size) { picked.delete([...picked.keys()].pop()); drawChips(); }
+            };
+            qIn.onpaste = e => {
+                const t = (e.clipboardData || window.clipboardData).getData("text");
+                const parts = t.split(/[\n,;\t]+/).map(x => x.trim()).filter(Boolean);
+                if (parts.length < 2) return;
+                e.preventDefault();
+                const missing = [];
+                parts.forEach(p => { const r = byKey.get(compact(p)); if (r) picked.set(compact(p), r); else missing.push(p); });
+                drawChips(); drawSugg();
+                msg.textContent = missing.length ? `Pas dans le fichier : ${missing.slice(0, 5).join(", ")}${missing.length > 5 ? "…" : ""}` : "";
+            };
+            $('[data-a="all"]').onclick = () => { all.forEach(r => picked.set(compact(r.data["Cust Style Ref"]), r)); drawChips(); drawSugg(); };
+            $('[data-a="cancel"]').onclick = () => { close(); resolve(null); };
+            ov.addEventListener("click", e => { if (e.target === ov) { close(); resolve(null); } });
+            $('[data-a="next"]').onclick = () => {
+                const client = cl.value.trim();
+                if (!client) { msg.textContent = "Tapez le client."; cl.focus(); return; }
+                if (!picked.size) { msg.textContent = "Choisissez au moins un style."; qIn.focus(); return; }
+                resolve({ client, rows: [...picked.values()] });
+            };
+            drawChips();
+        });
+    }
+
     // ── Analyse ──────────────────────────────────────────────
-    function analyse(parsed) {
+    function analyse(parsed, client) {
         const dateKeys = DATE_KEYS();
         const existing = new Map();
         (window.state?.data?.details || []).forEach(r => existing.set(keyOf(r["Cust Style Ref"], r.Client || r.Coll), r));
         const seen = new Map();
         const errors = [], fresh = [], dups = [], same = [];
-        parsed.rows.forEach(({ line, data }) => {
+        parsed.rows.forEach(({ line, data: raw }) => {
+            const data = Object.assign({}, raw, client ? { Client: client } : {});
             const st = data["Cust Style Ref"], cl = data.Client;
             if (!st) { errors.push({ line, why: "Cust Style Ref vide" }); return; }
             if (!cl) { errors.push({ line, why: `Client vide pour ${st}` }); return; }
@@ -122,7 +231,7 @@
             seen.set(k, line);
             const old = existing.get(k);
             if (!old) { const i = fresh.findIndex(x => keyOf(x.data["Cust Style Ref"], x.data.Client) === k); if (i >= 0) fresh.splice(i, 1); fresh.push({ line, data }); return; }
-            const changes = Object.keys(data).filter(f => !sameVal(old[f], data[f], dateKeys.has(f)))
+            const changes = Object.keys(data).filter(f => f !== "Cust Style Ref" && f !== "Client" && !sameVal(old[f], data[f], dateKeys.has(f)))
                 .map(f => ({ f, from: showVal(old[f], dateKeys.has(f)), to: showVal(data[f], dateKeys.has(f)) }));
             const i = dups.findIndex(x => x.key === k); if (i >= 0) dups.splice(i, 1);
             const j = same.findIndex(x => x.key === k); if (j >= 0) same.splice(j, 1);
@@ -173,6 +282,24 @@
         .si-btn[disabled] { opacity: .5; cursor: default; box-shadow: none; }
         .si-prog { height: 4px; background: #E8EAED; border-radius: 2px; overflow: hidden; margin: 0 24px; display: none; }
         .si-prog i { display: block; height: 100%; width: 0; background: #0B57D0; transition: width .2s; }
+        .si-lbl { display: block; font: 500 13px ${FONT}; color: #444746; margin: 4px 0 6px; }
+        .si-in { width: 100%; box-sizing: border-box; height: 48px; border: 1px solid #747775; border-radius: 8px; padding: 0 14px; font: 400 15px ${FONT}; color: #1F1F1F; outline: none; background: #fff; }
+        .si-in:focus { border: 2px solid #0B57D0; padding: 0 13px; }
+        .si-help { font-size: 12px; color: #5F6368; margin-top: 6px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+        .si-pick { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; min-height: 48px; border: 1px solid #747775; border-radius: 8px; padding: 6px 8px; box-sizing: border-box; }
+        .si-pick:focus-within { border: 2px solid #0B57D0; padding: 5px 7px; }
+        .si-chips { display: contents; }
+        .si-chip { display: inline-flex; align-items: center; gap: 4px; height: 30px; padding: 0 4px 0 12px; border-radius: 8px; background: #E8F0FE; color: #041E49; font: 500 13px ${FONT}; }
+        .si-chip button { border: none; background: transparent; color: #444746; width: 24px; height: 24px; border-radius: 50%; cursor: pointer; font-size: 16px; line-height: 1; }
+        .si-chip button:hover { background: rgba(0,0,0,.08); }
+        .si-in-flat { border: none !important; height: 34px; flex: 1; min-width: 180px; padding: 0 6px !important; }
+        .si-sugg { margin-top: 6px; border-radius: 12px; overflow: hidden; }
+        .si-sugg:not(:empty) { border: 1px solid #E0E3E7; box-shadow: 0 2px 6px rgba(60,64,67,.15); }
+        .si-opt { display: flex; align-items: baseline; gap: 10px; padding: 10px 14px; cursor: pointer; font-size: 13px; }
+        .si-opt b { font-weight: 500; color: #1F1F1F; } .si-opt span { color: #5F6368; font-size: 12px; flex: 1; }
+        .si-opt em { font-style: normal; font-size: 11.5px; color: #B06000; background: #FEF7E0; padding: 1px 8px; border-radius: 10px; }
+        .si-opt.on, .si-opt:hover { background: #F1F3F4; }
+        .si-opt.si-none { color: #5F6368; cursor: default; }
         .dbc-import { display: inline-flex; align-items: center; gap: 8px; height: 36px; padding: 0 18px 0 14px; border: none; border-radius: 18px; background: #0B57D0; color: #fff;
             font: 500 14px ${FONT}; cursor: pointer; white-space: nowrap; }
         .dbc-import:hover { background: #0A4DB8; box-shadow: 0 1px 3px rgba(60,64,67,.3); }
@@ -193,7 +320,7 @@
         ov.innerHTML = `
         <div id="si-box" role="dialog" aria-modal="true" aria-labelledby="si-title">
             <div class="si-hd"><h2 id="si-title">Ajouter des styles</h2>
-                <p>${esc(file.name)} · feuille « ${esc(parsed.sheet)} » · ${parsed.known} colonne${parsed.known > 1 ? "s" : ""} reconnue${parsed.known > 1 ? "s" : ""}</p></div>
+                <p>Client <b style="font-weight:500;color:#1F1F1F">${esc(parsed.client || "")}</b> · ${esc(file.name)} · ${parsed.known} colonne${parsed.known > 1 ? "s" : ""} importée${parsed.known > 1 ? "s" : ""}</p></div>
             <div class="si-sum">
                 <span class="si-pill si-new">${res.fresh.length} nouveau${res.fresh.length > 1 ? "x" : ""}</span>
                 <span class="si-pill si-upd">${res.dups.length} déjà présent${res.dups.length > 1 ? "s" : ""} avec changements</span>
@@ -219,6 +346,7 @@
                 ${res.errors.length ? `
                 <div class="si-sec">Lignes non importées</div>
                 <div class="si-list">${res.errors.map(e => `<div class="si-row"><div class="si-main"><b>Ligne ${e.line}</b> <span class="si-m">· ${esc(e.why)}</span></div></div>`).join("")}</div>` : ""}
+                ${parsed.appCols && parsed.appCols.length ? `<p class="si-note">Colonnes remplies par l'app, non importées : ${parsed.appCols.filter(x => compact(x) !== "client").map(esc).join(", ")}</p>` : ""}
                 ${parsed.unknown.length ? `<p class="si-note">Colonnes non reconnues, ignorées : ${parsed.unknown.map(esc).join(", ")}</p>` : ""}
                 ${!res.fresh.length && !res.dups.length ? `<p class="si-note" style="font-size:14px;margin:16px 0">Rien à ajouter : tous les styles du fichier sont déjà à jour.</p>` : ""}
             </div>
@@ -320,7 +448,10 @@
         try {
             const parsed = await readFile(file);
             if (!parsed.rows.length) { toast("Aucune ligne de style dans le fichier.", "warning"); return; }
-            preview(file, parsed, analyse(parsed));
+            const pick = await chooseStep(file, parsed);
+            if (!pick) return;
+            const sub = Object.assign({}, parsed, { rows: pick.rows, client: pick.client });
+            preview(file, sub, analyse(sub, pick.client));
         } catch (e) {
             toast(e.message || "Fichier illisible.", "error", 6000);
         }
