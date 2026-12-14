@@ -2133,6 +2133,12 @@ function renderTable() {
                     }
                     return `<td class="${sticky}" title="${esc(String(val))}"><span style="font-size:11.5px;font-weight:500;padding:2px 8px;border-radius:10px;background:#e8f0fe;color:#0b57d0;white-space:nowrap">${esc(String(val))}</span></td>`;
                 }
+                // Date au format machine (« 2026-06-15T21:00:00.000Z ») dans une colonne texte
+                // (ex. menu perso créé depuis Excel) : affichée comme une date
+                if (c.type !== "date" && typeof val === "string" && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:?\d{2})?$/.test(val.trim())) {
+                    const dd = new Date(val.trim());
+                    if (!isNaN(dd)) displayVal = dd.toLocaleDateString("fr-FR", { day: "2-digit", month: "short", year: "numeric" });
+                }
                 if (c.type === "date" && val) {
                     try {
                         const dd = new Date(val);
