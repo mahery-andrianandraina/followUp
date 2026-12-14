@@ -116,6 +116,7 @@
         html body .toast { background: #303030 !important; border: none !important; border-radius: 8px !important; min-width: 288px; max-width: 520px;
             padding: 14px 16px !important; gap: 12px !important; box-shadow: 0 3px 5px -1px rgba(0,0,0,.2), 0 6px 10px rgba(0,0,0,.14), 0 1px 18px rgba(0,0,0,.12) !important;
             animation: orc-snack-in .2s cubic-bezier(0,0,.2,1) forwards !important; }
+        html body .toast *:not(.orc-snack-x) { color: #E3E3E3 !important; }
         html body .toast .toast-msg { color: #F2F2F2 !important; font: 400 14px/20px ${FONT} !important; flex: 1; }
         html body .toast::before { content: ""; width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; background: #A8C7FA; }
         html body .toast.success::before { background: #81C995; }
@@ -164,8 +165,93 @@
         node.appendChild(x);
     }
 
+    // ── Toutes les confirmations (Supprimer, Dupliquer, Créer…) : fenêtre animée Google ──
+    function patchConfirm() {
+        const orig = window.openConfirm;
+        if (typeof orig !== "function" || orig.__orc || typeof window.orcDialog !== "function") return !!(orig && orig.__orc);
+        const w = function (o) {
+            o = o || {};
+            const label = o.actionLabel || "Continuer";
+            const txt = `${label} ${o.title || ""} ${o.h3 || ""}`;
+            const danger = /danger/.test(o.actionCls || "");
+            const icon = /supprim|delete|effac|retir/i.test(txt) ? "trash"
+                : /dupliq|copi/i.test(txt) ? "copy"
+                : /cr[ée]er|ajout|nouve/i.test(txt) ? "addCircle"
+                : danger ? "warning" : "info";
+            window.orcDialog({
+                icon,
+                title: o.h3 || o.title || "Confirmer",
+                subtitle: o.h3 && o.title ? o.title : undefined,
+                body: o.text || "",
+                width: 460,
+                actions: [
+                    { label: "Annuler", kind: "text", onClick: ctx => ctx.close() },
+                    { label, kind: danger ? "danger" : "fill", icon: danger ? "" : "arrow", onClick: async (ctx, b) => {
+                        const html = b.innerHTML;
+                        b.disabled = true; ctx.root.classList.add("busy");
+                        b.innerHTML = `<span class="od-spin"></span>Traitement…`;
+                        try { await o.onConfirm(); ctx.close(); }
+                        catch (e) {
+                            if (typeof window.showToast === "function") window.showToast("Erreur : " + (e && e.message || e), "error");
+                            b.disabled = false; ctx.root.classList.remove("busy"); b.innerHTML = html;
+                        }
+                    } }
+                ]
+            });
+        };
+        w.__orc = true;
+        w.__orig = orig;
+        window.openConfirm = w;
+        return true;
+    }
+
+    // ── Panneau « Infos » (Détails du style : Samples & POs) : effet Google ──
+    function infoCss() {
+        if (document.getElementById("orc-info-css")) return;
+        const st = document.createElement("style");
+        st.id = "orc-info-css";
+        st.textContent = `
+        @property --oi-a{syntax:"<angle>";inherits:false;initial-value:0deg;}
+        @keyframes oiBorder{to{--oi-a:360deg}}
+        @keyframes oiPop{0%{transform:scale(0) rotate(-40deg);opacity:0}70%{transform:scale(1.12)}100%{transform:none;opacity:1}}
+        @keyframes oiLine{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+        html body #sip-panel{border-left:none!important;border-radius:28px 0 0 28px!important;
+            background:radial-gradient(120% 40% at 0% 0%,rgba(66,133,244,.12),transparent 60%),radial-gradient(90% 35% at 100% 0%,rgba(234,67,53,.06),transparent 60%),
+                       radial-gradient(90% 40% at 100% 100%,rgba(251,188,5,.08),transparent 60%),radial-gradient(100% 40% at 0% 100%,rgba(52,168,83,.08),transparent 60%),#fff!important;
+            position:relative;font-family:"Google Sans",Roboto,Arial,sans-serif;}
+        html body #sip-panel::before{content:"";position:absolute;inset:0;border-radius:inherit;padding:2px 0 2px 2px;pointer-events:none;z-index:5;
+            background:conic-gradient(from var(--oi-a),#4285F4,#EA4335,#FBBC05,#34A853,#4285F4);
+            -webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;
+            mask:linear-gradient(#000 0 0) content-box exclude,linear-gradient(#000 0 0);animation:oiBorder 4s linear infinite;}
+        html body #sip-header{background:transparent!important;border-bottom:none!important;padding:20px 22px 12px!important;}
+        html body #sip-header-icon{width:48px!important;height:48px!important;border-radius:50%!important;background:#fff!important;border:none!important;
+            box-shadow:0 1px 3px rgba(60,64,67,.22)!important;display:flex!important;align-items:center;justify-content:center;flex-shrink:0;}
+        html body #sip-header-icon i{display:none!important;}
+        html body #sip-header-icon .oi-g{width:26px;height:26px;}
+        html body #sip-overlay.open #sip-header-icon{animation:oiPop .55s cubic-bezier(.2,1.6,.4,1) .15s both;}
+        html body #sip-title{font-size:20px!important;font-weight:400!important;color:#1f1f1f!important;}
+        html body #sip-sub{font-size:13px!important;color:#5f6368!important;}
+        html body #sip-overlay.open #sip-header > div:nth-child(2){animation:oiLine .4s cubic-bezier(.2,.9,.3,1) .25s both;}
+        html body #sip-overlay.open .sip-tabs{animation:oiLine .4s cubic-bezier(.2,.9,.3,1) .32s both;}
+        html body #sip-overlay.open #sip-body{animation:oiLine .45s cubic-bezier(.2,.9,.3,1) .4s both;}
+        html body #sip-close{border-radius:50%!important;width:40px!important;height:40px!important;}
+        @media (prefers-reduced-motion:reduce){html body #sip-panel::before,html body #sip-overlay.open *{animation:none!important}}
+        `;
+        document.head.appendChild(st);
+    }
+    function infoIcon() {
+        const ic = document.getElementById("sip-header-icon");
+        if (!ic || ic.querySelector(".oi-g")) return;
+        ic.insertAdjacentHTML("beforeend", `<svg class="oi-g" viewBox="0 0 24 24" aria-hidden="true"><defs><linearGradient id="oiGrad" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0" stop-color="#4285F4"/><stop offset=".4" stop-color="#EA4335"/><stop offset=".7" stop-color="#FBBC05"/><stop offset="1" stop-color="#34A853"/></linearGradient></defs>
+            <path fill="url(#oiGrad)" d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 15h-2v-6h2v6zm0-8h-2V7h2v2z"/></svg>`);
+    }
+
     function init() {
         css();
+        infoCss();
+        setInterval(infoIcon, 1000);                     // le panneau Infos peut être recréé
+        const t = setInterval(() => { if (patchConfirm()) clearInterval(t); }, 500);
         searchPill();
         setInterval(searchPill, 800);
         const tc = document.getElementById("toast-container");
