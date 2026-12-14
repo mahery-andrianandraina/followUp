@@ -3,18 +3,16 @@
 //
 //  Pour chaque ligne du menu Dispatch dont la colonne APPROVAL est vide
 //  (ou « En attente / Pending ») :
-//    • colis DHL livré depuis moins de 5 jours  → « Approval en attente »
-//    • colis DHL livré depuis 5 jours ou plus   → « En retard » (relancer)
-//    • colis encore en route                    → pas d'alerte (rien à faire)
-//    • AWB sans statut DHL                      → « Info manquante » (scanner)
-//    • pas d'AWB du tout                        → « Info manquante »
+//    1. DATE dépassée + pas d'AWB            → Info manquante : mentionner l'AWB
+//    2. AWB mentionné + DATE dépassée de 4 j → En retard : relancer le client
+//    3. AWB livré (DHL)                      → En retard : relancer, déjà livré
 //  Les alertes vont dans la cloche (Alertes Globales).
 //  Dès que la colonne APPROVAL est remplie, l'alerte disparaît.
 // ══════════════════════════════════════════════════════════════
 (function () {
     "use strict";
 
-    const LATE_DAYS = 5;                                   // délai après livraison
+    const LATE_DAYS = 4;                                   // jours après DATE avant relance
     const MENU_RX = /dispatch/i;                           // menus concernés
     const APPROVAL_RX = /approv/i;                         // colonne statut approval
     const NOT_STATUS_RX = /file|fichier|attach|pdf|png|pi[eè]ce|joint|date|comment|remark|url|link/i;
@@ -93,50 +91,49 @@
             };
             const sentTxt = sent ? `Envoyé le ${fmt(sent)}` : "";
 
+            const dDate = sent ? daysSince(sent) : null;        // jours depuis DATE (>0 = dépassée)
+            const deps = dDate == null ? "" : dDate === 0 ? "aujourd'hui" : dDate > 0 ? `dépassée de ${dDate} j` : "";
+
+            // Règle 1 — DATE dépassée + pas d'AWB → mentionner l'AWB
             if (!awbs.length) {
+                if (dDate == null || dDate <= 0) return;
                 items.push(Object.assign(base, {
-                    dotCls: "dot-nopo", tagCls: "tag-nopo", urgency: "low",
-                    tagLabel: `${ICON_INFO} Approval vide · AWB manquant`,
-                    title: `${style}${item ? " · " + item : ""} — approval vide, pas d'AWB`,
-                    action: "Ajouter l'AWB pour suivre la livraison, ou remplir APPROVAL",
+                    dotCls: "dot-nopo", tagCls: "tag-nopo", urgency: "mid",
+                    tagLabel: `${ICON_INFO} AWB non mentionné · date ${deps}`,
+                    title: `${style}${item ? " · " + item : ""} — date ${deps}, AWB non mentionné`,
+                    action: "Mentionner l'AWB dans la ligne",
                     meta: [sentTxt, `${apCol} : vide`].filter(Boolean).join(" · ")
                 }));
                 return;
             }
 
+            // Règle 3 — AWB livré + approval vide → relancer (déjà livré)
             const st = awbs.map(a => dhl(a));
-            if (st.some(x => !x)) {
+            if (st.length && st.every(x => x && x.code === "delivered")) {
+                const dates = st.map(x => x.at).filter(Boolean).map(a => new Date(a)).filter(d => !isNaN(d));
+                const deliveredAt = dates.length ? new Date(Math.max(...dates)) : null;
+                const d = deliveredAt ? daysSince(deliveredAt) : null;
+                const ago = d == null ? "" : d === 0 ? " aujourd'hui" : d === 1 ? " hier" : ` il y a ${d} j`;
                 items.push(Object.assign(base, {
-                    dotCls: "dot-nopo", tagCls: "tag-nopo", urgency: "low",
-                    tagLabel: `${ICON_INFO} Approval vide · statut DHL inconnu`,
-                    title: `${style}${item ? " · " + item : ""} — statut DHL inconnu (${awbs.join(", ")})`,
-                    action: "Scanner l'AWB pour savoir si le client a reçu le colis",
-                    meta: [sentTxt, `AWB : ${awbs.join(", ")}`].filter(Boolean).join(" · ")
+                    dotCls: "dot-late", tagCls: "tag-late", urgency: "high",
+                    tagLabel: `${ICON_ALERT} Livré${ago} · approval vide`,
+                    title: `${style}${item ? " · " + item : ""} — livré${ago}, toujours pas d'approval`,
+                    action: "Relancer le client : le colis est déjà livré",
+                    meta: [deliveredAt ? `Livré le ${fmt(deliveredAt)}` : "Livré", `AWB : ${awbs.join(", ")}`, sentTxt].filter(Boolean).join(" · ")
                 }));
                 return;
             }
-            if (!st.every(x => x.code === "delivered")) return;   // encore en route : rien à faire
 
-            const dates = st.map(x => x.at).filter(Boolean).map(a => new Date(a)).filter(d => !isNaN(d));
-            const deliveredAt = dates.length ? new Date(Math.max(...dates)) : null;
-            const d = deliveredAt ? daysSince(deliveredAt) : LATE_DAYS;
-            const late = d >= LATE_DAYS;
-            const livTxt = deliveredAt ? `Livré le ${fmt(deliveredAt)}` : "Livré";
-            const ago = d === 0 ? "aujourd'hui" : d === 1 ? "hier" : `il y a ${d} j`;
-
-            items.push(Object.assign(base, late ? {
-                dotCls: "dot-late", tagCls: "tag-late", urgency: "high",
-                tagLabel: `${ICON_ALERT} Approval en retard · livré ${ago}`,
-                title: `${style}${item ? " · " + item : ""} — livré ${ago}, toujours pas d'approval`,
-                action: "Relancer le client pour l'approval",
-                meta: [livTxt, `AWB : ${awbs.join(", ")}`, sentTxt].filter(Boolean).join(" · ")
-            } : {
-                dotCls: "dot-approve", tagCls: "tag-approve", urgency: "mid",
-                tagLabel: `${ICON_CLOCK} Approval en attente · livré ${ago}`,
-                title: `${style}${item ? " · " + item : ""} — livré ${ago}, approval en attente`,
-                action: `Relance prévue dans ${LATE_DAYS - d} j si pas de réponse`,
-                meta: [livTxt, `AWB : ${awbs.join(", ")}`, sentTxt].filter(Boolean).join(" · ")
-            }));
+            // Règle 2 — AWB mentionné + DATE dépassée de 4 j ou plus + approval vide → relancer
+            if (dDate != null && dDate >= LATE_DAYS) {
+                items.push(Object.assign(base, {
+                    dotCls: "dot-late", tagCls: "tag-late", urgency: "high",
+                    tagLabel: `${ICON_ALERT} Date ${deps} · approval vide`,
+                    title: `${style}${item ? " · " + item : ""} — date ${deps}, approval vide`,
+                    action: "Relancer le client pour l'approval",
+                    meta: [sentTxt, `AWB : ${awbs.join(", ")}`].filter(Boolean).join(" · ")
+                }));
+            }
         });
         return items;
     }
