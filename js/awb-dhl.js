@@ -182,6 +182,7 @@
         return `<button type="button" class="awb-st ${esc(r.code || "info")}" data-awb-st="${esc(awb)}" title="${esc(((r.events || [])[0] || {}).loc ? "Dernier lieu : " + r.events[0].loc + " — " : "")}Suivi DHL d'après vos e-mails — cliquer pour le détail"><i>${stIcon(r.code)}</i>${esc(chipText(r))}</button>`;
     }
 
+    let _loadedOnce = false;
     async function gas(action, extra) {
         const url = window.GOOGLE_APPS_SCRIPT_URL;
         if (!url || url === "YOUR_WEB_APP_URL_HERE") throw new Error("URL Apps Script manquante");
@@ -190,9 +191,15 @@
         if (j.status !== "ok") throw new Error(j.message || "Erreur Apps Script");
         const map = {};
         (j.data || []).forEach(r => { map[String(r.awb).toUpperCase()] = r; });
+        // Lecture automatique (toutes les 3 min) : si rien n'a changé, on ne touche à rien
+        const sig = m => Object.keys(m).sort().map(k => k + ":" + m[k].code + ":" + m[k].at).join("|");
+        const silent = action === "GET_DHL_STATUS";
+        if (silent && DHL.syncedAt === (j.syncedAt || "") && sig(DHL.map) === sig(map) && _loadedOnce) return DHL;
+        _loadedOnce = true;
         DHL = { map, syncedAt: j.syncedAt || "" };
         try { localStorage.setItem(CACHE_KEY, JSON.stringify(DHL)); } catch (_) {}
-        refresh();
+        // Mise à jour faite ailleurs (admin, autre utilisateur, tâche horaire) : sans message
+        refresh(!silent);
         return DHL;
     }
     // ── Ordering : AWB livré → Delivery Status « Delivered » automatiquement ──
@@ -200,7 +207,7 @@
     // TOUS ses AWB sont « Livré » chez DHL, la commande n'est pas annulée et
     // Delivery Status n'est pas déjà « Delivered ».
     const _autoDone = new Set();
-    async function autoDeliver() {
+    async function autoDeliver(loud) {
         const st = window.state;
         const rows = st && st.data && st.data.ordering;
         if (!rows || !rows.length || !Object.keys(DHL.map).length) return;
@@ -237,16 +244,16 @@
         try { if (st.activeView === "sheet" && st.activeSheet === "ordering" && typeof window.renderTable === "function") window.renderTable(); } catch (_) {}
         try { if (typeof window.updateGlobalNotifBadge === "function") window.updateGlobalNotifBadge(); } catch (_) {}
         const names = ok.map(r => [r.Style, r.Trims].filter(Boolean).join(" · ")).slice(0, 3).join(", ");
-        if (typeof window.showToast === "function")
+        if (loud && typeof window.showToast === "function")
             window.showToast(`Ordering : ${ok.length} ligne${ok.length > 1 ? "s" : ""} passée${ok.length > 1 ? "s" : ""} en Delivered (AWB livré chez DHL) — ${names}${ok.length > 3 ? "…" : ""}`, "success", 7000);
     }
     window.orcAwbAutoDeliver = autoDeliver;
 
     function load() { gas("GET_DHL_STATUS").catch(e => console.info("[AWB] statut DHL indisponible :", e.message)); }
-    function refresh() {
+    function refresh(loud) {
         document.querySelectorAll('#table-body td[data-awb-done]').forEach(td => delete td.dataset.awbDone);
         enhance();
-        autoDeliver().catch(e => console.info("[AWB]", e.message));
+        autoDeliver(!!loud).catch(e => console.info("[AWB]", e.message));
         try { if (typeof window.updateGlobalNotifBadge === "function") window.updateGlobalNotifBadge(); } catch (_) {}
     }
 
@@ -494,8 +501,10 @@
     window.orcDhlReload = load;
     window.orcDhlScanAll = () => openScan(true);
 
-    // Chargement du statut quand l'app est prête, puis toutes les 20 min
-    const start = () => { load(); setInterval(load, 20 * 60 * 1000); };
+    // Chargement du statut quand l'app est prête, puis toutes les 3 min (sans message) :
+    // un scan fait par l'admin arrive tout seul chez les utilisateurs
+    const start = () => { load(); setInterval(() => { if (!document.hidden) load(); }, 3 * 60 * 1000); };
+    document.addEventListener("visibilitychange", () => { if (!document.hidden && _loadedOnce) load(); });
     // (orcWhenAppReady est défini plus loin, dans user-controls.js)
     const boot = () => (typeof window.orcWhenAppReady === "function" ? window.orcWhenAppReady(start) : setTimeout(start, 4000));
     if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot); else setTimeout(boot, 0);
