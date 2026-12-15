@@ -197,7 +197,8 @@
         const lastDay = s => s.rows.reduce((m, r) => r.day > m ? r.day : m, "");
         const maxDay = sheets.reduce((m, s) => lastDay(s) > m ? lastDay(s) : m, "");
         const checked = new Set(sheets.filter(s => lastDay(s) === maxDay).map(s => s.name));
-        let day = maxDay;
+        const picked = new Set(maxDay ? [maxDay] : []);   // dates choisies (plusieurs possibles)
+        const extra = new Set();                          // dates ajoutées avec « Autre date »
 
         const ov = document.createElement("div");
         ov.id = "si-ov";
@@ -209,9 +210,9 @@
                 <span class="si-lbl">1. Feuilles à importer</span>
                 <div class="di-sheets">${sheets.map(s => `
                     <label class="di-sh" data-s="${esc(s.name)}"><input type="checkbox"> ${esc(s.name)} <small>· dernier envoi ${lastDay(s) ? esc(fmtDay(lastDay(s))) : "—"}</small></label>`).join("")}</div>
-                <span class="si-lbl" style="margin-top:18px">2. Date du dispatch</span>
+                <span class="si-lbl" style="margin-top:18px">2. Dates du dispatch <span style="font-weight:400;color:#5F6368">· plusieurs possibles</span></span>
                 <div class="di-dates"></div>
-                <div class="di-other">Autre date : <input type="date" class="di-day"></div>
+                <div class="di-other">Ajouter une autre date : <input type="date" class="di-day"></div>
                 <div class="di-count"></div>
             </div>
             <div class="si-ft"><span class="si-msg"></span>
@@ -226,34 +227,35 @@
             ov.querySelectorAll(".di-sh").forEach(l => { const on = checked.has(l.dataset.s); l.classList.toggle("on", on); l.querySelector("input").checked = on; });
             const counts = {};
             selRows().forEach(r => { if (r.day) counts[r.day] = (counts[r.day] || 0) + 1; });
-            const days = Object.keys(counts).sort().reverse().slice(0, 8);
+            const days = [...new Set(Object.keys(counts).sort().reverse().slice(0, 8).concat([...extra], [...picked]))].sort().reverse();
             ov.querySelector(".di-dates").innerHTML = days.length
-                ? days.map(d => `<button type="button" class="di-date${d === day ? " on" : ""}" data-d="${d}">${esc(fmtDay(d))} <em>${counts[d]}</em></button>`).join("")
+                ? days.map(d => `<button type="button" class="di-date${picked.has(d) ? " on" : ""}" data-d="${d}" aria-pressed="${picked.has(d)}">${picked.has(d) ? '<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M9 16.2L4.8 12l-1.4 1.4L9 19 21 7l-1.4-1.4z"/></svg>' : ""}${esc(fmtDay(d))} <em>${counts[d] || 0}</em></button>`).join("")
                 : `<span class="si-note" style="margin:0">Cochez au moins une feuille.</span>`;
-            ov.querySelectorAll(".di-date").forEach(b => b.onclick = () => { day = b.dataset.d; paint(); });
-            inDay.value = day || "";
-            const n = selRows().filter(r => r.day === day).length;
-            ov.querySelector(".di-count").innerHTML = day
-                ? `<b>${n}</b> ligne${n > 1 ? "s" : ""} envoyée${n > 1 ? "s" : ""} le ${esc(fmtDay(day))} dans ${[...checked].map(esc).join(" + ") || "—"}`
-                : "";
+            ov.querySelectorAll(".di-date").forEach(b => b.onclick = () => { const d = b.dataset.d; if (picked.has(d)) picked.delete(d); else picked.add(d); paint(); });
+            inDay.value = "";
+            const n = selRows().filter(r => picked.has(r.day)).length;
+            ov.querySelector(".di-count").innerHTML = picked.size
+                ? `<b>${n}</b> ligne${n > 1 ? "s" : ""} sur ${picked.size} date${picked.size > 1 ? "s" : ""} dans ${[...checked].map(esc).join(" + ") || "—"}`
+                : "Choisissez une ou plusieurs dates.";
             msg.textContent = "";
         };
         ov.querySelectorAll(".di-sh").forEach(l => l.querySelector("input").onchange = e => {
             if (e.target.checked) checked.add(l.dataset.s); else checked.delete(l.dataset.s);
             paint();
         });
-        inDay.onchange = () => { day = inDay.value; paint(); };
+        inDay.onchange = () => { if (inDay.value) { extra.add(inDay.value); picked.add(inDay.value); } paint(); };
         ov.querySelector('[data-a="cancel"]').onclick = close;
         ov.addEventListener("click", e => { if (e.target === ov) close(); });
         ov.querySelector('[data-a="next"]').onclick = () => {
             if (!checked.size) { msg.textContent = "Cochez au moins une feuille."; return; }
-            if (!day) { msg.textContent = "Choisissez la date du dispatch."; return; }
-            const rows = selRows().filter(r => r.day === day).map(r => {
-                const data = Object.assign({}, r.data); data[T.date] = day;           // même date pour toutes les lignes
+            if (!picked.size) { msg.textContent = "Choisissez au moins une date."; return; }
+            const days = [...picked].sort();
+            const rows = selRows().filter(r => picked.has(r.day)).map(r => {
+                const data = Object.assign({}, r.data); data[T.date] = r.day;         // chaque ligne garde sa date d'envoi
                 return Object.assign({}, r, { data });
             });
-            if (!rows.length) { msg.textContent = "Aucune ligne à cette date dans les feuilles cochées."; return; }
-            preview(file, parsed, key, day, [...checked], analyse(rows, key, T));
+            if (!rows.length) { msg.textContent = "Aucune ligne à ces dates dans les feuilles cochées."; return; }
+            preview(file, parsed, key, days, [...checked], analyse(rows, key, T));
         };
         paint();
     }
@@ -278,7 +280,8 @@
     }
 
     // ── Étape 2 : choix des styles + doublons ────────────────
-    function preview(file, parsed, key, day, sheetNames, res) {
+    function preview(file, parsed, key, days, sheetNames, res) {
+        const daysTxt = days.map(fmtDay).join(", ");
         const { T } = parsed;
         close();
         const unknown = [...new Set(parsed.sheets.filter(s => sheetNames.includes(s.name)).flatMap(s => s.unknown))];
@@ -293,9 +296,9 @@
         ov.innerHTML = `
         <div id="si-box" role="dialog" aria-modal="true" aria-labelledby="si-title">
             <div class="si-hd"><h2 id="si-title">Choisir les styles à importer</h2>
-                <p>Envoi du <b style="font-weight:500;color:#1F1F1F">${esc(fmtDay(day))}</b> · ${sheetNames.map(esc).join(" + ")} · ${esc(file.name)}</p></div>
+                <p>Envoi${days.length > 1 ? "s" : ""} du <b style="font-weight:500;color:#1F1F1F">${esc(daysTxt)}</b> · ${sheetNames.map(esc).join(" + ")} · ${esc(file.name)}</p></div>
             <div class="si-sum">
-                <span class="si-pill si-new">${all.length} ligne${all.length > 1 ? "s" : ""} ce jour-là</span>
+                <span class="si-pill si-new">${all.length} ligne${all.length > 1 ? "s" : ""} ${days.length > 1 ? "à ces dates" : "ce jour-là"}</span>
                 <span class="si-pill di-pmine">${nMine} de mes styles</span>
                 ${res.dups.length ? `<span class="si-pill si-upd">${res.dups.length} doublon${res.dups.length > 1 ? "s" : ""}</span>` : ""}
             </div>
@@ -315,7 +318,7 @@
                     <div class="si-row di-row${d.dup ? " di-dup" : ""}" data-i="${i}" data-txt="${esc((d.data[T.ref] || "") + " " + (d.data[T.item] || "") + " " + (d.data[T.att] || "") + " " + (d.data["DHL/TNT TRACKING NO."] || "") + " " + (d.data["THEME"] || "")).toLowerCase()}">
                         <input type="checkbox" class="di-ck" aria-label="Importer ${esc(d.data[T.ref] || "")}">
                         <div class="si-main"><b>${esc(d.data[T.ref] || "—")}</b>${d.mine ? ` <span class="di-tag">Mon style</span>` : ""}
-                            <span class="si-m">· ${esc(d.data[T.item] || "")}${d.data[T.att] ? " · " + esc(d.data[T.att]) : ""}${d.data["THEME"] ? " · " + esc(d.data["THEME"]) : ""} · ${esc(d.sheet)} ligne ${d.line}</span>
+                            <span class="si-m">· ${esc(d.data[T.item] || "")}${d.data[T.att] ? " · " + esc(d.data[T.att]) : ""}${d.data["THEME"] ? " · " + esc(d.data["THEME"]) : ""} ${days.length > 1 ? " · " + esc(fmtDay(d.day)) : ""} · ${esc(d.sheet)} ligne ${d.line}</span>
                             ${d.dup ? `<div class="si-chg">Doublon : ${esc(d.why)}</div>` : ""}</div>
                         ${d.dup ? `<div class="si-seg di-seg"><button type="button" class="si-a" data-c="add">Ajouter quand même</button><button type="button" class="si-i" data-c="skip">Ignorer</button></div>` : ""}
                     </div>`).join("")}</div>
@@ -374,12 +377,12 @@
             }
             const list = all.filter(d => d.on && (!d.dup || d.choice === "add"));
             if (!list.length) { msg.textContent = "Cochez au moins un style à importer."; return; }
-            await run(ov, list, key, day);
+            await run(ov, list, key, days);
         };
     }
 
     // ── Enregistrement ───────────────────────────────────────
-    async function run(ov, list, key, day) {
+    async function run(ov, list, key, days) {
         const btns = ov.querySelectorAll(".si-btn, .si-link, .si-seg button");
         btns.forEach(b => b.disabled = true);
         const bar = ov.querySelector(".si-prog"), fill = bar.querySelector("i"), msg = ov.querySelector(".si-msg");
@@ -410,7 +413,7 @@
             return;
         }
         close();
-        const txt = `${added} ligne${added > 1 ? "s" : ""} ajoutée${added > 1 ? "s" : ""} (envoi du ${fmtDay(day)})`;
+        const txt = `${added} ligne${added > 1 ? "s" : ""} ajoutée${added > 1 ? "s" : ""} (envoi${days.length > 1 ? "s" : ""} du ${days.map(fmtDay).join(", ")})`;
         toast(txt + (failed.length ? ` · échec pour ${failed.join(", ")}` : ""), failed.length ? "warning" : "success", 6000);
         try { if (typeof window.logActivity === "function") window.logActivity("IMPORT", key, txt); } catch (_) {}
         if (typeof window.fetchAllData === "function") await window.fetchAllData();
