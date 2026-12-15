@@ -377,19 +377,47 @@
             }
             const list = all.filter(d => d.on && (!d.dup || d.choice === "add"));
             if (!list.length) { msg.textContent = "Cochez au moins un style à importer."; return; }
-            await run(ov, list, key, days);
+            // Confirmation (fenêtre Google habituelle)
+            ov.style.display = "none";
+            const ok = await confirmImport(list, key, days, sheetNames, T);
+            if (!ok) { ov.style.display = ""; return; }
+            close();
+            await run(list, key, days);
         };
     }
 
-    // ── Enregistrement ───────────────────────────────────────
-    async function run(ov, list, key, days) {
-        const btns = ov.querySelectorAll(".si-btn, .si-link, .si-seg button");
-        btns.forEach(b => b.disabled = true);
-        const bar = ov.querySelector(".si-prog"), fill = bar.querySelector("i"), msg = ov.querySelector(".si-msg");
-        bar.style.display = "block"; msg.style.color = "#444746";
+    // ── Confirmation avant l'import ──────────────────────────
+    function confirmImport(list, key, days, sheetNames, T) {
+        const n = list.length;
+        const mineN = list.filter(d => d.mine).length;
+        const dupN = list.filter(d => d.dup).length;
+        const label = (cfgAll()[key] || {}).label || key;
+        const refs = [...new Set(list.map(d => d.data[T.ref]).filter(Boolean))];
+        const html = `
+            <div style="font-size:14px;line-height:1.6;color:#444746">
+                <div style="display:grid;grid-template-columns:auto 1fr;gap:6px 14px;margin-bottom:12px">
+                    <span style="color:#5F6368">Menu</span><b style="font-weight:500;color:#1F1F1F">${esc(label)}</b>
+                    <span style="color:#5F6368">Date${days.length > 1 ? "s" : ""}</span><b style="font-weight:500;color:#1F1F1F">${esc(days.map(fmtDay).join(", "))}</b>
+                    <span style="color:#5F6368">Feuille${sheetNames.length > 1 ? "s" : ""}</span><b style="font-weight:500;color:#1F1F1F">${esc(sheetNames.join(" + "))}</b>
+                    <span style="color:#5F6368">Lignes</span><b style="font-weight:500;color:#1F1F1F">${n}${mineN ? ` · dont ${mineN} de mes styles` : ""}${dupN ? ` · ${dupN} doublon${dupN > 1 ? "s" : ""} ajouté${dupN > 1 ? "s" : ""} quand même` : ""}</b>
+                </div>
+                <div style="font-size:12.5px;color:#5F6368">${refs.slice(0, 8).map(esc).join(", ")}${refs.length > 8 ? ` + ${refs.length - 8} autre${refs.length - 8 > 1 ? "s" : ""}` : ""}</div>
+            </div>`;
+        if (typeof window.orcConfirm === "function") {
+            return window.orcConfirm({ icon: "addCircle", title: `Importer ${n} ligne${n > 1 ? "s" : ""} ?`,
+                subtitle: esc(label + " · Excel"), html, okText: "Importer", okIcon: "check", width: 500 });
+        }
+        return Promise.resolve(window.confirm(`Importer ${n} ligne(s) dans ${label} ?`));
+    }
+
+    // ── Enregistrement (carte de l'opération : anneau Google + barre + coche) ──
+    async function run(list, key, days) {
+        const L = window.orcLoader || { show() {}, update() {}, done() {}, fail() {}, hide() {} };
         const send = window.sendRequest || (typeof sendRequest === "function" ? sendRequest : null);
         const isBlocked = e => /autoris|rôle|role|lecture|maintenance/i.test(String(e && e.message || ""));
+        const total = list.length;
         let done = 0, added = 0; const failed = [];
+        L.show("Import du Dispatch", `0 / ${total} ligne${total > 1 ? "s" : ""}`, 2);
         const queue = list.slice();
         try {
             const worker = async () => {
@@ -397,25 +425,26 @@
                     const d = queue.shift();
                     try { await send("CREATE", { data: d.data }, key); added++; }
                     catch (e) { if (isBlocked(e)) throw e; failed.push(d.data["REF CO"] || ("ligne " + d.line)); }
-                    done++; fill.style.width = Math.round(done / list.length * 100) + "%";
-                    msg.textContent = `Ajout des lignes… ${done}/${list.length}`;
+                    done++;
+                    L.update("Import du Dispatch", `${done} / ${total} ligne${total > 1 ? "s" : ""} · ${d.data["REF CO"] || ""}`, Math.round(done / total * 100));
                 }
             };
             await Promise.all([worker(), worker(), worker()]);
         } catch (e) {
             if (added) {
-                close(); toast(`Import interrompu : ${added} ligne${added > 1 ? "s" : ""} ajoutée${added > 1 ? "s" : ""}. ${e.message}`, "error", 8000);
+                L.fail("Import interrompu", `${added} ligne${added > 1 ? "s" : ""} ajoutée${added > 1 ? "s" : ""} · ${e.message}`, 4000);
                 if (typeof window.fetchAllData === "function") await window.fetchAllData();
-                return;
+            } else {
+                L.fail("Import impossible", e.message || String(e), 4000);
             }
-            msg.style.color = "#C5221F"; msg.textContent = "Erreur : " + e.message;
-            btns.forEach(b => b.disabled = false);
             return;
         }
-        close();
-        const txt = `${added} ligne${added > 1 ? "s" : ""} ajoutée${added > 1 ? "s" : ""} (envoi${days.length > 1 ? "s" : ""} du ${days.map(fmtDay).join(", ")})`;
-        toast(txt + (failed.length ? ` · échec pour ${failed.join(", ")}` : ""), failed.length ? "warning" : "success", 6000);
-        try { if (typeof window.logActivity === "function") window.logActivity("IMPORT", key, txt); } catch (_) {}
+        const dTxt = `envoi${days.length > 1 ? "s" : ""} du ${days.map(fmtDay).join(", ")}`;
+        const txt = `${added} ligne${added > 1 ? "s" : ""} ajoutée${added > 1 ? "s" : ""}`;
+        if (failed.length && !added) L.fail("Aucune ligne ajoutée", `Échec pour ${failed.join(", ")}`, 5000);
+        else if (failed.length) L.done(txt, `Échec pour ${failed.slice(0, 4).join(", ")}${failed.length > 4 ? "…" : ""}`, 3500);
+        else L.done(txt, dTxt, 1800);
+        try { if (typeof window.logActivity === "function") window.logActivity("IMPORT", key, `${txt} (${dTxt})`); } catch (_) {}
         if (typeof window.fetchAllData === "function") await window.fetchAllData();
     }
 
