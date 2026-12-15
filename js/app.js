@@ -7,7 +7,7 @@
 // Ne pas modifier cette constante directement.
 let GOOGLE_APPS_SCRIPT_URL = "YOUR_WEB_APP_URL_HERE";
 
-// ─── Normalize Google Drive image URLs ────────────────────────────────────
+// ─── Normalize Goo gle Drive image URLs ────────────────────────────────────
 // Accepte 3 formats :
 //   1. base64 data:image/...  → retourné tel quel (GAS legacy)
 //   2. https://drive.google.com/file/d/FILE_ID/view?...
