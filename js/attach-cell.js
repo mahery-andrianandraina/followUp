@@ -14,7 +14,8 @@
 (function () {
     "use strict";
 
-    const ATTACH_COL = /^\s*(attach(ment|ments|e?d)?|pi[eè]ces?\s*jointes?|approval\s*(file|pdf|doc)|client\s*approval\s*file)\s*$/i;
+    // Colonnes « fichier » : ATTACH, Pièce jointe, Approval file, COMMENT PDF, Comment file, PDF…
+    const ATTACH_COL = /^\s*(attach(ment|ments|e?d)?|pi[eè]ces?\s*jointes?|(client\s*)?approval\s*(file|pdf|doc|png)|comments?\s*(pdf|file|png)|commentaires?\s*(pdf|fichier)|pdf|fichier)\s*$/i;
     const MAX = 10 * 1024 * 1024;
     const ACCEPT = ".pdf,.png,.jpg,.jpeg,application/pdf,image/png,image/jpeg";
     const FONT = `"Google Sans",Roboto,Arial,sans-serif`;
