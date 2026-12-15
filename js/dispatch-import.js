@@ -166,6 +166,21 @@
         .di-count { font-size: 13px; color: #444746; margin: 14px 0 4px; }
         .di-count b { font-weight: 500; color: #0B57D0; }
         .di-seg button.on.si-a { background: #E6F4EA; color: #137333; }
+        .di-pmine { background: #E8F0FE; color: #0B57D0; }
+        .di-tools { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 0 24px 10px; }
+        .di-search { flex: 1; min-width: 220px; display: flex; align-items: center; gap: 8px; height: 40px; padding: 0 14px; border-radius: 20px; background: #F1F3F4; }
+        .di-search:focus-within { background: #fff; box-shadow: 0 1px 3px rgba(60,64,67,.3); }
+        .di-search svg { width: 20px; height: 20px; fill: #5F6368; flex-shrink: 0; }
+        .di-search input { flex: 1; border: none !important; box-shadow: none !important; background: transparent !important; outline: none; height: 38px; padding: 0 !important; font: 400 14px ${FONT}; color: #1F1F1F; }
+        .di-quick { display: flex; gap: 6px; }
+        .di-qb { height: 32px; padding: 0 14px; border: 1px solid #747775; border-radius: 8px; background: #fff; color: #444746; font: 500 13px ${FONT}; cursor: pointer; }
+        .di-qb:hover { background: #F1F3F4; } .di-qb[disabled] { opacity: .4; cursor: default; }
+        .di-row { align-items: center; }
+        .di-row .si-main { cursor: pointer; }
+        .di-ck { width: 18px; height: 18px; accent-color: #0B57D0; cursor: pointer; margin: 0; flex-shrink: 0; }
+        .di-row.di-off .si-main { opacity: .45; }
+        .di-row.di-off .si-seg { opacity: .45; }
+        .di-tag { display: inline-flex; align-items: center; height: 20px; padding: 0 8px; border-radius: 10px; background: #E6F4EA; color: #137333; font: 500 11.5px ${FONT}; margin-left: 4px; }
         #dsp-import-btn { display: inline-flex; align-items: center; gap: 8px; height: 36px; padding: 0 18px 0 14px; border: none; border-radius: 18px; background: #0B57D0; color: #fff; font: 500 14px ${FONT}; cursor: pointer; white-space: nowrap; margin-right: 8px; }
         #dsp-import-btn:hover { background: #0A4DB8; box-shadow: 0 1px 3px rgba(60,64,67,.3); }
         #dsp-import-btn svg { width: 18px; height: 18px; fill: currentColor; }
@@ -243,36 +258,68 @@
         paint();
     }
 
-    // ── Étape 2 : aperçu + doublons ──────────────────────────
+    // ── Mes styles : ceux de la base (Details, Sample, Ordering…) ──
+    function myStyles() {
+        const set = new Set();
+        const data = (window.state && window.state.data) || {};
+        Object.keys(data).forEach(k => {
+            if (isDispatch(k) || !Array.isArray(data[k])) return;
+            data[k].forEach(r => ["Cust Style Ref", "CTLStyleRef", "CTL Style Ref", "Style"].forEach(f => {
+                const v = compact(r && r[f]);
+                if (v.length >= 4) set.add(v);
+            }));
+        });
+        return [...set];
+    }
+    function isMine(ref, mine) {
+        const r = compact(ref);
+        if (r.length < 4) return false;
+        return mine.some(s => r.startsWith(s) || s.startsWith(r));
+    }
+
+    // ── Étape 2 : choix des styles + doublons ────────────────
     function preview(file, parsed, key, day, sheetNames, res) {
         const { T } = parsed;
         close();
         const unknown = [...new Set(parsed.sheets.filter(s => sheetNames.includes(s.name)).flatMap(s => s.unknown))];
-        const line = d => `<b>${esc(d.data[T.ref] || "—")}</b> <span class="si-m">· ${esc(d.data[T.item] || "")}${d.data[T.att] ? " · " + esc(d.data[T.att]) : ""}${d.data["DHL/TNT TRACKING NO."] ? " · " + esc(d.data["DHL/TNT TRACKING NO."]) : ""} · ${esc(d.sheet)} ligne ${d.line}</span>`;
+        const mine = myStyles();
+        const all = res.fresh.map(d => Object.assign(d, { dup: false })).concat(res.dups.map(d => Object.assign(d, { dup: true })));
+        all.forEach(d => { d.mine = isMine(d.data[T.ref], mine); });
+        const nMine = all.filter(d => d.mine).length;
+        all.forEach(d => { d.on = nMine ? d.mine : true; });       // mes styles cochés ; si aucun reconnu, tout coché
+
         const ov = document.createElement("div");
         ov.id = "si-ov";
         ov.innerHTML = `
         <div id="si-box" role="dialog" aria-modal="true" aria-labelledby="si-title">
-            <div class="si-hd"><h2 id="si-title">Importer le Dispatch</h2>
+            <div class="si-hd"><h2 id="si-title">Choisir les styles à importer</h2>
                 <p>Envoi du <b style="font-weight:500;color:#1F1F1F">${esc(fmtDay(day))}</b> · ${sheetNames.map(esc).join(" + ")} · ${esc(file.name)}</p></div>
             <div class="si-sum">
-                <span class="si-pill si-new">${res.fresh.length} nouvelle${res.fresh.length > 1 ? "s" : ""} ligne${res.fresh.length > 1 ? "s" : ""}</span>
+                <span class="si-pill si-new">${all.length} ligne${all.length > 1 ? "s" : ""} ce jour-là</span>
+                <span class="si-pill di-pmine">${nMine} de mes styles</span>
                 ${res.dups.length ? `<span class="si-pill si-upd">${res.dups.length} doublon${res.dups.length > 1 ? "s" : ""}</span>` : ""}
             </div>
             <div class="si-prog"><i></i></div>
+            <div class="di-tools">
+                <div class="di-search"><svg viewBox="0 0 24 24"><path d="M15.5 14h-.79l-.28-.27A6.47 6.47 0 0016 9.5 6.5 6.5 0 109.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z"/></svg>
+                    <input type="text" class="di-q" placeholder="Rechercher un style, un item, un AWB…"></div>
+                <div class="di-quick">
+                    <button type="button" class="di-qb" data-q="mine"${nMine ? "" : " disabled"}>Mes styles</button>
+                    <button type="button" class="di-qb" data-q="all">Tout cocher</button>
+                    <button type="button" class="di-qb" data-q="none">Tout décocher</button>
+                </div>
+            </div>
             <div class="si-body">
-                ${res.dups.length ? `
-                <div class="si-sec">Doublons : que faire ?<span class="si-sp"></span>
-                    <button type="button" class="si-link" data-all="add">Tout ajouter</button><button type="button" class="si-link" data-all="skip">Tout ignorer</button></div>
-                <div class="si-list">${res.dups.map((d, i) => `
-                    <div class="si-row" data-i="${i}">
-                        <div class="si-main">${line(d)}<div class="si-chg">${esc(d.why)}</div></div>
-                        <div class="si-seg di-seg"><button type="button" class="si-a" data-c="add">Ajouter quand même</button><button type="button" class="si-i" data-c="skip">Ignorer</button></div>
-                    </div>`).join("")}</div>` : ""}
-                ${res.fresh.length ? `
-                <div class="si-sec">Nouvelles lignes</div>
-                <div class="si-list">${res.fresh.map(d => `<div class="si-row"><div class="si-main">${line(d)}</div></div>`).join("")}</div>` : ""}
-                <p class="si-note">La colonne ${esc(T.date)} reçoit la date du dispatch. Non importées (remplies par l'app) : COMMENT PDF, APPROVAL, APPROVAL DATE.</p>
+                ${!nMine ? `<div class="si-info si-info-b" style="margin-top:4px">Aucun style de ce jour n'est dans votre base : tout est coché. Décochez ceux qui ne sont pas à vous.</div>` : ""}
+                <div class="si-list">${all.map((d, i) => `
+                    <div class="si-row di-row${d.dup ? " di-dup" : ""}" data-i="${i}" data-txt="${esc((d.data[T.ref] || "") + " " + (d.data[T.item] || "") + " " + (d.data[T.att] || "") + " " + (d.data["DHL/TNT TRACKING NO."] || "") + " " + (d.data["THEME"] || "")).toLowerCase()}">
+                        <input type="checkbox" class="di-ck" aria-label="Importer ${esc(d.data[T.ref] || "")}">
+                        <div class="si-main"><b>${esc(d.data[T.ref] || "—")}</b>${d.mine ? ` <span class="di-tag">Mon style</span>` : ""}
+                            <span class="si-m">· ${esc(d.data[T.item] || "")}${d.data[T.att] ? " · " + esc(d.data[T.att]) : ""}${d.data["THEME"] ? " · " + esc(d.data["THEME"]) : ""} · ${esc(d.sheet)} ligne ${d.line}</span>
+                            ${d.dup ? `<div class="si-chg">Doublon : ${esc(d.why)}</div>` : ""}</div>
+                        ${d.dup ? `<div class="si-seg di-seg"><button type="button" class="si-a" data-c="add">Ajouter quand même</button><button type="button" class="si-i" data-c="skip">Ignorer</button></div>` : ""}
+                    </div>`).join("")}</div>
+                <p class="si-note">« Mon style » = style déjà présent dans votre base (Details, Sample, Ordering…). La colonne ${esc(T.date)} reçoit la date du dispatch. Non importées (remplies par l'app) : COMMENT PDF, APPROVAL, APPROVAL DATE.</p>
                 ${unknown.length ? `<p class="si-note">Colonnes non reconnues, ignorées : ${unknown.map(esc).join(", ")}</p>` : ""}
             </div>
             <div class="si-ft"><span class="si-msg"></span>
@@ -282,34 +329,51 @@
         document.body.appendChild(ov);
 
         const msg = ov.querySelector(".si-msg");
+        const rowEl = i => ov.querySelector(`.di-row[data-i="${i}"]`);
+        const paintRow = i => {
+            const d = all[i], el = rowEl(i);
+            el.classList.toggle("di-off", !d.on);
+            el.querySelector(".di-ck").checked = d.on;
+            if (d.dup) el.querySelectorAll(".si-seg button").forEach(b => b.classList.toggle("on", b.dataset.c === d.choice));
+            if (!d.on) el.classList.remove("si-need");
+        };
         const refresh = () => {
-            const n = res.fresh.length + res.dups.filter(d => d.choice === "add").length;
-            const go = ov.querySelector('[data-a="go"]');
-            go.textContent = n ? `Importer ${n} ligne${n > 1 ? "s" : ""}` : "Importer";
+            const n = all.filter(d => d.on && (!d.dup || d.choice === "add")).length;
+            const sel = all.filter(d => d.on).length;
+            ov.querySelector('[data-a="go"]').textContent = n ? `Importer ${n} ligne${n > 1 ? "s" : ""}` : "Importer";
+            ov.querySelector(".di-pmine").textContent = `${sel} sélectionnée${sel > 1 ? "s" : ""} · ${nMine} de mes styles`;
             msg.textContent = "";
         };
-        const setChoice = (i, c) => {
-            res.dups[i].choice = c;
-            const row = ov.querySelector(`.si-row[data-i="${i}"]`);
-            row.classList.remove("si-need");
-            row.querySelectorAll(".si-seg button").forEach(b => b.classList.toggle("on", b.dataset.c === c));
+        all.forEach((d, i) => {
+            paintRow(i);
+            const el = rowEl(i);
+            el.querySelector(".di-ck").onchange = e => { d.on = e.target.checked; paintRow(i); refresh(); };
+            el.querySelector(".si-main").onclick = () => { d.on = !d.on; paintRow(i); refresh(); };
+            el.querySelectorAll(".si-seg button").forEach(b => b.onclick = () => { d.choice = b.dataset.c; d.on = true; el.classList.remove("si-need"); paintRow(i); refresh(); });
+        });
+        const visible = () => all.map((d, i) => i).filter(i => rowEl(i).style.display !== "none");
+        ov.querySelectorAll(".di-qb").forEach(b => b.onclick = () => {
+            const q = b.dataset.q;
+            visible().forEach(i => { all[i].on = q === "all" ? true : q === "none" ? false : all[i].mine; paintRow(i); });
             refresh();
+        });
+        ov.querySelector(".di-q").oninput = e => {
+            const q = e.target.value.trim().toLowerCase();
+            all.forEach((d, i) => { rowEl(i).style.display = !q || rowEl(i).dataset.txt.includes(q) ? "" : "none"; });
         };
-        ov.querySelectorAll(".si-row[data-i] .si-seg button").forEach(b => b.onclick = () => setChoice(+b.closest(".si-row").dataset.i, b.dataset.c));
-        ov.querySelectorAll("[data-all]").forEach(b => b.onclick = () => res.dups.forEach((_, i) => setChoice(i, b.dataset.all)));
         ov.querySelector('[data-a="back"]').onclick = () => chooseStep(file, parsed, key);
         ov.addEventListener("click", e => { if (e.target === ov) close(); });
         refresh();
         ov.querySelector('[data-a="go"]').onclick = async () => {
-            const missing = res.dups.map((d, i) => d.choice ? -1 : i).filter(i => i >= 0);
+            const missing = all.map((d, i) => d.on && d.dup && !d.choice ? i : -1).filter(i => i >= 0);
             if (missing.length) {
-                missing.forEach(i => ov.querySelector(`.si-row[data-i="${i}"]`).classList.add("si-need"));
-                ov.querySelector(`.si-row[data-i="${missing[0]}"]`).scrollIntoView({ block: "center", behavior: "smooth" });
-                msg.textContent = `Choisissez « Ajouter quand même » ou « Ignorer » pour ${missing.length} doublon${missing.length > 1 ? "s" : ""}.`;
+                missing.forEach(i => { rowEl(i).style.display = ""; rowEl(i).classList.add("si-need"); });
+                rowEl(missing[0]).scrollIntoView({ block: "center", behavior: "smooth" });
+                msg.textContent = `Doublon${missing.length > 1 ? "s" : ""} coché${missing.length > 1 ? "s" : ""} : choisissez « Ajouter quand même » ou « Ignorer » (${missing.length}).`;
                 return;
             }
-            const list = res.fresh.concat(res.dups.filter(d => d.choice === "add"));
-            if (!list.length) { close(); toast("Rien à importer.", "info"); return; }
+            const list = all.filter(d => d.on && (!d.dup || d.choice === "add"));
+            if (!list.length) { msg.textContent = "Cochez au moins un style à importer."; return; }
             await run(ov, list, key, day);
         };
     }
