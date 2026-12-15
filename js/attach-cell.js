@@ -98,10 +98,89 @@
     function enhance() {
         const st = window.state;
         if (!st || st.activeView !== "sheet") return;
+        try { ensureDispatchCols(st.activeSheet); } catch (_) {}
         const tds = [...document.querySelectorAll("#table-body td[data-key]")].filter(td => !td.dataset.attDone && isAttachCol(td.dataset.key));
         if (!tds.length) return;
         css();
         tds.forEach(paint);
+    }
+
+    // ── Dispatch : colonnes APPROVAL + APPROVAL DATE remplies par l'app ──
+    const AP_COL = "APPROVAL", AP_DATE = "APPROVAL DATE";
+    const AP_OPTIONS = ["", "Approved", "Rejected", "Comments"];
+    function isDispatch(key) {
+        const c = (window.SHEET_CONFIG || {})[key] || {};
+        return /dispatch/i.test(key || "") || /dispatch/i.test(c.label || "") || /dispatch/i.test(c.sheetName || "");
+    }
+    const sameKey = (a, b) => String(a || "").trim().toLowerCase() === String(b || "").trim().toLowerCase();
+
+    // Ajoute les 2 colonnes au menu Dispatch si elles manquent
+    function ensureDispatchCols(key) {
+        const cfg = (window.SHEET_CONFIG || {})[key];
+        if (!cfg || !Array.isArray(cfg.cols) || !isDispatch(key)) return;
+        if (!window.__orcMenusFromServer) return;                  // attendre la vraie liste des menus
+        let changed = false;
+        if (!cfg.cols.some(c => sameKey(c.key, AP_COL))) {
+            cfg.cols.push({ key: AP_COL, label: AP_COL, type: "select", options: AP_OPTIONS.slice() });
+            changed = true;
+        }
+        if (!cfg.cols.some(c => sameKey(c.key, AP_DATE))) {
+            cfg.cols.push({ key: AP_DATE, label: AP_DATE, type: "date" });
+            changed = true;
+        }
+        // Ajout en mémoire seulement (à chaque ouverture) : pas d'enregistrement de la structure,
+        // qui est réservé à l'admin. La colonne est créée dans la feuille au 1er statut enregistré.
+        if (changed && typeof window.renderTable === "function") setTimeout(() => { try { window.renderTable(); } catch (_) {} }, 0);
+    }
+
+    // Écrit une case (la colonne est créée dans la feuille si elle n'existe pas)
+    function saveField(sheetKey, rowIndex, colKey, value) {
+        return window.sendRequest("CREATE_OR_UPDATE_FIELD", { colKey, rowIndex, value }, sheetKey);
+    }
+    function todayIso() {
+        const d = new Date();
+        return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+    }
+
+    // Fenêtre Google : choisir le statut de l'approval après avoir joint le fichier
+    function askApproval(row, fileName, ref) {
+        if (typeof window.orcDialog !== "function") return;
+        const sheetKey = window.state.activeSheet;
+        const set = async (ctx, b, status) => {
+            ctx.root.classList.add("busy");
+            if (b) b.textContent = "Enregistrement…";
+            const date = todayIso();
+            const oldS = row[AP_COL], oldD = row[AP_DATE];
+            row[AP_COL] = status; row[AP_DATE] = date;
+            try {
+                await saveField(sheetKey, row._rowIndex, AP_COL, status);
+                await saveField(sheetKey, row._rowIndex, AP_DATE, date);
+                ctx.root.classList.remove("busy"); ctx.close();
+                if (typeof window.renderTable === "function") window.renderTable();
+                try { if (typeof window.updateGlobalNotifBadge === "function") window.updateGlobalNotifBadge(); } catch (_) {}
+                toast(`Approval : ${status} · ${new Date().toLocaleDateString("fr-FR", { day: "2-digit", month: "short", year: "numeric" })}`, "success");
+            } catch (e) {
+                row[AP_COL] = oldS; row[AP_DATE] = oldD;
+                ctx.root.classList.remove("busy"); ctx.close();
+                toast("Statut non enregistré : " + (e.message || e), "error", 6000);
+            }
+        };
+        window.orcDialog({
+            icon: "check",
+            title: "Statut de l'approval",
+            subtitle: esc(ref || ""),
+            width: 440,
+            body: `<div style="font-size:14px;line-height:1.55;color:#444746">
+                     Fichier joint : <strong>${esc(fileName)}</strong><br>
+                     Quel est le retour du client ? L'app remplit <strong>${AP_COL}</strong> et <strong>${AP_DATE}</strong> (date du jour).
+                   </div>`,
+            actions: [
+                { label: "Plus tard", kind: "text", onClick: ctx => ctx.close() },
+                { label: "Comments", kind: "tonal", onClick: (ctx, b) => set(ctx, b, "Comments") },
+                { label: "Rejected", kind: "danger", onClick: (ctx, b) => set(ctx, b, "Rejected") },
+                { label: "Approved", kind: "fill", icon: "check", onClick: (ctx, b) => set(ctx, b, "Approved") }
+            ]
+        });
     }
 
     // ── Envoi du fichier ─────────────────────────────────────
@@ -144,6 +223,7 @@
             try { await window.sendRequest("UPDATE", { data: { [key]: val }, rowIndex: row._rowIndex }, cfg.sheetName || st.activeSheet); } catch (_) { row[key] = url; }
             paint(td);
             toast(`Fichier joint : ${file.name}`, "success");
+            if (isDispatch(st.activeSheet)) askApproval(row, file.name, ref);
         } catch (e) {
             td.innerHTML = before;
             delete td.dataset.attDone; paint(td);
