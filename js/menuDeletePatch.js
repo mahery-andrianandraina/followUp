@@ -136,7 +136,9 @@
             const deleteSection = document.getElementById('mb-delete-section');
             const confirmBox    = document.getElementById('mb-delete-confirm');
             const cfg = window.SHEET_CONFIG && window.SHEET_CONFIG[key];
-            const isCustom = cfg && cfg.custom;
+            const isAdminUser = ((window.currentUser && window.currentUser.email) || '').toLowerCase() === 'mcformation1@gmail.com';
+            // Menu fixe (reçu par transfert) : seul l'admin peut le supprimer
+            const isCustom = cfg && cfg.custom && (!cfg.fixed || isAdminUser);
 
             if (deleteSection) deleteSection.classList.toggle('visible', !!isCustom);
             if (confirmBox)    confirmBox.classList.remove('visible');
@@ -269,7 +271,7 @@
                 .filter(function (_ref) { return _ref[1].custom || ['details','sample','ordering'].includes(_ref[0]); })
                 .map(function (_ref) {
                     const k = _ref[0], v = _ref[1];
-                    return { key: k, label: v.label, cols: v.cols, custom: v.custom };
+                    return { key: k, label: v.label, cols: v.cols, custom: v.custom, icon: v.icon, fixed: v.fixed || undefined };
                 });
             localStorage.setItem(CUSTOM_MENUS_KEY, JSON.stringify(menus));
 
