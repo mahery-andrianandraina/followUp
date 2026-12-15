@@ -567,6 +567,8 @@ async function fetchAllData() {
                     }
                 }
             });
+            // La liste des menus vient maintenant du serveur : on peut l'enregistrer sans risque
+            window.__orcMenusFromServer = true;
             if (changed) {
                 persistCustomMenus();
             } else {
@@ -2678,6 +2680,7 @@ function registerCustomMenu(menuDef, save = true) {
         label: menuDef.label,
         sheetName: menuDef.label,  // vrai nom de la feuille Google Sheet
         custom: true,
+        fixed: !!menuDef.fixed,    // menu reçu par transfert : permanent, non supprimable
         icon: menuDef.icon || "ti-folder",
         cols: menuDef.cols,
         kpis: [
@@ -2710,6 +2713,7 @@ function registerCustomMenu(menuDef, save = true) {
             '<svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor" width="18" height="18">' + iconSvgInner + '</svg>' +
             '</span>' +
             '<span class="nav-label">' + esc(menuDef.label) + '</span>' +
+            (menuDef.fixed ? '<span class="nav-fixed-pin" title="Menu fixe (reçu par transfert)" style="display:inline-flex;margin-left:4px;opacity:.55"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="12" height="12" fill="currentColor"><path d="M18 8h-1V6a5 5 0 00-10 0v2H6a2 2 0 00-2 2v10a2 2 0 002 2h12a2 2 0 002-2V10a2 2 0 00-2-2zM9 6a3 3 0 016 0v2H9V6z"/></svg></span>' : '') +
             '<button class="mb-nav-edit-btn" onclick="event.stopPropagation();openMenuEdit(\'' + key + '\')" title="Modifier">' +
             '<svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor" width="11" height="11"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"/></svg>' +
             '</button>';
@@ -2743,9 +2747,12 @@ function registerCustomMenu(menuDef, save = true) {
 function persistCustomMenus() {
     const menus = Object.entries(SHEET_CONFIG)
         .filter(([key, v]) => v.custom || key === "details" || key === "sample" || key === "ordering")
-        .map(([key, v]) => ({ key, label: v.label, cols: v.cols, custom: v.custom, icon: v.icon }));
+        .map(([key, v]) => ({ key, label: v.label, cols: v.cols, custom: v.custom, icon: v.icon, fixed: v.fixed || undefined }));
     // Toujours sauvegarder en localStorage comme cache rapide
     localStorage.setItem(CUSTOM_MENUS_KEY, JSON.stringify(menus));
+    // Pas d'envoi au serveur tant que la vraie liste des menus n'est pas chargée :
+    // une ancienne liste (cache du navigateur) effacerait les menus ajoutés ailleurs (transfert…)
+    if (!window.__orcMenusFromServer) return;
     // Sauvegarder en GAS pour persistance cross-navigateur / GitHub Pages
     sendRequest("SAVE_MENUS", { menus })
         .catch(() => { }); // silencieux si GAS non connecté
