@@ -349,6 +349,7 @@
     }
 
     function close() { const o = document.getElementById("si-ov"); if (o) o.remove(); }
+    window.orcImportCss = css;   // réutilisé par l'import Dispatch
 
     function preview(file, parsed, res) {
         css(); close();
