@@ -297,19 +297,32 @@
 
     // Bulle Google au survol des boutons icône (remplace le texte)
     function orcIconTip(el) {
-        let tip = null;
+        let tip = null, timer = null;
+        const hide = () => {
+            if (timer) { clearInterval(timer); timer = null; }
+            if (tip) { tip.remove(); tip = null; }
+        };
         const show = () => {
+            hide();
             if (!el.dataset.tip) return;
+            document.querySelectorAll(".orc-tip-ic").forEach(t => t.remove());   // une seule bulle à la fois
             tip = document.createElement("div"); tip.className = "orc-tip-ic"; tip.textContent = el.dataset.tip;
             document.body.appendChild(tip);
             const r = el.getBoundingClientRect();
             tip.style.left = Math.max(8, Math.min(window.innerWidth - tip.offsetWidth - 8, r.left + r.width / 2 - tip.offsetWidth / 2)) + "px";
             tip.style.top = (r.bottom + 8) + "px";
             requestAnimationFrame(() => tip && tip.classList.add("on"));
+            // Le bouton peut disparaître sous la souris (changement de menu) : on vérifie et on retire la bulle
+            timer = setInterval(() => {
+                const visible = el.isConnected && el.offsetParent !== null && getComputedStyle(el).display !== "none";
+                if (!visible || (!el.matches(":hover") && document.activeElement !== el)) hide();
+            }, 250);
         };
-        const hide = () => { if (tip) { tip.remove(); tip = null; } };
-        el.addEventListener("mouseenter", show); el.addEventListener("focus", show);
+        el.addEventListener("mouseenter", show);
+        // Au clavier seulement : après un clic ou la fermeture d'une fenêtre, le focus revient sur le bouton sans survol
+        el.addEventListener("focus", () => { try { if (el.matches(":focus-visible")) show(); } catch (_) {} });
         el.addEventListener("mouseleave", hide); el.addEventListener("blur", hide); el.addEventListener("click", hide);
+        window.addEventListener("scroll", hide, true);
     }
     window.orcIconTip = orcIconTip;
 
