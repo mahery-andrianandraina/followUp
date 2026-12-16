@@ -26,6 +26,13 @@
     const PSD_PAST_KEEP   = 7;   // PSD passée : visible encore 7 jours, puis retirée
     const PSS_AFTER_PSD   = 4;   // Le shipment sample (PSS) doit être envoyé 4 jours après la PSD
     let _season = "";        // "" = toutes les saisons
+    // Bouton « Importer PSD » du menu PSD Commitment : même fenêtre de confirmation que le menu Outils
+    window.orcPsdImport = function () {
+        const item = document.getElementById("sc-am-psd");
+        if (item) { item.click(); return; }
+        if (typeof window._psdTriggerUpload === "function") window._psdTriggerUpload();
+        else if (typeof window.showToast === "function") window.showToast("Import PSD pas encore prêt, réessayez dans un instant.", "info");
+    };
     let _view = "stats";     // "stats" = Statistiques · "prep" = menu fixe « PSD Commitment »
     let _prepQ = "";         // recherche dans Préparation des styles
     let _updatedAt = null;
@@ -136,6 +143,14 @@
 
         .os-box { background: #fff; border: 1px solid #e3e3e3; border-radius: 16px; padding: 16px 18px; min-width: 0; }
         .os-bt { font-size: 15px; font-weight: 500; margin-bottom: 2px; }
+        .os-prep-h { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; }
+        .os-psd-btn { position: relative; flex-shrink: 0; display: inline-flex; align-items: center; justify-content: center; width: 40px; height: 40px; padding: 0;
+            border: none; border-radius: 12px; background: #1A73E8; cursor: pointer; transition: box-shadow .15s, transform .1s; }
+        .os-psd-btn:hover { box-shadow: 0 1px 3px rgba(60,64,67,.3), 0 4px 8px 3px rgba(60,64,67,.15); }
+        .os-psd-btn:active { transform: scale(.95); }
+        .os-psd-btn:focus-visible { outline: 2px solid #0B57D0; outline-offset: 2px; }
+        .os-psd-btn svg { width: 26px; height: 26px; display: block; }
+        .os-psd-btn .up { transition: transform .2s; } .os-psd-btn:hover .up { transform: translateY(-2px); }
         .os-bs { font-size: 12.5px; color: #5f6368; margin-bottom: 14px; }
         .os-empty { font-size: 13px; color: #5f6368; padding: 24px 0; text-align: center; }
 
@@ -766,10 +781,22 @@
 
         // ── Menu fixe « PSD Commitment » ──
         if (_view === "prep") {
+            setTimeout(() => {
+                const b = document.getElementById("os-psd-import");
+                if (b && !b._tip && typeof window.orcIconTip === "function") { window.orcIconTip(b); b._tip = 1; }
+            }, 0);
             sc.innerHTML = topHTML + `
             <div class="os-box" style="margin-bottom:12px">
-                <div class="os-bt">PSD Commitment</div>
-                <div class="os-bs">${prepShown.length}${q ? ` sur ${prepRows.length}` : ""} style${prepShown.length > 1 ? "s" : ""} sans PSD passée · commitments dans l'ordre de l'Excel (PPS Approval → Comments → Leadtime Prod.) · trié par PSD la plus proche</div>
+                <div class="os-prep-h">
+                    <div style="min-width:0"><div class="os-bt">PSD Commitment</div>
+                <div class="os-bs">${prepShown.length}${q ? ` sur ${prepRows.length}` : ""} style${prepShown.length > 1 ? "s" : ""} sans PSD passée · commitments dans l'ordre de l'Excel (PPS Approval → Comments → Leadtime Prod.) · trié par PSD la plus proche</div></div>
+                    <button type="button" id="os-psd-import" class="os-psd-btn" aria-label="Importer PSD" data-tip="Importer PSD" onclick="window.orcPsdImport && window.orcPsdImport()">
+                        <svg viewBox="0 0 26 26" aria-hidden="true"><rect x="3" y="5" width="16" height="16" rx="2.5" fill="#fff"/><path d="M3 10h16" stroke="#1A73E8" stroke-width="1.5"/>
+                        <path d="M7.5 3.5v3M14.5 3.5v3" stroke="#fff" stroke-width="1.8" stroke-linecap="round"/>
+                        <text x="11" y="18.2" text-anchor="middle" font-family="Arial,sans-serif" font-size="6" font-weight="900" fill="#1A73E8">PSD</text>
+                        <g class="up"><circle cx="20" cy="7" r="5.2" fill="#fff"/><path d="M20 9.8V4.4M17.7 6.6L20 4.3l2.3 2.3" fill="none" stroke="#1A73E8" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></g></svg>
+                    </button>
+                </div>
                 ${prepHTML}
             </div>`;
             return;
