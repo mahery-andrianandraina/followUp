@@ -454,13 +454,39 @@
     }
 
     // ── Point d'entrée ───────────────────────────────────────
-    async function start() {
-        const key = activeKey();
-        if (!isDispatch(key)) return;
+    // ── Point d'entrée : fenêtre de confirmation au clic sur le bouton ──
+    const XLS_PATH = "M19 3H5a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2V5a2 2 0 00-2-2zm-9 14H6v-2h4v2zm0-4H6v-2h4v2zm0-4H6V7h4v2zm8 8h-6v-2h6v2zm0-4h-6v-2h6v2zm0-4h-6V7h6v2z";
+    async function openFile(key) {
         const file = await pickFile();
         if (!file) return;
         try { chooseStep(file, await readFile(file, key), key); }
         catch (e) { toast(e.message || String(e), "error", 6000); }
+    }
+    function start() {
+        const key = activeKey();
+        if (!isDispatch(key)) return;
+        if (typeof window.orcDialog !== "function") { openFile(key); return; }
+        const label = (cfgAll()[key] || {}).label || key;
+        const step = (n, t, d) => `<div style="display:flex;gap:12px;align-items:flex-start;margin:0 0 10px">
+            <span style="flex-shrink:0;width:24px;height:24px;border-radius:50%;background:#E8F0FE;color:#0B57D0;font:500 12px/24px 'Google Sans',Roboto,Arial,sans-serif;text-align:center">${n}</span>
+            <div><div style="font-weight:500;color:#1F1F1F">${t}</div><div style="font-size:13px;color:#5F6368">${d}</div></div></div>`;
+        window.orcDialog({
+            id: "dsp-imp-intro",
+            icon: XLS_PATH,
+            title: "Importer un fichier Excel ?",
+            subtitle: esc(label) + " · ajout de lignes",
+            width: 480,
+            body: `<div style="font-size:14px;line-height:1.5;color:#444746">
+                ${step(1, "Choisir le fichier", "Le fichier Excel du Dispatch (UPDATED DISPATCH NOTIFICATION)")}
+                ${step(2, "Cocher les feuilles et les dates", "Une ou plusieurs feuilles, une ou plusieurs dates d'envoi")}
+                ${step(3, "Choisir les styles", "Vos styles sont cochés d'office ; les doublons vous sont demandés")}
+                ${step(4, "Confirmer l'import", "Rien n'est enregistré avant votre confirmation finale")}
+            </div>`,
+            actions: [
+                { label: "Annuler", kind: "text", onClick: ctx => ctx.close() },
+                { label: "Choisir le fichier", kind: "fill", icon: "arrow", onClick: ctx => { ctx.close(); openFile(key); } }
+            ]
+        });
     }
     window.orcImportDispatch = start;
 
