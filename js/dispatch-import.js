@@ -181,9 +181,14 @@
         .di-row.di-off .si-main { opacity: .45; }
         .di-row.di-off .si-seg { opacity: .45; }
         .di-tag { display: inline-flex; align-items: center; height: 20px; padding: 0 8px; border-radius: 10px; background: #E6F4EA; color: #137333; font: 500 11.5px ${FONT}; margin-left: 4px; }
-        #dsp-import-btn { display: inline-flex; align-items: center; gap: 8px; height: 36px; padding: 0 18px 0 14px; border: none; border-radius: 18px; background: #0B57D0; color: #fff; font: 500 14px ${FONT}; cursor: pointer; white-space: nowrap; margin-right: 8px; }
-        #dsp-import-btn:hover { background: #0A4DB8; box-shadow: 0 1px 3px rgba(60,64,67,.3); }
-        #dsp-import-btn svg { width: 18px; height: 18px; fill: currentColor; }
+        #dsp-import-btn { position: relative; display: inline-flex; align-items: center; justify-content: center; width: 40px; height: 40px; padding: 0; border: none;
+            border-radius: 12px; background: #107C41; cursor: pointer; flex-shrink: 0; margin-right: 8px; transition: box-shadow .15s, transform .1s; }
+        #dsp-import-btn:hover { box-shadow: 0 1px 3px rgba(60,64,67,.3), 0 4px 8px 3px rgba(60,64,67,.15); }
+        #dsp-import-btn:active { transform: scale(.95); }
+        #dsp-import-btn:focus-visible { outline: 2px solid #0B57D0; outline-offset: 2px; }
+        #dsp-import-btn svg { width: 26px; height: 26px; display: block; }
+        #dsp-import-btn .up { transition: transform .2s; }
+        #dsp-import-btn:hover .up { transform: translateY(-2px); }
         `;
         document.head.appendChild(st);
     }
@@ -471,9 +476,16 @@
             css();
             b = document.createElement("button");
             b.id = "dsp-import-btn"; b.type = "button";
-            b.title = "Ajouter les lignes d'un envoi depuis le fichier Excel du Dispatch";
-            b.innerHTML = ICON_UP + "Importer Excel";
+            b.setAttribute("aria-label", "Importer Excel");
+            b.dataset.tip = "Importer Excel";
+            // Feuille Excel (grille blanche) + flèche d'envoi
+            b.innerHTML = `<svg viewBox="0 0 26 26" aria-hidden="true">
+                <rect x="3" y="5" width="15" height="17" rx="2" fill="#fff"/>
+                <g stroke="#107C41" stroke-width="1.3"><path d="M3 10.5h15M3 16h15M9 5v17"/></g>
+                <g class="up"><circle cx="19.5" cy="7" r="5.5" fill="#fff"/><path d="M19.5 10V4.2M17 6.5l2.5-2.5 2.5 2.5" fill="none" stroke="#107C41" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></g>
+            </svg>`;
             b.onclick = start;
+            if (typeof window.orcIconTip === "function") window.orcIconTip(b);
             const scan = document.getElementById("awb-scan-btn");
             if (scan && scan.parentNode === bar) bar.insertBefore(b, scan.nextSibling); else bar.insertBefore(b, bar.firstChild);
         }
