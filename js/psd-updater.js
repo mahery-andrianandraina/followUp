@@ -748,9 +748,8 @@
             return;
         }
 
-        if (btn) { btn.disabled = true; btn.textContent = "Mise à jour en cours…"; }
-        typeof showToast === "function" &&
-            showToast(`Mise à jour de ${toUpdate.length} style${toUpdate.length > 1 ? "s" : ""}…`, "info", 15000);
+        // ── Animation Google : barre 4 couleurs + suivi ligne par ligne ──
+        const P = psdProgressStart(modal, enriched, toUpdate);
 
         // Sauvegarder un champ via CREATE_OR_UPDATE_FIELD (crée la colonne si absente)
         async function saveField(rowIdx, colKey, value) {
@@ -778,7 +777,9 @@
         }
 
         let success = 0;
+        const failed = [];
         for (const item of toUpdate) {
+            P.current(item);
             try {
                 for (const x of Object.values(item.fields)) {
                     if (x.newVal === null || x.same || x.locked) continue;
@@ -794,11 +795,15 @@
                     if (item.detRow) item.detRow[x.col] = x.newVal;
                 }
                 success++;
+                P.done(item, true);
             } catch(err) {
                 console.error(`[PSD] Erreur pour ${item.ref} :`, err);
+                failed.push(item.ref);
+                P.done(item, false);
             }
         }
 
+        await P.finish(success, failed);
         modal.remove();
 
         // Rafraîchir la table
@@ -806,8 +811,98 @@
         else if (typeof applyFilters === "function") setTimeout(applyFilters, 100);
 
         typeof showToast === "function" &&
-            showToast(`✅ ${success} PSD mis à jour`, "success", 5000);
+            showToast(failed.length ? `${success} PSD mis à jour · échec pour ${failed.join(", ")}` : `${success} PSD mis à jour`,
+                failed.length ? "warning" : "success", failed.length ? 8000 : 5000);
     };
+
+    // ── Progression dans la fenêtre PSD (style Google) ────────
+    //  • barre 4 couleurs qui défile en haut de la fenêtre
+    //  • chaque style choisi : cercle gris → cercle bleu qui tourne → coche verte (ou croix rouge)
+    //  • compteur « 12 / 40 » dans le sous-titre et sur le bouton
+    function psdProgressStart(modal, enriched, list) {
+        if (!document.getElementById("psd-prog-css")) {
+            const st = document.createElement("style");
+            st.id = "psd-prog-css";
+            st.textContent = `
+            #psd-val-modal .modal { position: relative; }
+            .psd-lin { position: absolute; left: 0; right: 0; top: 0; height: 4px; overflow: hidden; background: #E8F0FE; z-index: 3; border-radius: 12px 12px 0 0; }
+            .psd-lin::before { content: ""; position: absolute; top: 0; height: 100%; width: 40%; left: -40%;
+                background: linear-gradient(90deg, #4285F4, #EA4335, #FBBC04, #34A853); animation: psdLin 1.4s ease-in-out infinite; }
+            .psd-lin.done { background: #34A853; } .psd-lin.done::before { display: none; }
+            .psd-lin.warn { background: #F9AB00; } .psd-lin.warn::before { display: none; }
+            @keyframes psdLin { 0% { left: -40%; } 100% { left: 100%; } }
+            .psd-st { display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; border-radius: 50%; box-sizing: border-box; }
+            .psd-st.wait { border: 2px solid #DADCE0; }
+            .psd-st.run { border: 2.5px solid #1A73E8; border-right-color: transparent; animation: psdSp .8s linear infinite; }
+            .psd-st.ok { background: #188038; animation: psdPop .25s ease-out; }
+            .psd-st.ko { background: #D93025; animation: psdPop .25s ease-out; }
+            .psd-st svg { width: 14px; height: 14px; fill: #fff; }
+            @keyframes psdSp { to { transform: rotate(360deg); } }
+            @keyframes psdPop { 0% { transform: scale(.4); } 70% { transform: scale(1.15); } 100% { transform: scale(1); } }
+            #psd-val-modal tr.psd-r-run td { background: #E8F0FE !important; }
+            #psd-val-modal tr.psd-r-ok td { background: #E6F4EA !important; transition: background .3s; }
+            #psd-val-modal tr.psd-r-ko td { background: #FCE8E6 !important; }
+            #psd-val-modal tr.psd-r-off { opacity: .4; }
+            #psd-val-modal.psd-busy .btn-close, #psd-val-modal.psd-busy .btn-ghost, #psd-val-modal.psd-busy .modal-body > div:first-child button { pointer-events: none; opacity: .4; }
+            #psd-apply-btn.psd-run { position: relative; overflow: hidden; min-width: 210px; justify-content: center; }
+            #psd-apply-btn .psd-fill { position: absolute; left: 0; top: 0; bottom: 0; width: 0; background: rgba(255,255,255,.22); transition: width .3s; }
+            #psd-apply-btn .psd-lbl { position: relative; display: inline-flex; align-items: center; gap: 6px; }
+            @media (prefers-reduced-motion: reduce) { .psd-lin::before, .psd-st.run { animation-duration: 3s; } }
+            `;
+            document.head.appendChild(st);
+        }
+        const CHECK = '<svg viewBox="0 0 24 24"><path d="M9 16.17L4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z"/></svg>';
+        const CROSS = '<svg viewBox="0 0 24 24"><path d="M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>';
+        const total = list.length;
+        let n = 0;
+        const box = modal.querySelector(".modal");
+        const sub = modal.querySelector(".modal-subtitle");
+        const btn = document.getElementById("psd-apply-btn");
+        const subOld = sub ? sub.innerHTML : "";
+        modal.classList.add("psd-busy");
+        const lin = document.createElement("div"); lin.className = "psd-lin";
+        if (box) box.insertBefore(lin, box.firstChild);
+        modal.querySelectorAll(".psd-row-check").forEach(c => { c.disabled = true; });
+        const ids = new Set(list.map(it => enriched.indexOf(it)));
+        const rowOf = it => modal.querySelector(`tr[data-idx="${enriched.indexOf(it)}"]`);
+        modal.querySelectorAll("tbody tr[data-idx]").forEach(tr => { if (!ids.has(+tr.dataset.idx)) tr.classList.add("psd-r-off"); });
+        const setSt = (it, cls, html) => {
+            const tr = rowOf(it); if (!tr) return;
+            const td = tr.lastElementChild;
+            td.innerHTML = `<span class="psd-st ${cls}" aria-label="${cls === "ok" ? "Mis à jour" : cls === "ko" ? "Erreur" : cls === "run" ? "En cours" : "En attente"}">${html || ""}</span>`;
+        };
+        list.forEach(it => setSt(it, "wait"));
+        const paint = (label) => {
+            if (sub) sub.innerHTML = `Application des PSD · <b style="font-weight:500;color:#1A73E8">${n} / ${total}</b> style${total > 1 ? "s" : ""}${label ? " · " + label : ""}`;
+            if (btn) {
+                btn.disabled = true; btn.classList.add("psd-run");
+                btn.innerHTML = `<span class="psd-fill" style="width:${Math.round(n / total * 100)}%"></span><span class="psd-lbl">Application… ${n} / ${total}</span>`;
+            }
+        };
+        paint("");
+        return {
+            current(it) {
+                const tr = rowOf(it);
+                if (tr) { tr.classList.add("psd-r-run"); try { tr.scrollIntoView({ block: "nearest", behavior: "smooth" }); } catch (_) {} }
+                setSt(it, "run");
+                paint(it.ref);
+            },
+            done(it, ok) {
+                const tr = rowOf(it);
+                if (tr) { tr.classList.remove("psd-r-run"); tr.classList.add(ok ? "psd-r-ok" : "psd-r-ko"); }
+                setSt(it, ok ? "ok" : "ko", ok ? CHECK : CROSS);
+                n++; paint("");
+            },
+            finish(success, failed) {
+                lin.classList.add(failed.length ? "warn" : "done");
+                if (sub) sub.innerHTML = failed.length
+                    ? `<b style="font-weight:500;color:#B06000">${success} mis à jour · ${failed.length} en erreur</b>`
+                    : `<b style="font-weight:500;color:#137333">${success} style${success > 1 ? "s" : ""} mis à jour</b>`;
+                if (btn) btn.innerHTML = `<span class="psd-fill" style="width:100%"></span><span class="psd-lbl">${CHECK.replace("<svg", '<svg width="16" height="16" fill="currentColor"')} Terminé</span>`;
+                return new Promise(r => setTimeout(r, failed.length ? 2200 : 1100));
+            }
+        };
+    }
 
     // ── Déclencher le sélecteur de fichier ───────────────────
     function triggerPSDUpload() {
