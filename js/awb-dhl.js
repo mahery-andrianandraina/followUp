@@ -83,9 +83,18 @@
         .dt-ev b.dot{position:absolute;left:0;top:3px;width:10px;height:10px;border-radius:50%;border:2px solid currentColor;background:#fff;box-sizing:content-box;}
         
         .dt-tl .l1{font-size:14px;color:#1f1f1f;font-weight:500;} .dt-tl .l2{font-size:12.5px;color:#5f6368;margin-top:2px;}
-        #awb-scan-btn{display:inline-flex;align-items:center;gap:8px;height:40px;padding:0 16px 0 10px;border-radius:20px;border:1px solid #c4c7c5;background:#fff;
-            color:#0b57d0;font:500 14px 'Google Sans',Roboto,Arial,sans-serif;cursor:pointer;white-space:nowrap;}
-        #awb-scan-btn:hover{background:#f0f4f9;} #awb-scan-btn .dhl{background:#ffcc00;color:#d40511;font:italic 900 10px/1 Arial,sans-serif;padding:3px 4px;border-radius:3px;}
+        #awb-scan-btn{position:relative;display:inline-flex;align-items:center;justify-content:center;width:40px;height:40px;padding:0;border:none;border-radius:12px;
+            background:#ffcc00;cursor:pointer;flex-shrink:0;overflow:hidden;transition:box-shadow .15s,transform .1s;margin-right:8px;}
+        #awb-scan-btn:hover{box-shadow:0 1px 3px rgba(60,64,67,.3),0 4px 8px 3px rgba(60,64,67,.15);}
+        #awb-scan-btn:active{transform:scale(.95);}
+        #awb-scan-btn:focus-visible{outline:2px solid #0b57d0;outline-offset:2px;}
+        #awb-scan-btn svg{width:28px;height:28px;display:block;}
+        #awb-scan-btn .laser{position:absolute;left:4px;right:4px;top:50%;height:2px;margin-top:-1px;border-radius:1px;background:#d40511;box-shadow:0 0 4px rgba(212,5,17,.7);opacity:0;}
+        #awb-scan-btn:hover .laser,#awb-scan-btn.busy .laser{opacity:.9;animation:awbLaser 1.1s ease-in-out infinite;}
+        @keyframes awbLaser{0%,100%{top:22%;}50%{top:78%;}}
+        @media (prefers-reduced-motion:reduce){#awb-scan-btn .laser{animation:none!important;}}
+        .orc-tip-ic{position:fixed;z-index:13000;pointer-events:none;background:#3c4043;color:#fff;font:500 12px 'Google Sans',Roboto,Arial,sans-serif;padding:6px 10px;border-radius:4px;white-space:nowrap;opacity:0;transform:translateY(-2px);transition:opacity .12s,transform .12s;}
+        .orc-tip-ic.on{opacity:1;transform:none;}
         .scan-load{display:flex;align-items:center;gap:10px;font-size:13px;color:#0b57d0;margin:0 0 12px;}
         .scan-kpi{display:grid;grid-template-columns:repeat(5,1fr);gap:8px;margin-bottom:12px;}
         .scan-kpi div{border-radius:14px;padding:10px 8px;text-align:center;} .scan-kpi b{display:block;font:500 22px 'Google Sans',Roboto,sans-serif;}
@@ -286,6 +295,24 @@
             width: 560, body: `<div class="dt-body">${body()}</div>`, actions });
     }
 
+    // Bulle Google au survol des boutons icône (remplace le texte)
+    function orcIconTip(el) {
+        let tip = null;
+        const show = () => {
+            if (!el.dataset.tip) return;
+            tip = document.createElement("div"); tip.className = "orc-tip-ic"; tip.textContent = el.dataset.tip;
+            document.body.appendChild(tip);
+            const r = el.getBoundingClientRect();
+            tip.style.left = Math.max(8, Math.min(window.innerWidth - tip.offsetWidth - 8, r.left + r.width / 2 - tip.offsetWidth / 2)) + "px";
+            tip.style.top = (r.bottom + 8) + "px";
+            requestAnimationFrame(() => tip && tip.classList.add("on"));
+        };
+        const hide = () => { if (tip) { tip.remove(); tip = null; } };
+        el.addEventListener("mouseenter", show); el.addEventListener("focus", show);
+        el.addEventListener("mouseleave", hide); el.addEventListener("blur", hide); el.addEventListener("click", hide);
+    }
+    window.orcIconTip = orcIconTip;
+
     // ── Bouton « Scanner tous les AWB » ───────────────────────
     function scanButton(show) {
         let b = document.getElementById("awb-scan-btn");
@@ -295,9 +322,18 @@
             if (!bar) return;
             b = document.createElement("button");
             b.id = "awb-scan-btn"; b.type = "button";
-            b.title = "Lire le statut DHL de tous les AWB (Sample, Pre Shipment, Ordering)";
-            b.innerHTML = `<span class="dhl">DHL</span>Scanner tous les AWB`;
-            b.onclick = () => openScan(true);
+            b.setAttribute("aria-label", "Scanner tous les AWB");
+            b.dataset.tip = "Scanner tous les AWB";
+            // Code-barres DHL : barres rouges, « DHL » au milieu, laser qui balaie au survol
+            b.innerHTML = `<svg viewBox="0 0 28 28" aria-hidden="true">
+                <g fill="#d40511"><rect x="2" y="4" width="2" height="20"/><rect x="5.5" y="4" width="1" height="20"/><rect x="8" y="4" width="2.5" height="20"/>
+                <rect x="12" y="4" width="1" height="20"/><rect x="14.5" y="4" width="2" height="20"/><rect x="18" y="4" width="1" height="20"/>
+                <rect x="20.5" y="4" width="2.5" height="20"/><rect x="24.5" y="4" width="1.5" height="20"/></g>
+                <rect x="1" y="10" width="26" height="8" rx="1" fill="#ffcc00"/>
+                <text x="14" y="16.6" text-anchor="middle" font-family="Arial,sans-serif" font-size="8" font-weight="900" font-style="italic" fill="#d40511" letter-spacing=".3">DHL</text>
+            </svg><span class="laser"></span>`;
+            b.onclick = () => { b.classList.add("busy"); setTimeout(() => b.classList.remove("busy"), 2500); openScan(true); };
+            orcIconTip(b);
             bar.insertBefore(b, bar.firstChild);
         }
         b.style.display = "";
