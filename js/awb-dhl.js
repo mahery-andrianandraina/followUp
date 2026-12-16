@@ -93,8 +93,7 @@
         #awb-scan-btn:hover .laser,#awb-scan-btn.busy .laser{opacity:.9;animation:awbLaser 1.1s ease-in-out infinite;}
         @keyframes awbLaser{0%,100%{top:22%;}50%{top:78%;}}
         @media (prefers-reduced-motion:reduce){#awb-scan-btn .laser{animation:none!important;}}
-        .orc-tip-ic{position:fixed;z-index:13000;pointer-events:none;background:#3c4043;color:#fff;font:500 12px 'Google Sans',Roboto,Arial,sans-serif;padding:6px 10px;border-radius:4px;white-space:nowrap;opacity:0;transform:translateY(-2px);transition:opacity .12s,transform .12s;}
-        .orc-tip-ic.on{opacity:1;transform:none;}
+
         .scan-load{display:flex;align-items:center;gap:10px;font-size:13px;color:#0b57d0;margin:0 0 12px;}
         .scan-kpi{display:grid;grid-template-columns:repeat(5,1fr);gap:8px;margin-bottom:12px;}
         .scan-kpi div{border-radius:14px;padding:10px 8px;text-align:center;} .scan-kpi b{display:block;font:500 22px 'Google Sans',Roboto,sans-serif;}
@@ -296,7 +295,19 @@
     }
 
     // Bulle Google au survol des boutons icône (remplace le texte)
+    // Style de la bulle : toujours chargé, même sur un écran sans AWB (PSD Commitment…).
+    // Sans lui, la bulle se plaçait en bas de la page, faisait apparaître une barre de défilement
+    // et l'écran sautait en boucle sous la souris.
+    function tipCss() {
+        if (document.getElementById("orc-tip-css")) return;
+        const st = document.createElement("style");
+        st.id = "orc-tip-css";
+        st.textContent = `.orc-tip-ic{position:fixed;left:0;top:0;z-index:13000;pointer-events:none;background:#3c4043;color:#fff;font:500 12px 'Google Sans',Roboto,Arial,sans-serif;padding:6px 10px;border-radius:4px;white-space:nowrap;opacity:0;transform:translateY(-2px);transition:opacity .12s,transform .12s;}
+        .orc-tip-ic.on{opacity:1;transform:none;}`;
+        document.head.appendChild(st);
+    }
     function orcIconTip(el) {
+        tipCss();
         let tip = null, timer = null;
         const hide = () => {
             if (timer) { clearInterval(timer); timer = null; }
@@ -306,7 +317,9 @@
             hide();
             if (!el.dataset.tip) return;
             document.querySelectorAll(".orc-tip-ic").forEach(t => t.remove());   // une seule bulle à la fois
+            tipCss();
             tip = document.createElement("div"); tip.className = "orc-tip-ic"; tip.textContent = el.dataset.tip;
+            tip.style.position = "fixed"; tip.style.pointerEvents = "none";   // ne touche jamais la mise en page
             document.body.appendChild(tip);
             const r = el.getBoundingClientRect();
             tip.style.left = Math.max(8, Math.min(window.innerWidth - tip.offsetWidth - 8, r.left + r.width / 2 - tip.offsetWidth / 2)) + "px";
