@@ -35,7 +35,62 @@
         gas.parentNode.insertBefore(b, gas.nextSibling);
         return true;
     }
+
+    /* ═══ Mode sombre : fenêtres pop-up ═══
+       Les fenêtres (confirmations, imports, détails, panneaux…) viennent de beaucoup de fichiers
+       avec des couleurs claires écrites en dur. En mode sombre, dès qu'une fenêtre claire s'ouvre,
+       on lui ajoute la classe « orc-inv » : elle est convertie en sombre (voir css/orc-dark.css). */
+    function lum(c) {
+        var m = (c || "").match(/[\d.]+/g); if (!m) return 0;
+        var a = m[3] === undefined ? 1 : +m[3]; if (a < .85) return 0;
+        return (0.3 * m[0] + 0.59 * m[1] + 0.11 * m[2]) / 255;
+    }
+    var SKIP = { "layout-body": 1, "app-auth-spinner": 1 };
+    function isLightCard(el) {
+        var r = el.getBoundingClientRect();
+        if (r.width < 120 || r.height < 40) return false;
+        var cs = getComputedStyle(el);
+        if (cs.display === "none" || cs.visibility === "hidden") return false;
+        return lum(cs.backgroundColor) > .82;
+    }
+    function scanPopups() {
+        if (get() !== "dark") return;
+        var kids = document.body ? document.body.children : [];
+        for (var i = 0; i < kids.length; i++) {
+            var top = kids[i];
+            if (SKIP[top.id] || top.tagName === "SCRIPT" || top.tagName === "STYLE") continue;
+            if (top.classList.contains("orc-inv")) continue;
+            var pos = getComputedStyle(top).position;
+            if (pos !== "fixed" && pos !== "absolute") continue;
+            if (isLightCard(top)) { top.classList.add("orc-inv"); continue; }
+            // Chercher la carte claire à l'intérieur du fond assombri (3 niveaux)
+            var found = null, lvl = [top];
+            for (var d = 0; d < 3 && !found; d++) {
+                var next = [];
+                for (var j = 0; j < lvl.length && !found; j++) {
+                    var ch = lvl[j].children;
+                    for (var k = 0; k < ch.length; k++) {
+                        if (ch[k].closest(".orc-inv")) continue;
+                        if (isLightCard(ch[k])) { found = ch[k]; break; }
+                        next.push(ch[k]);
+                    }
+                }
+                lvl = next;
+            }
+            if (found) found.classList.add("orc-inv");
+        }
+    }
+    var scanT = null;
+    function queueScan() { if (scanT) return; scanT = setTimeout(function () { scanT = null; try { scanPopups(); } catch (e) { } }, 60); }
+    function startPopupWatch() {
+        if (!document.body) return;
+        new MutationObserver(queueScan).observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["class", "style", "open"] });
+        setInterval(queueScan, 1200);
+        queueScan();
+    }
+    window.orcScanPopups = scanPopups;
     function init() {
+        startPopupWatch();
         var n = 0;
         var t = setInterval(function () { if (settingsItem() || ++n > 60) clearInterval(t); }, 500);
         // Le panneau peut être reconstruit : on vérifie de temps en temps
