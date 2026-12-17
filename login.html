@@ -124,7 +124,7 @@
         /* Une icône 3D = plusieurs couches empilées (épaisseur) */
         .item { position: absolute; transform-style: preserve-3d; }
         .tile { position: absolute; width: var(--s); height: var(--s); margin: calc(var(--s) / -2) 0 0 calc(var(--s) / -2); transform-style: preserve-3d;
-            animation: bob 5s ease-in-out infinite; animation-delay: var(--delay); will-change: transform; }
+            will-change: transform; }
         @keyframes bob { 0%,100% { transform: translate3d(0,0,0); } 50% { transform: translate3d(0,-12px,0); } }
         .tile > i { position: absolute; inset: 0; border-radius: 26%; background: var(--edge); }
         .tile > .face { position: absolute; inset: 0; border-radius: 26%; overflow: hidden; display: flex; align-items: center; justify-content: center;
@@ -155,7 +155,7 @@
         }
         @media (max-width: 560px) { .stage { height: 470px; overflow: hidden; } .floor { width: 380px; height: 380px; margin: -190px 0 0 -190px; } .core .disc { width: 78px; height: 78px; margin: -39px 0 0 -39px; }
             .core .disc.face svg { width: 48px; height: 48px; } .top .sub, .top .sep, .top a { display: none; } }
-        @media (prefers-reduced-motion: reduce) { .tile, .core .spin { animation: none !important; } }
+        @media (prefers-reduced-motion: reduce) { .core .spin { animation: none !important; } }
     </style>
 </head>
 
@@ -287,6 +287,12 @@
                 const g = geo();
                 ring.innerHTML = TOOLS.map((o, k) => `<div class="item" data-k="${k}">${tileHTML(o, g, k)}</div>`).join("");
                 items = [...ring.children];
+                const R = (a, b) => a + Math.random() * (b - a);
+                items.forEach(el => {
+                    el._tile = el.firstElementChild;
+                    el._m = { ry: R(-40, 40), vy: 0, ty: R(-25, 25), next: 0, ph: R(0, 6.3), ph2: R(0, 6.3),
+                              fy: R(.6, 1.4), amp: R(6, 16), fx: R(.4, 1.1), tilt: R(6, 16), fz: R(.3, .8) };
+                });
                 items.forEach((el, k) => { el.style.transform = `rotateY(${k * STEP}deg) translateZ(${g.R}px) rotateY(${-k * STEP}deg)`; });
                 items.forEach(el => {
                     el.addEventListener("mouseenter", () => { hoverK = +el.dataset.k; });
@@ -318,10 +324,31 @@
                 if (!dragging) {
                     if (target !== null) { angle += (target - angle) * Math.min(1, dt * 6); if (Math.abs(target - angle) < .05) { angle = target; target = null; } }
                     else if (Math.abs(vel) > .5) { angle += vel * dt; vel *= Math.pow(.05, dt); }
-                    else if (hoverK < 0 && t > pauseUntil) angle += AUTO * dt;
+                    else if (hoverK < 0 && t > pauseUntil) angle += AUTO * dt * (0.55 + 0.45 * Math.sin(t / 2300) + 0.35 * Math.sin(t / 900 + 1));
                 }
                 ring.style.transform = `rotateX(-14deg) rotateY(${angle.toFixed(2)}deg)`;
                 const fk = hoverK >= 0 ? hoverK : frontIndex();
+                // Mouvement aléatoire de chaque logo
+                if (!reduce) items.forEach((el, k) => {
+                    const m = el._m, on = k === fk && !dragging;
+                    if (t > m.next) {                                   // nouveau caprice au hasard
+                        const r = Math.random();
+                        m.ty = r < .25 ? (Math.random() < .5 ? -1 : 1) * (300 + Math.random() * 300)   // un tour rapide
+                             : r < .45 ? 0                                                               // pause
+                             : (Math.random() - .5) * 60;                                                // rotation lente
+                        m.next = t + (r < .25 ? 900 : 1500 + Math.random() * 3500);
+                    }
+                    if (on) {                                           // le logo devant se tourne vers vous
+                        const near = Math.round(m.ry / 360) * 360;
+                        m.vy += ((near - m.ry) * 4 - m.vy) * Math.min(1, dt * 5);
+                    } else m.vy += (m.ty - m.vy) * Math.min(1, dt * 2);
+                    m.ry += m.vy * dt;
+                    const sec = t / 1000;
+                    const y = Math.sin(sec * m.fy + m.ph) * m.amp;
+                    const rx = Math.sin(sec * m.fx + m.ph2) * m.tilt * (on ? .3 : 1);
+                    const rz = Math.sin(sec * m.fz + m.ph) * 6 * (on ? .3 : 1);
+                    el._tile.style.transform = `translate3d(0,${y.toFixed(1)}px,0) rotateX(${rx.toFixed(1)}deg) rotateY(${m.ry.toFixed(1)}deg) rotateZ(${rz.toFixed(1)}deg)`;
+                });
                 items.forEach((el, k) => {
                     const z = Math.cos((k * STEP + angle) * Math.PI / 180);   // 1 devant, -1 derrière
                     const far = z < -0.35, on = k === fk;
