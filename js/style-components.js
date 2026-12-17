@@ -986,478 +986,193 @@
 </html>`;
     }
 
+    // ── Rapport PDF (HTML imprimable) — organisé pour une lecture rapide ──
+    //  1. Vue d'ensemble : une ligne par style (PSD, Sample, Pre Shipment, Dispatch, reste à faire)
+    //  2. Une fiche par style, triée par PSD la plus proche :
+    //       • en-tête : style, CTL, PSD (J-x)
+    //       • étapes : Sample · Pre Shipment · Dernier Dispatch · SRS · Sewing · Packing
+    //       • « À suivre » : composants pas encore In House, du plus urgent au moins urgent
+    //       • « Reçus » : composants In House, sur une ligne
     function buildPDFHTML(rows) {
-        const groups = {};
-        const order  = [];
-        rows.forEach(row => {
-            const custRef = String(row["Cust Style Ref"] || "").trim();
-            const ctlRef  = String(row["CTL Style Ref"]  || "").trim();
-            const key     = custRef || "(sans référence)";
-            if (!groups[key]) { groups[key] = { custRef, ctlRef, rows: [] }; order.push(key); }
-            groups[key].rows.push(row);
-        });
-
-        const todayFR = new Date().toLocaleDateString("fr-FR", {
-            day: "2-digit", month: "long", year: "numeric"
-        });
-
-        const statusCfg = s => {
-            const v = String(s || "").trim().toLowerCase();
-            if (v === "in house")         return { bg:"#f0fdf4",color:"#166534",border:"#86efac",dot:"#16a34a" };
-            if (v === "po sent")          return { bg:"#eff6ff",color:"#1e40af",border:"#93c5fd",dot:"#2563eb" };
-            if (v === "pending")          return { bg:"#fef9c3",color:"#854d0e",border:"#fde68a",dot:"#d97706" };
-            if (v === "waiting approval") return { bg:"#fff7ed",color:"#9a3412",border:"#fed7aa",dot:"#ea580c" };
-            // anciens statuts conservés pour compatibilité
-            if (v === "approved")  return { bg:"#f0fdf4",color:"#166534",border:"#86efac",dot:"#16a34a" };
-            if (v === "rejected")  return { bg:"#fef2f2",color:"#991b1b",border:"#fca5a5",dot:"#dc2626" };
-            if (v === "on going")  return { bg:"#eff6ff",color:"#1e40af",border:"#93c5fd",dot:"#2563eb" };
-            return { bg:"#f9fafb",color:"#6b7280",border:"#e5e7eb",dot:"#9ca3af" };
+        const E = v => String(v == null ? "" : v).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+        const K = v => String(v || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
+        const parseD = v => {
+            const t = String(v == null ? "" : v).trim(); if (!t) return null;
+            let m = t.match(/^(\d{4})-(\d{2})-(\d{2})/); if (m) return new Date(+m[1], +m[2] - 1, +m[3]);
+            m = t.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/); if (m) return new Date(+m[3], +m[2] - 1, +m[1]);
+            const d = new Date(t); return isNaN(d) ? null : new Date(d.getFullYear(), d.getMonth(), d.getDate());
         };
-
-        // Lookup image + infos depuis state.data.details par Cust Style Ref
-        const getDetailRow = (custRef) =>
-            (window.state?.data?.details || []).find(r =>
-                String(r["Cust Style Ref"] || "").trim() === custRef
-            ) || null;
-
-        const getStyleImage = (custRef) => getDetailRow(custRef)?._imageUrl || "";
-
-        const fmtD = val => {
-            if (!val) return "";
-            try {
-                return new Date(val).toLocaleDateString("fr-FR", {
-                    day: "2-digit", month: "short", year: "numeric"
-                });
-            } catch(e) { return String(val); }
+        const t0 = (() => { const t = new Date(); t.setHours(0, 0, 0, 0); return t; })();
+        const fmt = d => d ? d.toLocaleDateString("fr-FR", { day: "2-digit", month: "short" }) : "";
+        const commit = v => {
+            const t = String(v || "").trim(); if (!t) return "—";
+            if (/^in\s*house/i.test(t)) return "In House ✓";
+            if (/^all\s*ok/i.test(t)) return "All OK";
+            const d = parseD(t); return d ? fmt(d) : t;
         };
+        // Commitment coloré : vert = fait · rouge = dépassé · orange = ≤ 7 j
+        //  (PPS Sending / SRS dont la date est passée = fait, comme dans PSD Commitment)
+        const commitCell = (v, doneWord) => {
+            const t = String(v || "").trim();
+            if (!t || /invalid/i.test(t)) return `<span class="na">—</span>`;
+            if (/^(in\s*house|all\s*ok)/i.test(t)) return `<span class="cm ok">✓ ${E(t.replace(/\s*-\s*\d.*$/, ""))}</span>`;
+            const d = parseD(t);
+            if (!d) return `<span class="cm">${E(t.length > 18 ? t.slice(0, 17) + "…" : t)}</span>`;
+            const n = Math.round((d - t0) / 86400000);
+            if (doneWord && n < 0) return `<span class="cm ok">✓ ${doneWord}</span><span class="sb">${fmt(d)}</span>`;
+            return `<span class="cm ${n < 0 ? "late" : n <= 7 ? "soon" : ""}">${fmt(d)}</span>${n < 0 ? `<span class="sb">dépassé ${-n} j</span>` : ""}`;
+        };
+        const COMMITS = [
+            ["PPS Approval", "PPS_Approval"], ["PPS Sending", "PPS_Sending", "Envoyé"], ["SRS Launching", "SRS_Launching", "Lancé"],
+            ["Sewing trims", "Sewing_Trims"], ["Packing trims", "Packing_Trims"], ["A4 Approval", "A4_Approval"], ["Leadtime prod.", "Leadtime_Production"]
+        ];
+        const detOf = (cust, ctl) => (window.state?.data?.details || []).find(r =>
+            (K(cust) && K(r["Cust Style Ref"]) === K(cust)) || (K(ctl) && K(r.CTLStyleRef || r["CTL Style Ref"]) === K(ctl))) || null;
+        const SUMF = typeof window.orcScSummary === "function" ? window.orcScSummary : () => ({});
 
-        const sectionsHTML = order.map(key => {
-            const group     = groups[key];
-            const imgUrl    = getStyleImage(group.custRef);
-            const detRow    = getDetailRow(group.custRef);
-            const appPrice  = detRow?.["Approved Price $"] ? `$${detRow["Approved Price $"]}` : "";
-            const confTotal = detRow?.["Conf Total"] ? String(detRow["Conf Total"]) : "";
-            const vslDate   = fmtD(detRow?.["Initial Vsl Date"]);
-            // Formater PSD comme les autres dates (DD/MM/YYYY → "28 août 2026")
-            const _psdRaw  = String(detRow?.["PSD"] || "").trim();
-            const psdDate  = (() => {
-                if (!_psdRaw) return "";
-                // "All OK - ..." → garder tel quel
-                if (_psdRaw.toLowerCase().startsWith("all ok")) return _psdRaw;
-                // DD/MM/YYYY → Date → format fr-FR
-                const m = _psdRaw.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
-                if (m) {
-                    const d = new Date(+m[3], +m[2]-1, +m[1]);
-                    if (!isNaN(d)) return d.toLocaleDateString("fr-FR", {
-                        day: "2-digit", month: "short", year: "numeric"
-                    });
-                }
-                return fmtD(_psdRaw); // fallback
-            })();
+        // Groupes par style
+        const groups = new Map();
+        rows.forEach(r => {
+            const cust = String(r["Cust Style Ref"] || "").trim(), ctl = String(r["CTL Style Ref"] || "").trim();
+            const key = K(cust) || K(ctl) || "—";
+            if (!groups.has(key)) groups.set(key, { cust, ctl, rows: [] });
+            const g = groups.get(key); if (!g.ctl && ctl) g.ctl = ctl;
+            g.rows.push(r);
+        });
+        const STATUS_ORDER = { "waiting approval": 0, "pending": 1, "": 2, "po sent": 3, "in house": 9 };
+        const rank = s => { const v = String(s || "").trim().toLowerCase(); return v in STATUS_ORDER ? STATUS_ORDER[v] : 2; };
+        const ST = {
+            "waiting approval": ["#fff4e5", "#8a3c00", "Waiting Approval"], "pending": ["#fef7e0", "#7a4f01", "Pending"],
+            "po sent": ["#e8f0fe", "#0b57d0", "PO Sent"], "in house": ["#e6f4ea", "#0d652d", "In House"], "": ["#f1f3f4", "#5f6368", "Sans statut"]
+        };
+        const badge = s => { const v = String(s || "").trim().toLowerCase(); const c = ST[v] || ["#f1f3f4", "#3c4043", s]; return `<span class="st" style="background:${c[0]};color:${c[1]}">${E(c[2] || s || "—")}</span>`; };
+        const tone = { ok: ["#e6f4ea", "#0d652d"], po: ["#e8f0fe", "#0b57d0"], wa: ["#fef7e0", "#7a4f01"], rj: ["#fce8e6", "#a50e0e"], gr: ["#f1f3f4", "#5f6368"] };
+        const pill = x => x ? `<span class="pl" style="background:${tone[x.cls][0]};color:${tone[x.cls][1]}">${E(String(x.label).replace(/^[✓✕] /, ""))}</span>${x.sub ? `<span class="sb">${E(x.sub)}</span>` : ""}` : `<span class="na">—</span>`;
 
-            // Commitments depuis Details
-            const fmtCommit = val => {
-                const s = String(val||"").trim();
-                if (!s) return "";
-                if (s.toLowerCase().replace(/\s/g,"") === "inhouse") return "In House ✓";
-                return fmtD(s) || s;
-            };
-            const srsDate     = fmtCommit(detRow?.SRS_Launching);
-            const sewingDate  = fmtCommit(detRow?.Sewing_Trims);
-            const packingDate = fmtCommit(detRow?.Packing_Trims);
-            const approved = group.rows.filter(r => String(r.Status||"").toLowerCase() === "approved").length;
-            const rejected = group.rows.filter(r => String(r.Status||"").toLowerCase() === "rejected").length;
-            const ongoing  = group.rows.filter(r => String(r.Status||"").toLowerCase() === "on going").length;
-            const total    = group.rows.length;
+        const list = [...groups.values()].map(g => {
+            const det = detOf(g.cust, g.ctl);
+            const psd = parseD(det && det.PSD);
+            const n = psd ? Math.round((psd - t0) / 86400000) : null;
+            return { ...g, det, psd, n, sum: SUMF(g.cust, g.ctl), todo: g.rows.filter(r => rank(r.Status) < 9).sort((a, b) => rank(a.Status) - rank(b.Status)), done: g.rows.filter(r => rank(r.Status) === 9) };
+        }).sort((a, b) => (a.n == null ? 99999 : a.n) - (b.n == null ? 99999 : b.n));
 
-            const rowsHTML = group.rows.map((r, i) => {
-                const sc  = statusCfg(r.Status);
-                const det = String(r.Details || "").trim().split(String.fromCharCode(10)).join("<br>");
-                return `
-                <tr>
-                    <td><span class="comp-name">${r.Composant || "—"}</span>${r._virtual ? `<span style="display:inline-block;margin-left:5px;padding:0 5px;border-radius:4px;background:#e8f0fe;color:#0b57d0;font-size:7.5px;font-weight:600;vertical-align:1px;">ORDERING</span>` : ""}</td>
-                    <td>
-                        ${r.Status
-                            ? `<span class="status-badge"
-                                style="background:${sc.bg};color:${sc.color};border:0.5px solid ${sc.border};">
-                                <span class="badge-dot-status" style="background:${sc.dot};"></span>
-                                ${r.Status}
-                              </span>`
-                            : '<span style="color:#cbd5e1;">—</span>'}
-                    </td>
-                    <td class="comp-detail">${det || '<span style="color:#cbd5e1;">—</span>'}</td>
-                </tr>`;
-            }).join("");
+        const psdTxt = x => x.psd ? `${fmt(x.psd)} <span class="j ${x.n <= 7 ? "j7" : x.n <= 14 ? "j14" : ""}">${x.n < 0 ? "passée" : x.n === 0 ? "Jour J" : "J-" + x.n}</span>` : (x.det && x.det.PSD ? E(x.det.PSD) : `<span class="na">—</span>`);
+        const todayFR = new Date().toLocaleDateString("fr-FR", { day: "2-digit", month: "long", year: "numeric" });
+        const nTodo = list.reduce((s, x) => s + x.todo.length, 0), nDone = list.reduce((s, x) => s + x.done.length, 0);
 
+        // 1. Vue d'ensemble
+        const overview = `
+        <h2 class="h2">Vue d'ensemble</h2>
+        <table class="ov">
+            <thead><tr><th>Style</th><th>PSD</th><th>Sample</th><th>Pre Shipment</th><th>Dernier Dispatch</th><th class="c">À suivre</th></tr></thead>
+            <tbody>${list.map(x => `<tr>
+                <td><b>${E(x.cust || x.ctl)}</b><span class="sb">${E(x.ctl)}</span></td>
+                <td>${psdTxt(x)}</td><td>${pill(x.sum.sample)}</td><td>${pill(x.sum.pss)}</td><td>${pill(x.sum.dispatch)}</td>
+                <td class="c">${x.todo.length ? `<b class="todo">${x.todo.length}</b>` : `<span class="okk">✓</span>`}</td></tr>`).join("")}</tbody>
+        </table>`;
+
+        // 2. Fiches style
+        const cards = list.map(x => {
+            const d = x.det || {};
+            const img = d._imageUrl;
+            const price = d["Approved Price $"] ? "$" + d["Approved Price $"] : "";
+            const qty = d["Conf Total"] ? d["Conf Total"] + " u." : "";
+            const vsl = parseD(d["Initial Vsl Date"]);
+            const cmd = [price && `Prix appr. <b>${E(price)}</b>`, qty && `Conf Total <b>${E(qty)}</b>`, vsl && `Initial VSL <b>${fmt(vsl)}</b>`].filter(Boolean).join("<i>·</i>");
+            const comments = String(d.PSD_Comments || "").trim();
+            const src = r => r._virtual ? `<span class="src">Ordering</span>` : "";
+            const todoRows = x.todo.map(r => `<tr>
+                <td><b>${E(r.Composant || "—")}</b>${src(r)}</td><td>${badge(r.Status)}</td>
+                <td>${E(commit(r["Due Date"]))}</td>
+                <td class="dt">${E(String(r.Details || "").replace(/\n/g, " · ")) || `<span class="na">—</span>`}</td></tr>`).join("");
             return `
-            <div class="style-card no-break">
-
-                <!-- ── Card Header ── -->
-                <div class="card-header">
-
-                    <!-- Image -->
-                    <div class="card-image">
-                        ${imgUrl
-                            ? `<img src="${imgUrl}" alt="${group.custRef}"/>`
-                            : `<div class="card-image-placeholder">📷</div>`
-                        }
+            <section class="card no-break">
+                <div class="ch">
+                    <div class="ph">${img ? `<img src="${E(img)}" alt="">` : `<span>Pas de photo</span>`}</div>
+                    <div class="cht">
+                        <div class="cn">${E(x.cust || x.ctl)}</div>
+                        <div class="cs">CTL ${E(x.ctl || "—")}${d.Theme ? " · " + E(d.Theme) : ""}</div>
+                        ${cmd ? `<div class="cmd">${cmd}</div>` : ""}
                     </div>
-
-                    <!-- Info -->
-                    <div class="card-info">
-                        <div class="card-name">${group.custRef || "—"}</div>
-                        <div class="card-ctl">CTL Ref : <span>${group.ctlRef || "—"}</span></div>
-                        ${(() => {   // Suivi venant des autres menus (Sample, Pre Shipment, Dispatch)
-                            const S = typeof window.orcScSummary === "function" ? window.orcScSummary(group.custRef, group.ctlRef) : {};
-                            const C = { ok: ["#e6f4ea", "#0d652d"], po: ["#e8f0fe", "#0b57d0"], wa: ["#fef7e0", "#7a4f01"], rj: ["#fce8e6", "#a50e0e"], gr: ["#f1f3f4", "#444746"] };
-                            const chip = (lab, x) => x ? `<div style="flex:1;min-width:0;background:${C[x.cls][0]};border-radius:6px;padding:4px 7px;">
-                                <div style="font-size:7px;text-transform:uppercase;letter-spacing:.05em;color:${C[x.cls][1]};opacity:.8;font-weight:600;">${lab}</div>
-                                <div style="font-size:9.5px;font-weight:600;color:${C[x.cls][1]};white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${String(x.text || x.label).replace(/[<>&]/g, "")}</div></div>` : "";
-                            const h = chip("Sample", S.sample) + chip("Pre Shipment", S.pss) + chip("Dernier Dispatch", S.dispatch);
-                            return h ? `<div style="display:flex;gap:5px;margin:0 0 7px;">${h}</div>` : "";
-                        })()}
-
-                        <!-- Métriques : 2 blocs côte à côte -->
-                        ${(appPrice || confTotal || vslDate || psdDate || srsDate || sewingDate || packingDate) ? `
-                        <div style="display:flex;gap:6px;margin-bottom:7px;">
-
-                            <div style="flex:1;background:#f8fafc;border:0.5px solid #e2e8f0;border-radius:7px;padding:6px 9px;">
-                                <div style="font-size:7.5px;text-transform:uppercase;letter-spacing:.06em;color:#94a3b8;font-weight:600;margin-bottom:4px;">Commande</div>
-                                <div style="display:flex;gap:10px;">
-                                    ${appPrice ? `<div>
-                                        <div style="font-size:7px;text-transform:uppercase;color:#94a3b8;">Prix appr.</div>
-                                        <div style="font-size:11px;font-weight:600;color:#166534;">${appPrice}</div>
-                                    </div>` : ""}
-                                    ${confTotal ? `<div>
-                                        <div style="font-size:7px;text-transform:uppercase;color:#94a3b8;">Conf Total</div>
-                                        <div style="font-size:11px;font-weight:600;color:#0f172a;">${confTotal} u.</div>
-                                    </div>` : ""}
-                                    ${vslDate ? `<div>
-                                        <div style="font-size:7px;text-transform:uppercase;color:#94a3b8;">Initial VSL</div>
-                                        <div style="font-size:11px;font-weight:600;color:#1e40af;">${vslDate}</div>
-                                    </div>` : ""}
-                                </div>
-                            </div>
-
-                            <div style="flex:1.4;background:#fff7ed;border:0.5px solid #fed7aa;border-radius:7px;padding:6px 9px;">
-                                <div style="font-size:7.5px;text-transform:uppercase;letter-spacing:.06em;color:#9a3412;font-weight:600;margin-bottom:4px;">Commitments</div>
-                                <div style="display:flex;gap:8px;">
-                                    ${psdDate ? `<div>
-                                        <div style="font-size:7px;text-transform:uppercase;color:#c2410c;opacity:.8;">PSD</div>
-                                        <div style="font-size:11px;font-weight:600;color:#9a3412;">${String(psdDate).split(" ").slice(0,2).join(" ")}</div>
-                                    </div>` : ""}
-                                    ${srsDate ? `<div>
-                                        <div style="font-size:7px;text-transform:uppercase;color:#c2410c;opacity:.8;">SRS</div>
-                                        <div style="font-size:11px;font-weight:600;color:#9a3412;">${String(srsDate).split(" ").slice(0,2).join(" ")}</div>
-                                    </div>` : ""}
-                                    ${sewingDate ? `<div>
-                                        <div style="font-size:7px;text-transform:uppercase;color:#c2410c;opacity:.8;">Sewing</div>
-                                        <div style="font-size:11px;font-weight:600;color:#9a3412;">${String(sewingDate).split(" ").slice(0,2).join(" ")}</div>
-                                    </div>` : ""}
-                                    ${packingDate ? `<div>
-                                        <div style="font-size:7px;text-transform:uppercase;color:#c2410c;opacity:.8;">Packing</div>
-                                        <div style="font-size:11px;font-weight:600;color:#9a3412;">${String(packingDate).split(" ").slice(0,2).join(" ")}</div>
-                                    </div>` : ""}
-                                </div>
-                            </div>
-                        </div>
-                        ` : ""}
-
-                        <!-- Status badges -->
-                        <div class="badges">
-                            <span class="badge" style="background:#f1f5f9;color:#64748b;
-                                border:0.5px solid #cbd5e1;">
-                                ${total} composant${total > 1 ? "s" : ""}
-                            </span>
-                            ${group.rows.filter(r => String(r.Status||"").toLowerCase() === "in house").length > 0 ? `
-                            <span class="badge" style="background:#f0fdf4;color:#166534;border:0.5px solid #86efac;">
-                                <span class="badge-dot" style="background:#16a34a;"></span>
-                                ${group.rows.filter(r => String(r.Status||"").toLowerCase() === "in house").length} In House
-                            </span>` : ""}
-                            ${group.rows.filter(r => String(r.Status||"").toLowerCase() === "po sent").length > 0 ? `
-                            <span class="badge" style="background:#eff6ff;color:#1e40af;border:0.5px solid #93c5fd;">
-                                <span class="badge-dot" style="background:#2563eb;"></span>
-                                ${group.rows.filter(r => String(r.Status||"").toLowerCase() === "po sent").length} PO Sent
-                            </span>` : ""}
-                            ${group.rows.filter(r => String(r.Status||"").toLowerCase() === "waiting approval").length > 0 ? `
-                            <span class="badge" style="background:#fff7ed;color:#9a3412;border:0.5px solid #fed7aa;">
-                                <span class="badge-dot" style="background:#ea580c;"></span>
-                                ${group.rows.filter(r => String(r.Status||"").toLowerCase() === "waiting approval").length} Waiting
-                            </span>` : ""}
-                            ${group.rows.filter(r => String(r.Status||"").toLowerCase() === "pending").length > 0 ? `
-                            <span class="badge" style="background:#fef9c3;color:#854d0e;border:0.5px solid #fde68a;">
-                                <span class="badge-dot" style="background:#d97706;"></span>
-                                ${group.rows.filter(r => String(r.Status||"").toLowerCase() === "pending").length} Pending
-                            </span>` : ""}
-                        </div>
+                    <div class="cpsd"><span>PSD</span>${psdTxt(x)}</div>
+                </div>
+                <div class="blk"><div class="bt">Commitments</div>
+                    <div class="grid g7">${COMMITS.map(c => `<div><span class="lb">${c[0]}</span>${commitCell(d[c[1]], c[2])}</div>`).join("")}</div>
+                    ${comments ? `<div class="cmt"><b>Comments</b> ${E(comments)}</div>` : ""}
+                </div>
+                <div class="blk"><div class="bt">Suivi des envois</div>
+                    <div class="grid g3">
+                        <div><span class="lb">Sample</span>${pill(x.sum.sample)}</div>
+                        <div><span class="lb">Pre Shipment</span>${pill(x.sum.pss)}</div>
+                        <div><span class="lb">Dernier Dispatch</span>${pill(x.sum.dispatch)}</div>
                     </div>
                 </div>
-
-                <!-- ── Components Table ── -->
-                <table class="comp-table">
-                    <thead>
-                        <tr>
-                            <th style="width:26%;">Composant</th>
-                            <th style="width:17%;">Status</th>
-                            <th style="width:57%;">Details</th>
-                        </tr>
-                    </thead>
-                    <tbody>${rowsHTML}</tbody>
-                </table>
-            </div>`;
+                ${x.todo.length ? `
+                <div class="sec">À suivre <span>${x.todo.length}</span></div>
+                <table class="ct"><thead><tr><th style="width:28%">Composant</th><th style="width:16%">Statut</th><th style="width:12%">Due Date</th><th>Détails</th></tr></thead>
+                <tbody>${todoRows}</tbody></table>` : `<div class="alldone">✓ Tous les composants sont In House</div>`}
+                ${x.done.length ? `<div class="recv"><b>Reçus (In House) · ${x.done.length}</b> ${x.done.map(r => E(r.Composant || "—")).join(" · ")}</div>` : ""}
+            </section>`;
         }).join("");
 
-        // Statistiques globales pour le header
-        const totalInHouse  = rows.filter(r => String(r.Status||"").toLowerCase() === "in house").length;
-        const totalPOSent   = rows.filter(r => String(r.Status||"").toLowerCase() === "po sent").length;
-        const totalPending  = rows.filter(r => String(r.Status||"").toLowerCase() === "pending").length;
-        const totalWaiting  = rows.filter(r => String(r.Status||"").toLowerCase() === "waiting approval").length;
-        const totalNoStatus = rows.filter(r => !String(r.Status||"").trim()).length;
-
         return `<!DOCTYPE html>
-<html lang="fr">
-<head>
-<meta charset="UTF-8"/>
-<meta name="viewport" content="width=device-width,initial-scale=1"/>
-<title>AW27 — Style Components Report</title>
+<html lang="fr"><head><meta charset="UTF-8"/><title>Order Status Report — Style Components</title>
 <style>
-  * { box-sizing:border-box; margin:0; padding:0; }
-  body {
-    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Helvetica Neue", Arial, sans-serif;
-    background: #fff;
-    color: #0f172a;
-    font-size: 11px;
-    line-height: 1.5;
-    -webkit-print-color-adjust: exact;
-    print-color-adjust: exact;
-  }
-  @media print {
-    @page { margin: 10mm 8mm; size: A4; }
-    .page-break { page-break-before: always; }
-    .no-break { page-break-inside: avoid; }
-    /* N&B : remplacer toutes les couleurs par noir/blanc/gris */
-    .doc-header { background: #000 !important; }
-    .summary-bar { background: #f0f0f0 !important; border-color: #ccc !important; }
-    .summary-item { background: #fff !important; color: #000 !important;
-                    border: 1.5px solid #000 !important; }
-    .summary-dot  { background: #000 !important; }
-    .card-image   { background: #f0f0f0 !important; }
-    .metrics-strip { background: #f5f5f5 !important; border-color: #ccc !important; }
-    .metric-item  { border-color: #ccc !important; }
-    .metric-value { color: #000 !important; }
-    .metric-label { color: #666 !important; }
-    .badges .badge { background: #fff !important; color: #000 !important;
-                     border: 1.5px solid #000 !important; }
-    .badge-dot    { display: none !important; }
-    .comp-table thead tr { background: #e0e0e0 !important; }
-    .comp-table tr:nth-child(even) td { background: #f8f8f8 !important; }
-    .comp-table td, .comp-table th { border-color: #ccc !important; }
-    .status-badge { background: #fff !important; color: #000 !important;
-                    border: 1.5px solid #000 !important; }
-    .badge-dot-status { display: none !important; }
-    .card-name    { color: #000 !important; }
-    .comp-name    { color: #000 !important; }
-    .comp-detail  { color: #333 !important; }
-    .card-ctl span { color: #000 !important; }
-    a { color: #000 !important; }
-  }
-
-  /* ── HEADER ─────────────────────── */
-  .doc-header {
-    background: #0f172a;
-    padding: 20px 28px;
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    margin-bottom: 0;
-  }
-  .doc-logo { display: flex; align-items: center; gap: 14px; }
-  .logo-badge {
-    background: rgba(255,255,255,0.15);
-    border: 1px solid rgba(255,255,255,0.25);
-    border-radius: 8px;
-    padding: 6px 14px;
-    font-size: 17px;
-    font-weight: 800;
-    color: #fff;
-    letter-spacing: .08em;
-  }
-  .doc-title { color: #fff; }
-  .doc-title h1 { font-size: 16px; font-weight: 700; }
-  .doc-title p  { font-size: 11px; color: rgba(255,255,255,.5); margin-top: 2px; }
-  .doc-stats    { display: flex; gap: 10px; }
-  .stat-pill {
-    background: rgba(255,255,255,.1);
-    border: 1px solid rgba(255,255,255,.2);
-    border-radius: 20px;
-    padding: 4px 12px;
-    text-align: center;
-    color: #fff;
-    font-size: 10px;
-  }
-  .stat-pill strong { font-size: 14px; font-weight: 700; display: block; }
-
-  /* ── SUMMARY BAR ─────────────────── */
-  .summary-bar {
-    display: flex; gap: 8px; flex-wrap: wrap;
-    padding: 10px 28px;
-    background: #f8fafc;
-    border-bottom: 1px solid #e2e8f0;
-    margin-bottom: 20px;
-  }
-  .summary-item {
-    display: inline-flex; align-items: center; gap: 5px;
-    padding: 3px 10px;
-    border-radius: 20px;
-    font-size: 10.5px;
-    font-weight: 600;
-  }
-  .summary-dot { width: 6px; height: 6px; border-radius: 50%; flex-shrink: 0; }
-
-  /* ── STYLE CARD ──────────────────── */
-  .style-card {
-    margin: 0 28px 18px;
-    border-radius: 10px;
-    overflow: hidden;
-    border: 1px solid #cbd5e1;
-  }
-  .card-header {
-    display: flex;
-    border-bottom: 1px solid #e2e8f0;
-    background: #fff;
-  }
-  .card-image {
-    width: 96px; flex-shrink: 0;
-    background: #f1f5f9;
-    border-right: 1px solid #e2e8f0;
-    display: flex; align-items: center; justify-content: center; padding: 10px;
-  }
-  .card-image img { width: 74px; height: 74px; object-fit: cover; border-radius: 6px; }
-  .card-image-placeholder {
-    width: 74px; height: 74px;
-    background: #e2e8f0; border-radius: 6px;
-    display: flex; align-items: center; justify-content: center;
-    font-size: 22px; color: #94a3b8;
-  }
-  .card-info { flex: 1; padding: 12px 16px; }
-  .card-name { font-size: 15px; font-weight: 700; color: #0f172a; margin-bottom: 2px; }
-  .card-ctl  { font-size: 10px; color: #64748b; margin-bottom: 9px; }
-  .card-ctl span { color: #1e3a5f; font-weight: 600; }
-
-  .metrics-strip {
-    display: flex;
-    background: #f8fafc;
-    border: 1px solid #e2e8f0;
-    border-radius: 7px;
-    overflow: hidden;
-    margin-bottom: 9px;
-  }
-  .metric-item { flex: 1; padding: 6px 10px; border-right: 1px solid #e2e8f0; }
-  .metric-item:last-child { border-right: none; }
-  .metric-label { font-size: 8px; text-transform: uppercase; letter-spacing: .07em; color: #94a3b8; margin-bottom: 1px; }
-  .metric-value { font-size: 12px; font-weight: 700; }
-
-  .badges { display: flex; gap: 5px; flex-wrap: wrap; }
-  .badge {
-    display: inline-flex; align-items: center; gap: 4px;
-    padding: 2px 8px; border-radius: 20px;
-    font-size: 9.5px; font-weight: 600;
-  }
-  .badge-dot { width: 5px; height: 5px; border-radius: 50%; }
-
-  /* ── TABLE ───────────────────────── */
-  .comp-table { width: 100%; border-collapse: collapse; }
-  .comp-table thead tr { background: #f1f5f9; border-bottom: 1.5px solid #cbd5e1; }
-  .comp-table th {
-    padding: 7px 14px; text-align: left;
-    font-size: 9px; text-transform: uppercase;
-    letter-spacing: .08em; font-weight: 700; color: #64748b;
-  }
-  .comp-table td { padding: 7px 14px; border-bottom: 1px solid #f1f5f9; vertical-align: top; font-size: 11px; }
-  .comp-table tr:last-child td { border-bottom: none; }
-  .comp-table tr:nth-child(even) td { background: #fafbfc; }
-  .comp-name   { font-weight: 600; color: #0f172a; }
-  .comp-detail { color: #475569; line-height: 1.5; }
-  .status-badge {
-    display: inline-flex; align-items: center; gap: 4px;
-    padding: 2px 8px; border-radius: 20px;
-    font-size: 9.5px; font-weight: 600; white-space: nowrap;
-  }
-  .badge-dot-status { width: 4px; height: 4px; border-radius: 50%; }
-
-  /* ── FOOTER ──────────────────────── */
-  .doc-footer {
-    margin: 20px 28px 0;
-    padding: 10px 0;
-    border-top: 1px solid #e2e8f0;
-    display: flex;
-    justify-content: space-between;
-    font-size: 9.5px; color: #94a3b8;
-  }
-  .footer-brand { font-weight: 600; color: #1e3a5f; }
-</style>
-</head>
-<body>
-
-<!-- ══ HEADER ══════════════════════════════════════════════════ -->
-<div class="doc-header">
-    <div class="doc-logo">
-        <div class="logo-badge">AW27</div>
-        <div class="doc-title">
-            <h1>Style Components</h1>
-            <p>${todayFR}</p>
-        </div>
-    </div>
-    <div class="doc-stats">
-        <div class="stat-pill">
-            <strong>${order.length}</strong>styles
-        </div>
-        <div class="stat-pill">
-            <strong>${rows.length}</strong>composants
-        </div>
-    </div>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: -apple-system, "Segoe UI", Roboto, Arial, sans-serif; color: #1f1f1f; font-size: 11px; line-height: 1.45; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  @media print { @page { size: A4; margin: 10mm 9mm; } .no-break { page-break-inside: avoid; } .pb { page-break-before: always; } }
+  .hd { display: flex; align-items: flex-end; justify-content: space-between; padding: 0 0 10px; border-bottom: 2px solid #1f1f1f; margin: 0 0 14px; }
+  .hd h1 { font-size: 18px; font-weight: 700; } .hd p { color: #5f6368; font-size: 11px; margin-top: 2px; }
+  .kpi { display: flex; gap: 16px; text-align: right; } .kpi b { display: block; font-size: 16px; } .kpi span { color: #5f6368; font-size: 10px; }
+  .h2 { font-size: 13px; font-weight: 700; margin: 0 0 6px; }
+  table { width: 100%; border-collapse: collapse; }
+  th { text-align: left; font-size: 9px; text-transform: uppercase; letter-spacing: .05em; color: #5f6368; font-weight: 600; padding: 5px 7px; border-bottom: 1.5px solid #dadce0; }
+  td { padding: 6px 7px; border-bottom: 1px solid #eceff1; vertical-align: top; }
+  .c { text-align: center; }
+  .ov { margin-bottom: 18px; } .ov td b { font-weight: 600; }
+  .sb { display: block; color: #5f6368; font-size: 9.5px; }
+  .na { color: #b0b4b8; }
+  .pl, .st { display: inline-block; padding: 1px 7px; border-radius: 9px; font-size: 9.5px; font-weight: 600; white-space: nowrap; }
+  .j { display: inline-block; margin-left: 4px; padding: 0 5px; border-radius: 7px; font-size: 9px; font-weight: 600; background: #f1f3f4; color: #3c4043; }
+  .j.j7 { background: #fce8e6; color: #a50e0e; } .j.j14 { background: #fff4e5; color: #8a3c00; }
+  .todo { display: inline-block; min-width: 18px; padding: 0 6px; border-radius: 9px; background: #fff4e5; color: #8a3c00; }
+  .okk { color: #0d652d; font-weight: 700; }
+  .card { border: 1px solid #dadce0; border-radius: 8px; margin: 0 0 12px; overflow: hidden; }
+  .ch { display: flex; align-items: center; gap: 10px; padding: 9px 12px; background: #f8f9fa; border-bottom: 1px solid #dadce0; }
+  .ph { width: 64px; height: 64px; flex-shrink: 0; border-radius: 6px; overflow: hidden; background: #eceff1; display: flex; align-items: center; justify-content: center; }
+  .ph img { width: 100%; height: 100%; object-fit: cover; } .ph span { font-size: 8px; color: #80868b; text-align: center; padding: 4px; }
+  .cmd { margin-top: 4px; font-size: 10px; color: #5f6368; } .cmd b { color: #1f1f1f; font-weight: 600; } .cmd i { font-style: normal; margin: 0 6px; color: #b0b4b8; }
+  .blk { border-bottom: 1px solid #eceff1; padding: 6px 12px 7px; }
+  .bt { font-size: 9px; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; color: #5f6368; margin-bottom: 4px; }
+  .grid { display: grid; gap: 0; } .g7 { grid-template-columns: repeat(7, 1fr); } .g3 { grid-template-columns: repeat(3, 1fr); }
+  .grid > div { padding: 2px 8px 2px 0; font-size: 10.5px; font-weight: 600; }
+  .grid .lb { display: block; font-size: 8.5px; color: #80868b; font-weight: 600; margin-bottom: 1px; }
+  .cm { font-weight: 600; } .cm.ok { color: #0d652d; } .cm.late { color: #c5221f; } .cm.soon { color: #b06000; }
+  .cmt { margin-top: 5px; font-size: 10px; color: #3c4043; } .cmt b { color: #5f6368; margin-right: 4px; }
+  .cht { flex: 1; } .cn { font-size: 13.5px; font-weight: 700; } .cs { font-size: 10px; color: #5f6368; }
+  .cpsd { text-align: right; font-size: 12px; font-weight: 700; } .cpsd span { display: block; font-size: 8.5px; color: #5f6368; text-transform: uppercase; letter-spacing: .05em; font-weight: 600; }
+  .steps { display: none; }
+  .steps > div { padding: 6px 9px; border-right: 1px solid #eceff1; font-size: 10.5px; font-weight: 600; } .steps > div:last-child { border-right: none; }
+  .steps .lb { display: block; font-size: 8.5px; text-transform: uppercase; letter-spacing: .05em; color: #5f6368; font-weight: 600; margin-bottom: 2px; }
+  .sec { font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; color: #8a3c00; padding: 7px 12px 2px; }
+  .sec span { display: inline-block; margin-left: 4px; padding: 0 6px; border-radius: 8px; background: #fff4e5; }
+  .ct th:first-child, .ct td:first-child { padding-left: 12px; } .ct td.dt { color: #3c4043; }
+  .ct tr:last-child td { border-bottom: none; }
+  .src { display: inline-block; margin-left: 5px; padding: 0 4px; border-radius: 4px; background: #e8f0fe; color: #0b57d0; font-size: 8px; font-weight: 700; text-transform: uppercase; vertical-align: 1px; }
+  .alldone { padding: 8px 12px; color: #0d652d; font-weight: 600; }
+  .recv { padding: 7px 12px; background: #f6fbf7; border-top: 1px solid #e6f4ea; color: #3c4043; font-size: 10px; }
+  .recv b { color: #0d652d; margin-right: 6px; }
+  .ft { margin-top: 14px; padding-top: 8px; border-top: 1px solid #dadce0; display: flex; justify-content: space-between; color: #80868b; font-size: 9.5px; }
+</style></head><body>
+<div class="hd">
+    <div><h1>Order Status Report — Style Components</h1><p>ORCHESTRA · ${todayFR} · styles triés par PSD la plus proche</p></div>
+    <div class="kpi"><div><b>${list.length}</b><span>styles</span></div><div><b style="color:#8a3c00">${nTodo}</b><span>à suivre</span></div><div><b style="color:#0d652d">${nDone}</b><span>reçus</span></div></div>
 </div>
-
-<!-- ══ SUMMARY BAR ═════════════════════════════════════════════ -->
-<div class="summary-bar">
-    ${totalInHouse > 0 ? `
-    <div class="summary-item" style="background:#f0fdf4;color:#166534;border:0.5px solid #86efac;">
-        <span class="summary-dot" style="background:#16a34a;"></span>
-        ${totalInHouse} In House
-    </div>` : ""}
-    ${totalPOSent > 0 ? `
-    <div class="summary-item" style="background:#eff6ff;color:#1e40af;border:0.5px solid #93c5fd;">
-        <span class="summary-dot" style="background:#2563eb;"></span>
-        ${totalPOSent} PO Sent
-    </div>` : ""}
-    ${totalWaiting > 0 ? `
-    <div class="summary-item" style="background:#fff7ed;color:#9a3412;border:0.5px solid #fed7aa;">
-        <span class="summary-dot" style="background:#ea580c;"></span>
-        ${totalWaiting} Waiting Approval
-    </div>` : ""}
-    ${totalPending > 0 ? `
-    <div class="summary-item" style="background:#fef9c3;color:#854d0e;border:0.5px solid #fde68a;">
-        <span class="summary-dot" style="background:#d97706;"></span>
-        ${totalPending} Pending
-    </div>` : ""}
-    ${totalNoStatus > 0 ? `
-    <div class="summary-item" style="background:#f9fafb;color:#6b7280;border:0.5px solid #e5e7eb;">
-        <span class="summary-dot" style="background:#9ca3af;"></span>
-        ${totalNoStatus} Sans statut
-    </div>` : ""}
-</div>
-
-<!-- ══ STYLE CARDS ══════════════════════════════════════════════ -->
-${sectionsHTML}
-
-<!-- ══ FOOTER ══════════════════════════════════════════════════ -->
-<div class="doc-footer">
-    <span><span class="footer-brand">AW27 Checkers</span> — Style Components Report</span>
-    <span>${todayFR}</span>
-</div>
-
-</body>
-</html>`;
+${overview}
+<h2 class="h2">Détail par style</h2>
+${cards}
+<div class="ft"><span>ORCHESTRA — Order Follow Up</span><span>${todayFR}</span></div>
+</body></html>`;
     }
 
     // ── Mettre à jour le subtitle selon la sélection ────────────
