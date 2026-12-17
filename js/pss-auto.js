@@ -107,7 +107,11 @@
             const cust = String(r["Cust Style Ref"] || "").trim();
             const id = norm(ctl || cust);
             if (!id || _created.has(id)) return null;
-            if ((ctl && existing.has(norm(ctl))) || (cust && existing.has(norm(cust)))) return null;
+            // Sets (ORB14261T / ORB14261P) : chaque pièce a sa ligne PSS → on compare le numéro CTL ;
+            // le nom ne sert que si le style n'a pas de numéro
+            // Une ligne PSS au numéro du set (…S) couvre déjà les pièces …T et …P
+            const setNo = ctl ? norm(ctl).replace(/(\d)[tp]$/, "$1s") : "";
+            if (ctl ? (existing.has(norm(ctl)) || existing.has(setNo)) : (cust && existing.has(norm(cust)))) return null;
             return { r, psd: p0, id, ctl, cust };
         }).filter(Boolean);
     }
