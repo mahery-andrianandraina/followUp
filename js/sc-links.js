@@ -47,19 +47,30 @@
         if (/confirm/i.test(o.Status || "") || String(o.PO || o["PO #"] || "").trim()) return "PO Sent";
         return "Pending";
     }
+    // Une pièce = un numéro CTL (un set ORB14261T / ORB14261P = 2 pièces).
+    // Ligne d'un autre menu reliée à la pièce : même numéro dans « Style » ;
+    // la description ne sert que si l'un des deux n'a pas de numéro.
+    function pieceMatch(row, ctl, cust) {
+        const st = compact(row.Style || row["CTL Style Ref"] || row.CTLStyleRef), c = compact(ctl), n = compact(cust);
+        // Ligne au numéro du set (…S) : vaut pour les deux pièces …T et …P (lecture seule)
+        if (c && st) return st === c || (/S$/.test(st) && /[TP]$/.test(c) && st.slice(0, -1) === c.slice(0, -1));
+        const d = compact(row.Description || row["Cust Style Ref"]);
+        return !!n && (d === n || (!c && st === n));
+    }
+    window.orcPieceMatch = pieceMatch;
     function orderingRows(scRows) {
-        const styles = new Map();                      // clé → { cust, ctl }
+        const pieces = [];
+        const seen = new Set();
         (scRows || []).forEach(r => {
             const cust = String(r["Cust Style Ref"] || "").trim(), ctl = String(r["CTL Style Ref"] || "").trim();
-            if (!cust && !ctl) return;
-            const v = styles.get(compact(cust)) || styles.get(compact(ctl)) || { cust, ctl };
-            if (cust) styles.set(compact(cust), v);
-            if (ctl) styles.set(compact(ctl), v);
+            const k = compact(ctl) || compact(cust);
+            if (!k || seen.has(k)) return; seen.add(k);
+            pieces.push({ cust, ctl });
         });
-        if (!styles.size) return [];
+        if (!pieces.length) return [];
         const out = [];
         rows("ordering").forEach((o, i) => {
-            const s = styles.get(compact(o.Description)) || styles.get(compact(o.Style));
+            const s = pieces.find(p => pieceMatch(o, p.ctl, p.cust));
             if (!s || !String(o.Trims || "").trim()) return;
             const status = ordStatus(o); if (!status) return;
             const po = String(o.PO || o["PO #"] || "").trim();
@@ -78,7 +89,7 @@
         const real = (scRows || []).filter(r => !r._virtual);
         const virt = orderingRows(real);
         if (!virt.length) return real.slice();
-        const key = r => compact(r["Cust Style Ref"]) || compact(r["CTL Style Ref"]);
+        const key = r => compact(r["CTL Style Ref"]) || compact(r["Cust Style Ref"]);
         const res = real.slice();
         virt.forEach(v => {
             let at = -1;
@@ -91,17 +102,12 @@
     window.orcScWithOrdering = withOrdering;
 
     // ── 2. Résumé d'un style ─────────────────────────────────
-    const matchStyle = (cust, ctl) => {
-        const a = compact(cust), b = compact(ctl);
-        return r => {
-            const d = compact(r.Description), s = compact(r.Style);
-            return (a && (d === a || s === a)) || (b && (s === b || d === b));
-        };
-    };
+    const matchStyle = (cust, ctl) => r => pieceMatch(r, ctl, cust);
     function summary(cust, ctl) {
         const out = {};
         // PSD (Details)
-        const det = rows("details").find(r => (compact(cust) && compact(r["Cust Style Ref"]) === compact(cust)) || (compact(ctl) && compact(r.CTLStyleRef) === compact(ctl)));
+        const det = (compact(ctl) && rows("details").find(r => compact(r.CTLStyleRef || r["CTL Style Ref"]) === compact(ctl)))
+            || rows("details").find(r => compact(cust) && compact(r["Cust Style Ref"]) === compact(cust) && (!compact(ctl) || !compact(r.CTLStyleRef)));
         const psdRaw = det ? String(det.PSD || "").trim() : "";
         const psd = parseD(psdRaw);
         if (psd) { const n = dayN(psd); out.psd = { cls: n < 0 ? "gr" : n <= 7 ? "rj" : n <= 14 ? "wa" : "gr", label: fmt(psd), sub: n < 0 ? `passée (${-n} j)` : n === 0 ? "Jour J" : "J-" + n, text: `${fmt(psd)} (${n < 0 ? "passée" : "J-" + n})` }; }
@@ -130,8 +136,14 @@
         const dr = dk ? rows(dk) : [];
         if (dr.length) {
             const cRef = col(dr, /^\s*ref\s*co\s*$/i), cDate = col(dr, /^\s*date\s*$/i), cItem = col(dr, /^\s*item\s*$/i), cAwb = col(dr, /tracking|awb/i);
-            const a = compact(cust);
-            const hits = a && cRef ? dr.filter(r => compact(r[cRef]).startsWith(a)) : [];
+            const cCtl = dr.some(r => "CTL" in r) ? "CTL" : null;
+            const a = compact(cust), c = compact(ctl);
+            // Colonne CTL remplie → la pièce doit y être ; sinon comparaison par le nom (REF CO)
+            const hits = dr.filter(r => {
+                const list = cCtl ? String(r[cCtl] || "").split(/[,;\s]+/).map(compact).filter(Boolean) : [];
+                if (c && list.length) return list.includes(c) || list.includes(c.replace(/[TP]$/, "S"));
+                return a && cRef && compact(r[cRef]).startsWith(a);
+            });
             if (hits.length) {
                 hits.sort((x, y) => (parseD(y[cDate]) || 0) - (parseD(x[cDate]) || 0));
                 const r = hits[0], d = parseD(r[cDate]);
