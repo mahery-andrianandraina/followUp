@@ -1,0 +1,175 @@
+/* ═══ ORCHESTRA — mode sombre (étape 1 : en-tête, menu, tableaux de Ordering / Sample / Pre Shipment / Dispatch) ═══
+   Actif seulement quand <html data-theme="dark"> (Paramètres › Thème).
+   Les couleurs écrites en dur dans le JS sont remplacées ici, une par une. */
+
+html[data-theme="dark"] {
+    --g-grey-900: #e3e3e3; --g-grey-100: #2d2f34;
+    --d-bg: #1c1d21;
+    --d-surface: #232429;
+    --d-surface-2: #2a2b31;
+    --d-head: #26272c;
+    --d-line: #34363c;
+    --d-line-soft: #2d2f34;
+    --d-on: #e3e3e3;
+    --d-on-var: #c4c7c5;
+    --d-muted: #9aa0a6;
+    --d-primary: #8ab4f8;
+    --d-primary-c: #004a77;
+    --d-on-primary-c: #c2e7ff;
+    --d-green: #81c995;
+    --d-amber: #fdd663;
+    --d-red: #f28b82;
+}
+
+/* ── En-tête ── */
+html:root[data-theme="dark"] body #orc-search-pill,
+html:root[data-theme="dark"] body .header input[type="search"],
+html:root[data-theme="dark"] body .header .search-input {
+    background: var(--d-surface-2) !important; color: var(--d-on-var) !important; border-color: var(--d-line) !important;
+}
+html:root[data-theme="dark"] body #orc-search-pill * { color: var(--d-on-var) !important; }
+html:root[data-theme="dark"] body kbd { background: var(--d-head) !important; color: var(--d-muted) !important; border-color: var(--d-line) !important; }
+html:root[data-theme="dark"] body .header, html:root[data-theme="dark"] body .header * { border-color: var(--d-line); }
+html:root[data-theme="dark"] body #header-sheet-title, html:root[data-theme="dark"] body .header .header-title h1 { color: var(--d-on) !important; }
+
+/* ── Menu de gauche ── */
+html:root[data-theme="dark"] body #hg-new {
+    background: var(--d-primary-c) !important; color: var(--d-on-primary-c) !important; box-shadow: 0 1px 3px rgba(0,0,0,.4) !important;
+}
+html:root[data-theme="dark"] body #hg-new * { color: var(--d-on-primary-c) !important; }
+html:root[data-theme="dark"] body aside.sidebar { border-color: var(--d-line) !important; }
+html:root[data-theme="dark"] body aside.sidebar .nav-count { color: var(--d-on-var) !important; }
+html:root[data-theme="dark"] body aside.sidebar .nav-count-late { color: var(--d-red) !important; }
+
+/* ── Carte du tableau ── */
+html:root[data-theme="dark"] body .table-card {
+    background: var(--d-surface) !important; border-color: var(--d-line) !important; box-shadow: none !important;
+}
+html:root[data-theme="dark"] body .table-header {
+    background: transparent !important; border-color: var(--d-line) !important;
+}
+html:root[data-theme="dark"] body .table-header .table-title { color: var(--d-on) !important; }
+html:root[data-theme="dark"] body .table-header .table-subtitle { color: var(--d-muted) !important; }
+
+/* En-têtes de colonnes */
+html:root[data-theme="dark"] body .table-card #table-head th,
+html:root[data-theme="dark"] body .table-card th,
+html:root[data-theme="dark"] body #table-head th {
+    background: var(--d-head) !important; color: var(--d-muted) !important; border-color: var(--d-line) !important;
+}
+
+/* Lignes et cellules */
+html:root[data-theme="dark"] body .table-card #table-body tr { background-color: transparent !important; }
+html:root[data-theme="dark"] body .table-card #table-body td {
+    color: var(--d-on) !important; border-color: var(--d-line-soft) !important;
+}
+html:root[data-theme="dark"] body .table-card #table-body tr:hover > td { background-color: rgba(255,255,255,.04) !important; }
+
+/* Teintes de statut des lignes (ordering-ready-alerts.js) : version sombre */
+html:root[data-theme="dark"] body .table-card #table-body tr[style*="253, 245, 245"] { --rt: rgba(242,139,130,.08); background-color: rgba(242,139,130,.08) !important; }  /* en retard */
+html:root[data-theme="dark"] body .table-card #table-body tr[style*="244, 249, 253"] { --rt: rgba(138,180,248,.08); background-color: rgba(138,180,248,.08) !important; }  /* en transit */
+html:root[data-theme="dark"] body .table-card #table-body tr[style*="253, 250, 240"] { --rt: rgba(253,214,99,.07); background-color: rgba(253,214,99,.07) !important; }   /* bientôt */
+html:root[data-theme="dark"] body .table-card #table-body tr[style*="244, 250, 245"] { --rt: rgba(129,201,149,.08); background-color: rgba(129,201,149,.08) !important; }  /* livré */
+
+/* Colonnes figées : fond opaque pour ne pas voir à travers en défilant */
+html:root[data-theme="dark"] body .table-card td.ord-sticky,
+html:root[data-theme="dark"] body .table-card td.ord-sticky-last,
+html:root[data-theme="dark"] body .table-card td[class*="sticky"] { background: linear-gradient(var(--rt, transparent), var(--rt, transparent)), var(--d-surface) !important; }
+html:root[data-theme="dark"] body .table-card th.ord-sticky,
+html:root[data-theme="dark"] body .table-card th.ord-sticky-last,
+html:root[data-theme="dark"] body .table-card th[class*="sticky"] { background-color: var(--d-head) !important; }
+html:root[data-theme="dark"] body .table-card .ord-sticky-last { border-right-color: var(--d-line) !important; }
+
+/* Liens et petits éléments dans les cellules */
+html:root[data-theme="dark"] body .table-card a { color: var(--d-primary); }
+html:root[data-theme="dark"] body .table-card .awb-link, html:root[data-theme="dark"] body .table-card .awb-dhl { color: var(--d-primary) !important; }
+html:root[data-theme="dark"] body .table-card em { background: transparent !important; color: var(--d-muted) !important; }
+
+/* ── Filtres ── */
+html:root[data-theme="dark"] body .filter-select {
+    background-color: transparent !important; color: var(--d-on-var) !important; border-color: #4a4c52 !important;
+}
+html:root[data-theme="dark"] body option { background: var(--d-surface-2); color: var(--d-on); }
+html:root[data-theme="dark"] body .ss-chip {
+    background: transparent !important; color: var(--d-on-var) !important; border-color: #4a4c52 !important;
+}
+html:root[data-theme="dark"] body .ss-chip * { color: inherit !important; }
+html:root[data-theme="dark"] body .ss-chip span:not(:first-child), html:root[data-theme="dark"] body .ss-chip b, html:root[data-theme="dark"] body .ss-chip i {
+    background: rgba(255,255,255,.10) !important;
+}
+html:root[data-theme="dark"] body .ss-chip.on {
+    background: var(--d-primary-c) !important; color: var(--d-on-primary-c) !important; border-color: transparent !important;
+}
+
+/* Champs de saisie (partout) */
+html:root[data-theme="dark"] body input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]),
+html:root[data-theme="dark"] body select,
+html:root[data-theme="dark"] body textarea {
+    background-color: var(--d-surface-2); color: var(--d-on); border-color: #4a4c52;
+}
+html:root[data-theme="dark"] body input::placeholder, html:root[data-theme="dark"] body textarea::placeholder { color: var(--d-muted); }
+
+/* ── Badges de statut ── */
+html:root[data-theme="dark"] body .status-badge-order,
+html:root[data-theme="dark"] body .delivery-badge,
+html:root[data-theme="dark"] body .det-daybadge {
+    border-color: transparent !important;
+}
+html:root[data-theme="dark"] body .status-confirmed, html:root[data-theme="dark"] body .del-delivered {
+    background: rgba(129,201,149,.16) !important; color: var(--d-green) !important;
+}
+html:root[data-theme="dark"] body .status-pending, html:root[data-theme="dark"] body .del-pending {
+    background: rgba(253,214,99,.14) !important; color: var(--d-amber) !important;
+}
+html:root[data-theme="dark"] body .del-transit {
+    background: rgba(138,180,248,.16) !important; color: var(--d-primary) !important;
+}
+html:root[data-theme="dark"] body .det-daybadge-danger, html:root[data-theme="dark"] body .status-cancelled, html:root[data-theme="dark"] body .del-late {
+    background: rgba(242,139,130,.16) !important; color: var(--d-red) !important;
+}
+
+/* Boutons PO / PI dans les cellules */
+html:root[data-theme="dark"] body .pi-view-btn, html:root[data-theme="dark"] body .pi-act {
+    background: transparent !important; color: var(--d-on-var) !important; border-color: #4a4c52 !important;
+}
+
+/* ── Panneau tâches (todo) ── */
+html:root[data-theme="dark"] body .tdf-card, html:root[data-theme="dark"] body .tdf-stat {
+    background: var(--d-surface) !important; border-color: var(--d-line) !important; color: var(--d-on) !important;
+}
+html:root[data-theme="dark"] body .tdf-card-t, html:root[data-theme="dark"] body .tdf-stat b { color: var(--d-on) !important; }
+html:root[data-theme="dark"] body .tdf-in { background: var(--d-surface-2) !important; color: var(--d-on) !important; border-color: #4a4c52 !important; }
+
+/* Textes et pastilles écrits en dur dans les cellules */
+html:root[data-theme="dark"] body .pi-cell span:not([class]) { color: var(--d-on) !important; }
+html:root[data-theme="dark"] body #table-body td :is(span, b, strong, div, small):not([class])[style*="color:#1" i],
+html:root[data-theme="dark"] body #table-body td :is(span, b, strong, div, small):not([class])[style*="color: #1" i],
+html:root[data-theme="dark"] body #table-body td :is(span, b, strong, div, small):not([class])[style*="color:#2" i],
+html:root[data-theme="dark"] body #table-body td :is(span, b, strong, div, small):not([class])[style*="color: #2" i],
+html:root[data-theme="dark"] body #table-body td :is(span, b, strong, div, small):not([class])[style*="color:#3" i],
+html:root[data-theme="dark"] body #table-body td :is(span, b, strong, div, small):not([class])[style*="color: #3" i],
+html:root[data-theme="dark"] body #table-body td :is(span, b, strong, div, small):not([class])[style*="color: rgb(3"],
+html:root[data-theme="dark"] body #table-body td :is(span, b, strong, div, small):not([class])[style*="color: rgb(6"] { color: var(--d-on) !important; }
+/* Pastilles à fond clair (écrites en dur) : version sombre de la même couleur */
+html:root[data-theme="dark"] body #table-body td :not(img)[style*="background:#f" i],
+html:root[data-theme="dark"] body #table-body td :not(img)[style*="background: #f" i],
+html:root[data-theme="dark"] body #table-body td :not(img)[style*="background:#e" i],
+html:root[data-theme="dark"] body #table-body td :not(img)[style*="background: #e" i],
+html:root[data-theme="dark"] body #table-body td :not(img)[style*="background: rgb(2"] { filter: invert(1) hue-rotate(180deg); }
+
+/* Bulle MaherIA */
+html:root[data-theme="dark"] body #fu-teaser { background: var(--d-surface-2) !important; color: var(--d-on) !important; border-color: var(--d-line) !important; box-shadow: 0 8px 24px rgba(0,0,0,.45) !important; }
+html:root[data-theme="dark"] body #fu-teaser-text { color: var(--d-on) !important; }
+
+/* Filtres Dispatch (dispatch-filters.js) */
+html:root[data-theme="dark"] body .dspf-chip { background: transparent !important; color: var(--d-on-var) !important; border-color: #4a4c52 !important; }
+html:root[data-theme="dark"] body .dspf-chip svg { fill: currentColor; }
+html:root[data-theme="dark"] body .dspf-chip:hover { background: rgba(255,255,255,.06) !important; }
+html:root[data-theme="dark"] body .dspf-chip.on { background: var(--d-primary-c) !important; border-color: transparent !important; color: var(--d-on-primary-c) !important; }
+html:root[data-theme="dark"] body .dspf-clear { color: var(--d-primary) !important; }
+html:root[data-theme="dark"] body .dspf-menu { background: var(--d-surface-2) !important; color: var(--d-on) !important; box-shadow: 0 8px 24px rgba(0,0,0,.5) !important; }
+html:root[data-theme="dark"] body .dspf-it { color: var(--d-on) !important; }
+html:root[data-theme="dark"] body .dspf-it:hover { background: rgba(255,255,255,.06) !important; }
+html:root[data-theme="dark"] body .dspf-it.sel { background: rgba(138,180,248,.14) !important; }
+html:root[data-theme="dark"] body .dspf-sep { background: var(--d-line) !important; }
+html:root[data-theme="dark"] body .dspf-range button { background: var(--d-primary) !important; color: #062e6f !important; }
