@@ -1194,6 +1194,8 @@
     };
 
     // ── Générer le PDF directement via jsPDF (sans HTML rendering) ──
+    // ── PDF joint au mail (jsPDF) : même présentation que le rapport ──
+    //  A4 paysage · un seul tableau · une ligne par style · triés par PSD la plus proche
     async function _scGeneratePDFBase64(rows) {
         if (!window.jspdf) {
             await new Promise((res, rej) => {
@@ -1204,219 +1206,163 @@
             });
         }
         const { jsPDF } = window.jspdf;
-        const doc = new jsPDF({ format:"a4", unit:"mm" });
-        const W = 210, MARGIN = 12;
-        const CW = W - MARGIN * 2;
-        let y = 0;
-
-        const today = new Date().toLocaleDateString("fr-FR",
-            { day:"2-digit", month:"long", year:"numeric" });
-
-        const fmtD = val => {
-            if (!val) return "—";
-            const m = String(val).match(/^(\d{4})-(\d{2})-(\d{2})/);
-            if (m) { const d = new Date(+m[1],+m[2]-1,+m[3]);
-                return d.toLocaleDateString("fr-FR",{day:"2-digit",month:"short",year:"numeric"}); }
-            return String(val);
+        const doc = new jsPDF({ format: "a4", unit: "mm", orientation: "landscape" });
+        const W = 297, H = 210, M = 8, CW = W - M * 2;
+        const K = v => String(v || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
+        const parseD = v => {
+            const t = String(v == null ? "" : v).trim(); if (!t) return null;
+            let m = t.match(/^(\d{4})-(\d{2})-(\d{2})/); if (m) return new Date(+m[1], +m[2] - 1, +m[3]);
+            m = t.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/); if (m) return new Date(+m[3], +m[2] - 1, +m[1]);
+            const d = new Date(t); return isNaN(d) ? null : new Date(d.getFullYear(), d.getMonth(), d.getDate());
         };
+        const t0 = (() => { const t = new Date(); t.setHours(0, 0, 0, 0); return t; })();
+        const fmt = d => d ? d.toLocaleDateString("fr-FR", { day: "2-digit", month: "short" }) : "";
+        const clean = v => String(v == null ? "" : v).replace(/[✓✕•·]/g, m => m === "·" ? "·" : "").replace(/[^\x20-\x7E\u00A0-\u00FF·–—’…]/g, "").trim();
+        const today = new Date().toLocaleDateString("fr-FR", { day: "2-digit", month: "long", year: "numeric" });
+        const SUMF = typeof window.orcScSummary === "function" ? window.orcScSummary : () => ({});
+        const detOf = (cust, ctl) => (window.state?.data?.details || []).find(r =>
+            (K(cust) && K(r["Cust Style Ref"]) === K(cust)) || (K(ctl) && K(r.CTLStyleRef || r["CTL Style Ref"]) === K(ctl))) || null;
+        const COMMITS = [["PPS Approval", "PPS_Approval"], ["PPS Sending", "PPS_Sending", 1], ["SRS", "SRS_Launching", 1],
+            ["Sewing", "Sewing_Trims"], ["Packing", "Packing_Trims"], ["A4 Approval", "A4_Approval"], ["Leadtime", "Leadtime_Production"]];
+        const RANK = { "waiting approval": 0, "pending": 1, "": 2, "po sent": 3, "in house": 9 };
+        const rank = s => { const v = String(s || "").trim().toLowerCase(); return v in RANK ? RANK[v] : 2; };
+        const COL = { red: "#c5221f", orange: "#b06000", green: "#0d652d", blue: "#0b57d0", grey: "#5f6368", light: "#9aa0a6", ink: "#1f1f1f",
+            ok: "#0d652d", po: "#0b57d0", wa: "#7a4f01", rj: "#a50e0e", gr: "#5f6368" };
+        const STC = { "waiting approval": "#8a3c00", "pending": "#7a4f01", "po sent": "#0b57d0", "in house": "#0d652d" };
 
-        // Helpers
-        const addPage = () => { doc.addPage(); y = 0; };
-        const checkPage = (need=20) => { if (y + need > 280) addPage(); };
-
-        const hexToRGB = h => {
-            const r = parseInt(h.slice(1,3),16), g = parseInt(h.slice(3,5),16),
-                  b = parseInt(h.slice(5,7),16);
-            return [r,g,b];
-        };
-        const setFill = hex => { const [r,g,b] = hexToRGB(hex); doc.setFillColor(r,g,b); };
-        const setTxt  = hex => { const [r,g,b] = hexToRGB(hex); doc.setTextColor(r,g,b); };
-
-        // Grouper les rows par style (AVANT le header)
-        const groups2 = {};
-        const order2  = [];
+        // Modèle : une entrée par style
+        const groups = new Map();
         rows.forEach(r => {
-            const k = String(r["Cust Style Ref"]||"").trim();
-            if (!groups2[k]) { groups2[k] = { rows:[] }; order2.push(k); }
-            groups2[k].rows.push(r);
+            const cust = String(r["Cust Style Ref"] || "").trim(), ctl = String(r["CTL Style Ref"] || "").trim();
+            const key = K(cust) || K(ctl) || "—";
+            if (!groups.has(key)) groups.set(key, { cust, ctl, rows: [] });
+            const g = groups.get(key); if (!g.ctl && ctl) g.ctl = ctl; g.rows.push(r);
+        });
+        const list = [...groups.values()].map(g => {
+            const det = detOf(g.cust, g.ctl) || {};
+            const psd = parseD(det.PSD), n = psd ? Math.round((psd - t0) / 86400000) : null;
+            return { ...g, det, psd, n, sum: SUMF(g.cust, g.ctl),
+                todo: g.rows.filter(r => rank(r.Status) < 9).sort((a, b) => rank(a.Status) - rank(b.Status)),
+                done: g.rows.filter(r => rank(r.Status) === 9) };
+        }).sort((a, b) => (a.n == null ? 99999 : a.n) - (b.n == null ? 99999 : b.n));
+
+        // Photos (chargées si le serveur d'images le permet ; sinon case grise)
+        const imgData = async url => {
+            if (!url) return null;
+            try {
+                const ctl = new AbortController(); const tm = setTimeout(() => ctl.abort(), 6000);
+                const b = await (await fetch(url, { signal: ctl.signal })).blob(); clearTimeout(tm);
+                return await new Promise(r => { const fr = new FileReader(); fr.onload = () => r(fr.result); fr.onerror = () => r(null); fr.readAsDataURL(b); });
+            } catch (_) { return null; }
+        };
+        await Promise.all(list.map(async x => { x.img = await imgData(x.det._imageUrl); }));
+
+        // Contenu des cellules : lignes { t, c (couleur), b (gras), s (taille) }
+        const cells = x => {
+            const d = x.det;
+            const style = [{ t: x.cust || x.ctl, b: 1, s: 8.5 }, { t: [x.ctl, d.Theme].filter(Boolean).join(" · "), c: COL.grey, s: 6.5 }];
+            const pq = [d["Approved Price $"] ? "$" + d["Approved Price $"] : "", d["Conf Total"] ? d["Conf Total"] + " u." : ""].filter(Boolean).join(" · ");
+            if (pq) style.push({ t: pq, c: COL.grey, s: 6.5 });
+            const psd = x.psd ? [{ t: fmt(x.psd), b: 1 }, { t: x.n < 0 ? "passée" : x.n === 0 ? "Jour J" : "J-" + x.n, c: x.n <= 7 ? COL.red : x.n <= 14 ? COL.orange : COL.grey, b: 1, s: 6.8 }]
+                : [{ t: d.PSD ? String(d.PSD) : "—", c: d.PSD ? COL.ink : COL.light }];
+            const com = []; let any = false;
+            COMMITS.forEach(c => {
+                const t = String(d[c[1]] || "").trim(); if (!t || /invalid/i.test(t)) return; any = true;
+                if (/^(in\s*house|all\s*ok)/i.test(t)) return;
+                const dt = parseD(t); if (!dt) return;
+                const n = Math.round((dt - t0) / 86400000);
+                if (c[2] && n < 0) return;
+                if (n < 0) com.push({ t: `${c[0]} ${fmt(dt)} (-${-n} j)`, c: COL.red, b: 1, o: 0 });
+                else if (n <= 7) com.push({ t: `${c[0]} ${fmt(dt)}`, c: COL.orange, b: 1, o: 1 });
+            });
+            com.sort((a, b) => a.o - b.o);
+            if (!any) com.push({ t: "—", c: COL.light });
+            else if (!com.length) com.push({ t: "À jour", c: COL.green, b: 1 });
+            if (String(d.PSD_Comments || "").trim()) com.push({ t: String(d.PSD_Comments).trim(), c: COL.grey, s: 6.5, i: 1 });
+            const sv = [["Sample", x.sum.sample], ["PSS", x.sum.pss], ["Dispatch", x.sum.dispatch]].map(([l, v]) => v
+                ? { t: `${l} : ${clean(v.label)}${v.sub ? " · " + clean(v.sub) : ""}`, c: COL[v.cls] || COL.ink, b: 0 }
+                : { t: `${l} : —`, c: COL.light });
+            const todo = x.todo.length ? x.todo.map(r => {
+                const st = String(r.Status || "").trim() || "Sans statut";
+                const due = parseD(r["Due Date"]);
+                return { t: `${st} — ${r.Composant || "—"}${r._virtual ? " [Ordering]" : ""}${due ? " · " + fmt(due) : ""}`, c: STC[st.toLowerCase()] || COL.ink, b: 0 };
+            }) : [{ t: "Rien à suivre", c: COL.green, b: 1 }];
+            const recv = [{ t: String(x.done.length), c: x.done.length ? COL.green : COL.light, b: 1 }];
+            return [null, style, psd, com, sv, todo, recv];
+        };
+
+        // Colonnes (mm)
+        const COLS = [["Photo", 14], ["Style", 42], ["PSD", 18], ["Commitments en retard / proches", 50], ["Sample · PSS · Dispatch", 58], ["Composants à suivre", 86], ["Reçus", 13]];
+        const LH = 3.4, PAD = 1.8;
+        const hex = h => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)];
+        const fill = h => doc.setFillColor(...hex(h)), ink = h => doc.setTextColor(...hex(h)), line = h => doc.setDrawColor(...hex(h));
+        const wrap = (cell, w) => (cell || []).flatMap(it => {
+            doc.setFont("helvetica", it.i ? "italic" : it.b ? "bold" : "normal"); doc.setFontSize(it.s || 7.4);
+            return doc.splitTextToSize(clean(it.t) || " ", w - PAD * 2).map(t => ({ ...it, t }));
         });
 
-        // ── HEADER PAGE ────────────────────────────────────────
-        setFill("#0f172a"); doc.rect(0, 0, W, 28, "F");
-        setTxt("#ffffff");
-        doc.setFontSize(9); doc.setFont("helvetica","normal");
-        doc.text("AW27", MARGIN + 2, 11);
-        doc.setFontSize(14); doc.setFont("helvetica","bold");
-        doc.text("Style Components — Order Status", MARGIN + 14, 11);
-        doc.setFontSize(9); doc.setFont("helvetica","normal");
-        doc.text(today, MARGIN + 14, 18);
-        doc.text(`${order2.length} styles · ${rows.length} composants`,
-            W - MARGIN, 14, { align:"right" });
-
-        y = 34;
-
-        // ── STYLES ─────────────────────────────────────────────
-        order2.forEach(key => {
-            const g      = groups2[key];
-            const detRow = (window.state?.data?.details||[])
-                .find(r => String(r["Cust Style Ref"]||"").trim() === key);
-            const ctlRef = String(detRow?.CTLStyleRef || detRow?.["CTL Style Ref"] || "—");
-            const price  = detRow?.["Approved Price $"] ? `$${detRow["Approved Price $"]}` : "—";
-            const qty    = detRow?.["Conf Total"] ? `${detRow["Conf Total"]} u.` : "—";
-            const vsl    = fmtD(detRow?.["Initial Vsl Date"]);
-            const psd    = fmtD(detRow?.PSD);
-            const srs    = fmtD(detRow?.SRS_Launching);
-            const sew    = fmtD(detRow?.Sewing_Trims);
-            const pack   = fmtD(detRow?.Packing_Trims);
-
-            checkPage(60);
-
-            // Style header bar
-            setFill("#1e3a5f");
-            doc.rect(MARGIN, y, CW, 9, "F");
-            setTxt("#ffffff");
-            doc.setFontSize(10); doc.setFont("helvetica","bold");
-            doc.text(key, MARGIN + 3, y + 6.2);
-            doc.setFontSize(8); doc.setFont("helvetica","normal");
-            doc.text(`CTL: ${ctlRef}`, W - MARGIN - 3, y + 6.2, { align:"right" });
-            y += 9;
-
-            // Commande strip
-            setFill("#f8fafc");
-            doc.rect(MARGIN, y, CW * 0.4, 12, "F");
-            doc.setDrawColor(226,232,240);
-            doc.rect(MARGIN, y, CW * 0.4, 12);
-            setTxt("#94a3b8");
-            doc.setFontSize(6.5); doc.setFont("helvetica","bold");
-            doc.text("COMMANDE", MARGIN + 2, y + 4);
-            setTxt("#0f172a");
-            doc.setFontSize(7.5); doc.setFont("helvetica","normal");
-            [[price,"#166534"],[qty,"#0f172a"],[vsl,"#1e40af"]].forEach(([v,c], i) => {
-                const labels = ["Prix appr.","Conf Total","Initial VSL"];
-                const xBase = MARGIN + 2 + i * (CW * 0.4 / 3);
-                setTxt("#94a3b8");
-                doc.setFontSize(6);
-                doc.text(labels[i], xBase, y + 8);
-                setTxt(c);
-                doc.setFontSize(8); doc.setFont("helvetica","bold");
-                doc.text(v, xBase, y + 12);
-                doc.setFont("helvetica","normal");
-            });
-
-            // Commitments strip
-            const cx = MARGIN + CW * 0.4 + 2;
-            const cw = CW * 0.6 - 2;
-            setFill("#fff7ed");
-            doc.rect(cx, y, cw, 12, "F");
-            doc.setDrawColor(254,215,170);
-            doc.rect(cx, y, cw, 12);
-            setTxt("#9a3412");
-            doc.setFontSize(6.5); doc.setFont("helvetica","bold");
-            doc.text("COMMITMENTS", cx + 2, y + 4);
-            [[psd,"PSD"],[srs,"SRS"],[sew,"Sewing"],[pack,"Packing"]].forEach(([v,l], i) => {
-                const xBase = cx + 2 + i * (cw / 4);
-                setTxt("#c2410c"); doc.setFontSize(6); doc.setFont("helvetica","normal");
-                doc.text(l, xBase, y + 8);
-                setTxt("#9a3412"); doc.setFontSize(7.5); doc.setFont("helvetica","bold");
-                doc.text(v, xBase, y + 12);
-                doc.setFont("helvetica","normal");
-            });
-            y += 14;
-
-            // Suivi venant des autres menus : Sample · Pre Shipment · Dernier Dispatch (sc-links.js)
-            {
-                const S = typeof window.orcScSummary === "function" ? window.orcScSummary(key, ctlRef) : {};
-                const items = [["SAMPLE", S.sample], ["PRE SHIPMENT", S.pss], ["DERNIER DISPATCH", S.dispatch]];
-                if (items.some(x => x[1])) {
-                    const C = { ok: ["#e6f4ea", "#0d652d"], po: ["#e8f0fe", "#0b57d0"], wa: ["#fef7e0", "#7a4f01"], rj: ["#fce8e6", "#a50e0e"], gr: ["#f1f3f4", "#444746"] };
-                    const bw = (CW - 4) / 3;
-                    items.forEach(([lab, x], i) => {
-                        const bx = MARGIN + i * (bw + 2);
-                        const col = x ? C[x.cls] || C.gr : C.gr;
-                        setFill(col[0]); doc.rect(bx, y, bw, 10, "F");
-                        setTxt(col[1]);
-                        doc.setFontSize(5.8); doc.setFont("helvetica", "bold");
-                        doc.text(lab, bx + 2, y + 3.6);
-                        doc.setFontSize(7.2); doc.setFont("helvetica", x ? "bold" : "normal");
-                        const t = x ? String(x.text || x.label).replace(/[✓✕]/g, "").trim() : "—";
-                        doc.text(t.length > 34 ? t.slice(0, 33) + "…" : t, bx + 2, y + 8);
-                    });
-                    doc.setFont("helvetica", "normal");
-                    y += 12;
-                }
-            }
-
-            // Components table header
-            setFill("#f1f5f9");
-            doc.rect(MARGIN, y, CW, 7, "F");
-            setTxt("#64748b");
-            doc.setFontSize(6.5); doc.setFont("helvetica","bold");
-            doc.text("COMPOSANT",  MARGIN + 2,      y + 5);
-            doc.text("STATUS",     MARGIN + CW*0.35, y + 5);
-            doc.text("DETAILS",    MARGIN + CW*0.52, y + 5);
+        let y = 0, page = 1;
+        const header = () => {
+            ink(COL.ink); doc.setFont("helvetica", "bold"); doc.setFontSize(13);
+            doc.text("Order Status Report — Style Components", M, 13);
+            doc.setFont("helvetica", "normal"); doc.setFontSize(8); ink(COL.grey);
+            doc.text(`ORCHESTRA · ${today} · une ligne par style · triés par PSD la plus proche`, M, 18);
+            const nTodo = list.reduce((s, x) => s + x.todo.length, 0), nDone = list.reduce((s, x) => s + x.done.length, 0);
+            doc.setFontSize(8); doc.setFont("helvetica", "bold");
+            ink(COL.ink); doc.text(`${list.length} styles`, W - M - 78, 15);
+            ink("#8a3c00"); doc.text(`${nTodo} à suivre`, W - M - 52, 15);
+            ink(COL.green); doc.text(`${nDone} reçus`, W - M - 18, 15);
+            line(COL.ink); doc.setLineWidth(0.5); doc.line(M, 21, W - M, 21); doc.setLineWidth(0.2);
+            y = 25;
+            // En-tête du tableau (répété sur chaque page)
+            fill("#f1f3f4"); doc.rect(M, y, CW, 7, "F"); line("#dadce0"); doc.rect(M, y, CW, 7);
+            let x = M; ink("#3c4043"); doc.setFont("helvetica", "bold"); doc.setFontSize(6.6);
+            COLS.forEach(([t, w]) => { doc.text(t.toUpperCase(), x + PAD, y + 4.6); x += w; doc.line(x, y, x, y + 7); });
             y += 7;
+        };
+        header();
 
-            // Component rows
-            g.rows.forEach((r, ri) => {
-                const comp   = String(r.Composant||"—");
-                const status = String(r.Status||"—");
-                const det    = String(r.Details||"—").split(String.fromCharCode(10)).join(" ").slice(0,60);
-                const rowH   = 7;
-
-                checkPage(rowH + 2);
-
-                if (ri % 2 === 1) {
-                    setFill("#fafafa");
-                    doc.rect(MARGIN, y, CW, rowH, "F");
+        list.forEach((x, ri) => {
+            const c = cells(x);
+            const wrapped = c.map((cell, i) => i === 0 ? [] : wrap(cell, COLS[i][1]));
+            const rowH = Math.max(16, ...wrapped.map(w => w.length * LH + PAD * 2 + 0.6));
+            if (y + rowH > H - 12) { doc.addPage(); page++; header(); }
+            if (ri % 2 === 1) { fill("#fafbfc"); doc.rect(M, y, CW, rowH, "F"); }
+            line("#e3e3e3"); doc.rect(M, y, CW, rowH);
+            let cx = M;
+            COLS.forEach(([, w], i) => {
+                if (i > 0) doc.line(cx, y, cx, y + rowH);
+                if (i === 0) {
+                    if (x.img) { try { doc.addImage(x.img, cx + 1.5, y + 1.5, 11, 11); } catch (_) { fill("#eceff1"); doc.rect(cx + 1.5, y + 1.5, 11, 11, "F"); } }
+                    else { fill("#eceff1"); doc.rect(cx + 1.5, y + 1.5, 11, 11, "F"); }
+                } else {
+                    let ly = y + PAD + 2.6;
+                    wrapped[i].forEach(l => {
+                        doc.setFont("helvetica", l.i ? "italic" : l.b ? "bold" : "normal"); doc.setFontSize(l.s || 7.4); ink(l.c || COL.ink);
+                        doc.text(l.t, i === 6 ? cx + w / 2 : cx + PAD, ly, i === 6 ? { align: "center" } : undefined);
+                        ly += LH;
+                    });
                 }
-                doc.setDrawColor(241,245,249);
-                doc.line(MARGIN, y + rowH, MARGIN + CW, y + rowH);
-
-                setTxt("#0f172a");
-                doc.setFontSize(7.5); doc.setFont("helvetica","bold");
-                doc.text(comp.slice(0, r._virtual ? 22 : 28), MARGIN + 2, y + 4.8);
-                if (r._virtual) {                      // composant venant d'Ordering
-                    const tw = doc.getTextWidth(comp.slice(0, 22));
-                    doc.setFontSize(5.5); setTxt("#0b57d0");
-                    doc.text("ORDERING", MARGIN + 3 + tw, y + 4.8);
-                }
-
-                // Status badge (text only)
-                const statusColors = {
-                    "in house":         "#166534",
-                    "po sent":          "#1e40af",
-                    "pending":          "#854d0e",
-                    "waiting approval": "#9a3412",
-                    "approved":         "#166534",
-                    "rejected":         "#991b1b"
-                };
-                const sc2 = statusColors[status.toLowerCase()] || "#6b7280";
-                setTxt(sc2);
-                doc.setFontSize(7); doc.setFont("helvetica","normal");
-                doc.text(status, MARGIN + CW*0.35, y + 4.8);
-
-                setTxt("#475569");
-                doc.text(det.slice(0,45), MARGIN + CW*0.52, y + 4.8);
-                y += rowH;
+                cx += w;
             });
-
-            y += 5; // espace entre styles
+            y += rowH;
         });
 
-        // Footer
+        // Légende + pied de page
+        if (y + 8 > H - 8) { doc.addPage(); page++; y = 15; }
+        doc.setFontSize(6.8); doc.setFont("helvetica", "bold");
+        let lx = M; y += 5;
+        [["rouge = dépassé", COL.red], ["orange = dans 7 j ou moins", COL.orange], ["vert = fait / à jour", COL.green], ["[Ordering] = commandé dans Ordering", COL.blue], ["Reçus = composants In House", COL.grey]]
+            .forEach(([t, c]) => { ink(c); doc.text(t, lx, y); lx += doc.getTextWidth(t) + 8; });
         const pages = doc.internal.getNumberOfPages();
         for (let p = 1; p <= pages; p++) {
-            doc.setPage(p);
-            setFill("#f8fafc");
-            doc.rect(0, 287, W, 10, "F");
-            setTxt("#94a3b8");
-            doc.setFontSize(7); doc.setFont("helvetica","normal");
-            doc.text("AW27 Checkers — Style Components Report", MARGIN, 293);
-            doc.text(`Page ${p}/${pages}`, W - MARGIN, 293, { align:"right" });
+            doc.setPage(p); doc.setFont("helvetica", "normal"); doc.setFontSize(7); ink(COL.light);
+            doc.text("ORCHESTRA — Order Follow Up", M, H - 5);
+            doc.text(`Page ${p} / ${pages}`, W - M, H - 5, { align: "right" });
         }
-
-        return doc.output("datauristring").split(",")[1] || "";
+        return doc.output("datauristring").split(",")[1];
     }
+
 
     // ── Handler principal (exposé globalement) ────────────────
     window._scGeneratePDF = async function(sendEmail) {
