@@ -102,9 +102,9 @@ html:root[data-theme="dark"] body .ss-chip.on {
 }
 
 /* Champs de saisie (partout) */
-html:root[data-theme="dark"] body input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]),
-html:root[data-theme="dark"] body select,
-html:root[data-theme="dark"] body textarea {
+html:root[data-theme="dark"] body input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]):not(#stats-screen .os-box *, #stats-screen .os-psd-remind *, #aw-screen *),
+html:root[data-theme="dark"] body select:not(#stats-screen .os-box *, #stats-screen .os-psd-remind *, #aw-screen *),
+html:root[data-theme="dark"] body textarea:not(#stats-screen .os-box *, #stats-screen .os-psd-remind *, #aw-screen *) {
     background-color: var(--d-surface-2); color: var(--d-on); border-color: #4a4c52;
 }
 html:root[data-theme="dark"] body input::placeholder, html:root[data-theme="dark"] body textarea::placeholder { color: var(--d-muted); }
@@ -173,3 +173,20 @@ html:root[data-theme="dark"] body .dspf-it:hover { background: rgba(255,255,255,
 html:root[data-theme="dark"] body .dspf-it.sel { background: rgba(138,180,248,.14) !important; }
 html:root[data-theme="dark"] body .dspf-sep { background: var(--d-line) !important; }
 html:root[data-theme="dark"] body .dspf-range button { background: var(--d-primary) !important; color: #062e6f !important; }
+
+/* ═══ Étape 2 : Statistiques, PSD Commitment, Artwork ═══
+   Ces écrans ont beaucoup de couleurs claires écrites en dur dans le JS.
+   Leurs cartes sont converties en sombre d'un coup (inversion + rotation de teinte :
+   le blanc devient gris foncé, les couleurs gardent leur teinte).
+   Les photos et images sont remises à l'endroit. */
+html:root[data-theme="dark"] body #stats-screen .os-box,
+html:root[data-theme="dark"] body #stats-screen .os-psd-remind,
+html:root[data-theme="dark"] body #aw-screen {
+    filter: invert(.86) hue-rotate(180deg);
+}
+html:root[data-theme="dark"] body #stats-screen .os-box :is(img, video, canvas, picture),
+html:root[data-theme="dark"] body #stats-screen .os-psd-remind :is(img, video, canvas, picture),
+html:root[data-theme="dark"] body #aw-screen :is(img, video, canvas, picture) {
+    filter: invert(1) hue-rotate(180deg) brightness(1.15);
+}
+html:root[data-theme="dark"] body #stats-screen .os-box { box-shadow: none !important; border-color: #d9d9d9 !important; }
