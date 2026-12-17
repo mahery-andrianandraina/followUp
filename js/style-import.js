@@ -19,6 +19,20 @@
     const norm = s => String(s == null ? "" : s).toLowerCase().replace(/\s+/g, " ").replace(/[^a-z0-9$/ ]/g, "").trim();
     const compact = s => String(s == null ? "" : s).toLowerCase().replace(/[^a-z0-9]/g, "");
     const keyOf = (style, client) => compact(style) + "||" + compact(client);
+    // Identité d'un style = numéro CTL (une ligne par pièce : un set ORB14261T / ORB14261P = 2 styles)
+    // La description (Cust Style Ref) ne sert que si le CTL est vide.
+    const ctlOf = d => (d && (d.CTLStyleRef || d["CTL Style Ref"] || d["CTL Style"])) || "";
+    const pk = d => compact(ctlOf(d)) || compact(d && d["Cust Style Ref"]);
+    const label = d => String(d["Cust Style Ref"] || "") + (ctlOf(d) ? " · " + ctlOf(d) : "");
+    // Set : numéro en S dans le fichier (ex. ORB14261S) → 2 pièces T (haut) et P (bas), mêmes données (tissu compris)
+    const SET_RX = /^(.*\d)\s*S$/i;
+    const ctlKey = d => ["CTLStyleRef", "CTL Style Ref", "CTL Style"].find(k => d && String(d[k] || "").trim()) || "CTLStyleRef";
+    function splitSet(data) {
+        const k = ctlKey(data), m = String(data[k] || "").trim().match(SET_RX);
+        if (!m) return [data];
+        return ["T", "P"].map(x => Object.assign({}, data, { [k]: m[1] + x, _setOf: m[1] + "S" }));
+    }
+    window.orcSplitSet = splitSet;
     // Colonnes remplies par l'app (en jaune dans le fichier) : jamais importées
     const APP_COLS = new Set(["client", "psd", "image", "tp_url", "bdc_url", "srs_launching", "sewing_trims", "packing_trims",
         "pps_approval", "a4_approval", "pps_sending", "leadtime_production", "psd_comments"].map(x => x.replace(/[^a-z0-9]/g, "")));
@@ -136,12 +150,12 @@
         css(); close();
         return new Promise(resolve => {
             const clients = [...new Set((window.state?.data?.details || []).map(r => r.Client).filter(Boolean))].sort();
-            const inApp = new Set((window.state?.data?.details || []).map(r => compact(r["Cust Style Ref"])));
+            const inApp = new Set((window.state?.data?.details || []).map(r => pk(r)));
             // Liste des styles du fichier (dernière ligne gardée en cas de doublon)
             let byKey = new Map(), all = [];
             const load = t => {
                 parsed = t; byKey = new Map();
-                t.rows.forEach(r => byKey.set(compact(r.data["Cust Style Ref"]), r));
+                t.rows.forEach(r => byKey.set(pk(r.data), r));
                 all = [...byKey.values()];
             };
             load(parsed);
@@ -189,7 +203,7 @@
 
             const label = r => [r.data.CTLStyleRef, r.data.Theme].filter(Boolean).join(" · ");
             const drawChips = () => {
-                chips.innerHTML = [...picked.values()].map(r => `<span class="si-chip">${esc(r.data["Cust Style Ref"])}<button type="button" aria-label="Retirer" data-k="${esc(compact(r.data["Cust Style Ref"]))}">×</button></span>`).join("");
+                chips.innerHTML = [...picked.values()].map(r => `<span class="si-chip">${esc(label(r.data))}<button type="button" aria-label="Retirer" data-k="${esc(pk(r.data))}">×</button></span>`).join("");
                 chips.querySelectorAll("button").forEach(b => b.onclick = () => { picked.delete(b.dataset.k); drawChips(); drawSugg(); });
                 $('[data-a="next"]').textContent = picked.size ? `Continuer (${picked.size})` : "Continuer";
             };
@@ -197,17 +211,17 @@
             const drawSugg = () => {
                 const q = compact(qIn.value);
                 if (!q) { sugg.innerHTML = ""; list = []; return; }
-                list = all.filter(r => !picked.has(compact(r.data["Cust Style Ref"])) &&
+                list = all.filter(r => !picked.has(pk(r.data)) &&
                     (compact(r.data["Cust Style Ref"]).includes(q) || compact(r.data.CTLStyleRef).includes(q) || compact(r.data.Theme).includes(q))).slice(0, 8);
                 active = Math.min(active, Math.max(0, list.length - 1));
                 sugg.innerHTML = list.length ? list.map((r, i) => `
                     <div class="si-opt${i === active ? " on" : ""}" data-i="${i}" role="option">
                         <b>${esc(r.data["Cust Style Ref"])}</b><span>${esc(label(r))}</span>
-                        ${inApp.has(compact(r.data["Cust Style Ref"])) ? `<em>déjà dans l'app</em>` : ""}
+                        ${inApp.has(pk(r.data)) || inApp.has(pk(r.data).replace(/(\d)s$/, "$1t")) ? `<em>déjà dans l'app</em>` : ""}
                     </div>`).join("") : `<div class="si-opt si-none">Aucun style « ${esc(qIn.value)} » dans le fichier</div>`;
                 sugg.querySelectorAll(".si-opt[data-i]").forEach(o => o.onmousedown = e => { e.preventDefault(); add(list[+o.dataset.i]); });
             };
-            const add = r => { if (!r) return; picked.set(compact(r.data["Cust Style Ref"]), r); qIn.value = ""; active = 0; drawChips(); drawSugg(); msg.textContent = ""; };
+            const add = r => { if (!r) return; picked.set(pk(r.data), r); qIn.value = ""; active = 0; drawChips(); drawSugg(); msg.textContent = ""; };
             qIn.oninput = () => { active = 0; drawSugg(); };
             qIn.onkeydown = e => {
                 if (e.key === "ArrowDown") { active = Math.min(active + 1, list.length - 1); drawSugg(); e.preventDefault(); }
@@ -221,11 +235,15 @@
                 if (parts.length < 2) return;
                 e.preventDefault();
                 const missing = [];
-                parts.forEach(p => { const r = byKey.get(compact(p)); if (r) picked.set(compact(p), r); else missing.push(p); });
+                // Un nom de style ajoute toutes ses pièces (set T + P) ; un numéro CTL ajoute la pièce
+                parts.forEach(p => {
+                    const hits = all.filter(r => pk(r.data) === compact(p) || compact(r.data["Cust Style Ref"]) === compact(p));
+                    if (hits.length) hits.forEach(r => picked.set(pk(r.data), r)); else missing.push(p);
+                });
                 drawChips(); drawSugg();
                 msg.textContent = missing.length ? `Pas dans le fichier : ${missing.slice(0, 5).join(", ")}${missing.length > 5 ? "…" : ""}` : "";
             };
-            $('[data-a="all"]').onclick = () => { all.forEach(r => picked.set(compact(r.data["Cust Style Ref"]), r)); drawChips(); drawSugg(); };
+            $('[data-a="all"]').onclick = () => { all.forEach(r => picked.set(pk(r.data), r)); drawChips(); drawSugg(); };
             $('[data-a="cancel"]').onclick = () => { close(); resolve(null); };
             $('[data-a="help"]').onclick = () => { close(); resolve(null); window.orcImportStylesHelp(); };
             ov.addEventListener("click", e => { if (e.target === ov) { close(); resolve(null); } });
@@ -243,19 +261,26 @@
     function analyse(parsed, client) {
         const dateKeys = DATE_KEYS();
         const existing = new Map();
-        (window.state?.data?.details || []).forEach(r => existing.set(keyOf(r["Cust Style Ref"], r.Client || r.Coll), r));
+        (window.state?.data?.details || []).forEach(r => existing.set(keyOf(pk(r), r.Client || r.Coll), r));
+        // Ancienne ligne sans numéro CTL : reconnue par sa description
+        const noCtl = new Map();
+        (window.state?.data?.details || []).forEach(r => { if (!compact(ctlOf(r))) noCtl.set(keyOf(r["Cust Style Ref"], r.Client || r.Coll), r); });
         const seen = new Map();
         const errors = [], fresh = [], dups = [], same = [];
-        parsed.rows.forEach(({ line, data: raw }) => {
+        const rowsIn = parsed.rows.flatMap(({ line, data }) => splitSet(data).map(d => ({ line, data: d })));
+        rowsIn.forEach(({ line, data: raw }) => {
             const data = Object.assign({}, raw, client ? { Client: client } : {});
+            const setOf = data._setOf; delete data._setOf;
             const st = data["Cust Style Ref"], cl = data.Client;
             if (!st) { errors.push({ line, why: "Cust Style Ref vide" }); return; }
             if (!cl) { errors.push({ line, why: `Client vide pour ${st}` }); return; }
-            const k = keyOf(st, cl);
-            if (seen.has(k)) errors.push({ line: seen.get(k), why: `${st} (${cl}) est en double dans le fichier : la ligne ${line} est gardée` });
+            const k = keyOf(pk(data), cl);
+            if (seen.has(k)) errors.push({ line: seen.get(k), why: `${label(data)} (${cl}) est en double dans le fichier : la ligne ${line} est gardée` });
             seen.set(k, line);
-            const old = existing.get(k);
-            if (!old) { const i = fresh.findIndex(x => keyOf(x.data["Cust Style Ref"], x.data.Client) === k); if (i >= 0) fresh.splice(i, 1); fresh.push({ line, data }); return; }
+            // Ancienne ligne du set en S dans Details : la pièce T la reprend (son numéro devient …T)
+            const oldSet = setOf && /T$/i.test(ctlOf(data)) ? existing.get(keyOf(compact(setOf), cl)) : null;
+            const old = existing.get(k) || noCtl.get(keyOf(st, cl)) || oldSet;
+            if (!old) { const i = fresh.findIndex(x => keyOf(pk(x.data), x.data.Client) === k); if (i >= 0) fresh.splice(i, 1); fresh.push({ line, data }); return; }
             const changes = Object.keys(data).filter(f => f !== "Cust Style Ref" && f !== "Client" && !sameVal(old[f], data[f], dateKeys.has(f)))
                 .map(f => ({ f, from: showVal(old[f], dateKeys.has(f)), to: showVal(data[f], dateKeys.has(f)) }));
             const i = dups.findIndex(x => x.key === k); if (i >= 0) dups.splice(i, 1);
@@ -586,10 +611,69 @@
         return true;
     }
 
+    // ── Paramètres › Diviser les sets (S → T + P) : pour les styles déjà dans Details ──
+    //  La ligne en S devient T (toutes ses données gardées, PSD comprise) ; une copie P est créée.
+    const oldSets = () => (window.state?.data?.details || []).filter(r => SET_RX.test(String(ctlOf(r)).trim()));
+    window.orcSplitOldSets = async function () {
+        const list = oldSets();
+        if (!list.length) { toast("Aucun style en S dans Details.", "info"); return; }
+        const send = window.sendRequest || (typeof sendRequest === "function" ? sendRequest : null);
+        const go = async () => {
+            const L = window.orcLoader || { show() {}, update() {}, done() {}, fail() {} };
+            L.show("Division des sets", `0 / ${list.length}`, 2);
+            let n = 0; const failed = [];
+            for (const r of list) {
+                const k = ctlKey(r), m = String(r[k]).trim().match(SET_RX);
+                const copy = {}; Object.keys(r).forEach(f => { if (f[0] !== "_") copy[f] = r[f]; });
+                try {
+                    await send("UPDATE", { data: { [k]: m[1] + "T" }, rowIndex: r._rowIndex }, "details");
+                    await send("CREATE", { data: Object.assign(copy, { [k]: m[1] + "P" }) }, "details");
+                } catch (e) { failed.push(String(r[k])); }
+                n++; L.update("Division des sets", `${n} / ${list.length} · ${r["Cust Style Ref"] || ""}`, Math.round(n / list.length * 100));
+            }
+            if (failed.length) L.fail("Sets divisés en partie", "Échec : " + failed.join(", "), 5000);
+            else L.done(`${list.length} set${list.length > 1 ? "s" : ""} divisé${list.length > 1 ? "s" : ""}`, "chaque set = une ligne T + une ligne P", 2500);
+            try { if (typeof window.logActivity === "function") window.logActivity("SPLIT_SETS", "details", list.map(r => ctlOf(r)).join(", ")); } catch (_) {}
+            if (typeof window.fetchAllData === "function") await window.fetchAllData();
+            const it = document.getElementById("sp-item-sets"); if (it) it.remove();
+        };
+        const html = `<div style="font-size:14px;line-height:1.55;color:#444746">
+            ${list.length} style${list.length > 1 ? "s" : ""} en <b>S</b> (set) dans Details. Chacun devient <b>2 lignes</b> :
+            <ul style="margin:8px 0 8px 18px">${list.slice(0, 8).map(r => `<li><b>${esc(r["Cust Style Ref"] || "")}</b> · ${esc(ctlOf(r))} → ${esc(String(ctlOf(r)).replace(SET_RX, "$1T"))} + ${esc(String(ctlOf(r)).replace(SET_RX, "$1P"))}</li>`).join("")}${list.length > 8 ? `<li>+ ${list.length - 8} autre${list.length - 8 > 1 ? "s" : ""}</li>` : ""}</ul>
+            La ligne T garde toutes les données (PSD, commitments…). La ligne P en est une copie : corrigez ensuite son tissu.
+            Les lignes Ordering, Sample, Pre Shipment et Dispatch ne sont pas modifiées.</div>`;
+        if (typeof window.orcConfirm === "function") {
+            if (await window.orcConfirm({ icon: "copy", title: "Diviser les sets en T + P ?", subtitle: "Données de base (Details)", html, okText: "Diviser" })) await go();
+        } else if (window.confirm(`Diviser ${list.length} set(s) en T + P ?`)) await go();
+    };
+    function settingsSetsItem() {
+        const det = document.getElementById("sp-item-details");
+        if (!det) return false;
+        const has = oldSets().length;
+        let b = document.getElementById("sp-item-sets");
+        if (!has) { if (b) b.remove(); return true; }
+        if (b) return true;
+        b = document.createElement("button");
+        b.className = "sp-item"; b.id = "sp-item-sets";
+        b.onclick = () => { if (typeof window.spClose === "function") window.spClose(); setTimeout(window.orcSplitOldSets, 150); };
+        b.innerHTML = `
+            <div class="sp-item-icon" style="background:#FEF7E0;color:#B06000">
+                <svg viewBox="0 0 24 24"><path d="M4 4h7v7H4zM13 13h7v7h-7z"/><path d="M15 4h5v5M9 20H4v-5"/></svg>
+            </div>
+            <div class="sp-item-body">
+                <div class="sp-item-title">Diviser les sets (S → T + P)</div>
+                <div class="sp-item-sub">${has} style${has > 1 ? "s" : ""} en S dans Details · une ligne par pièce</div>
+            </div>
+            <div class="sp-item-arrow"><svg viewBox="0 0 24 24"><polyline points="9 18 15 12 9 6"/></svg></div>`;
+        det.parentNode.insertBefore(b, det.nextSibling);
+        return true;
+    }
+
     function init() {
         css();
         let n = 0;
         const t = setInterval(() => { if (settingsItem() || ++n > 60) clearInterval(t); }, 500);
+        setInterval(() => { try { settingsSetsItem(); } catch (_) {} }, 1500);
     }
     if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init);
     else init();
