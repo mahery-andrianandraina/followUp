@@ -81,6 +81,7 @@
             <span class="tx">${txt}</span>
             <button type="button" class="bt" onclick="window.orcPsdImport && window.orcPsdImport()">Importer PSD</button></div>`;
     }
+    let _riskF = "";        // filtre d'état PSD Commitment : "" | late | soon | ok
     let _view = "stats";     // "stats" = Statistiques · "prep" = menu fixe « PSD Commitment »
     let _prepQ = "";         // recherche dans Préparation des styles
     let _updatedAt = null;
@@ -200,7 +201,26 @@
         .os-psd-remind .bt:hover { background: #0A4DB8; box-shadow: 0 1px 3px rgba(60,64,67,.3); }
         @keyframes osRemIn { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
         .os-rk-sum { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
-        .os-rk-chip { display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 10px; border-radius: 13px; font-size: 12px; font-weight: 500; }
+        .os-rk-chip { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 12px; border-radius: 14px; font: 500 12px 'Google Sans', Roboto, Arial, sans-serif; border: 1px solid transparent; cursor: pointer; transition: opacity .15s, box-shadow .15s; }
+        .os-rk-chip:hover { box-shadow: 0 1px 2px rgba(60,64,67,.3); }
+        .os-rk-chip.on { border-color: currentColor; box-shadow: 0 1px 2px rgba(60,64,67,.3); }
+        .os-rk-chip.dim { opacity: .55; }
+        .os-rk-chip:focus-visible, .os-rk-all:focus-visible, .os-risk-more:focus-visible { outline: 2px solid #0B57D0; outline-offset: 2px; }
+        .os-rk-all, .os-rk-reset { height: 28px; padding: 0 12px; border: none; border-radius: 14px; background: transparent; color: #0B57D0; font: 500 12px 'Google Sans', Roboto, Arial, sans-serif; cursor: pointer; }
+        .os-rk-all:hover, .os-rk-reset:hover { background: rgba(11,87,208,.08); }
+        .os-risk-why { display: flex !important; align-items: center; gap: 6px; max-width: 200px !important; overflow: visible !important; }
+        .os-risk-1 { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .os-risk-more { flex-shrink: 0; height: 18px; padding: 0 7px; border: none; border-radius: 9px; background: #E8EAED; color: #3C4043; font: 500 10.5px 'Google Sans', Roboto, Arial, sans-serif; cursor: pointer; }
+        .os-risk-more:hover { background: #DADCE0; }
+        #os-why-pop { position: fixed; z-index: 12500; min-width: 220px; max-width: 300px; background: #fff; border-radius: 12px; padding: 12px 14px; font-family: 'Google Sans', Roboto, Arial, sans-serif;
+            box-shadow: 0 2px 6px 2px rgba(60,64,67,.15), 0 1px 2px rgba(60,64,67,.3); animation: osWhyIn .14s ease-out; }
+        @keyframes osWhyIn { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
+        #os-why-pop .hd { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; font-size: 13px; color: #1F1F1F; }
+        #os-why-pop .hd b { font-weight: 500; }
+        #os-why-pop ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+        #os-why-pop li { display: flex; align-items: center; gap: 8px; font-size: 13px; color: #3C4043; }
+        #os-why-pop li i { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; background: #E8710A; }
+        #os-why-pop li i.late { background: #D93025; }
         .os-rk-chip i { width: 8px; height: 8px; border-radius: 50%; }
         .os-rk-chip.late { background: #FCE8E6; color: #A50E0E; } .os-rk-chip.late i { background: #D93025; }
         .os-rk-chip.soon { background: #FEEFE3; color: #8A3C00; } .os-rk-chip.soon i { background: #E8710A; }
@@ -443,11 +463,35 @@
             if (k.dataset.os === "alerts" && window.openHGNotifications) window.openHGNotifications("smart");
             if (k.dataset.os === "planby")   { _planBy = k.dataset.v; _planOpen.clear(); render(); return; }
             if (k.dataset.os === "planunit") { _planUnit = k.dataset.v; _planOpen.clear(); render(); return; }
+            if (k.dataset.os === "riskf") { _riskF = k.dataset.v || ""; closeWhy(); render(); return; }
+            if (k.dataset.os === "riskwhy") { openWhy(k); return; }
             if (k.dataset.os === "plangrp")  { const id = k.dataset.v; _planOpen.has(id) ? _planOpen.delete(id) : _planOpen.add(id); render(); return; }
             // Clic sur une ligne / cellule : aucune action (plus de redirection vers Details)
         });
         return sc;
     }
+
+    // Liste complète des raisons du risque (petit menu Google sous la puce « +N »)
+    function closeWhy() { const p = document.getElementById("os-why-pop"); if (p) p.remove(); document.removeEventListener("mousedown", whyOut, true); }
+    function whyOut(e) { if (!e.target.closest("#os-why-pop") && !e.target.closest(".os-risk-more")) closeWhy(); }
+    function openWhy(btn) {
+        const was = document.getElementById("os-why-pop");
+        closeWhy();
+        if (was && was._btn === btn) return;
+        const items = String(btn.dataset.why || "").split("\n").filter(Boolean);
+        const k = btn.dataset.k;
+        const p = document.createElement("div");
+        p.id = "os-why-pop"; p._btn = btn; p.setAttribute("role", "dialog");
+        p.innerHTML = `<div class="hd"><span class="os-risk ${k}">${RISK_IC[k] || ""}${k === "late" ? "À risque" : k === "soon" ? "À surveiller" : "En bonne voie"}</span><b>${esc(btn.dataset.st || "")}</b></div>
+            <ul>${items.map(t => `<li><i class="${/retard|rejet/i.test(t) ? "late" : "soon"}"></i>${esc(t)}</li>`).join("")}</ul>`;
+        document.body.appendChild(p);
+        const r = btn.getBoundingClientRect();
+        p.style.left = Math.max(8, Math.min(window.innerWidth - p.offsetWidth - 8, r.left - 10)) + "px";
+        const below = r.bottom + 6 + p.offsetHeight < window.innerHeight;
+        p.style.top = (below ? r.bottom + 6 : r.top - p.offsetHeight - 6) + "px";
+        setTimeout(() => document.addEventListener("mousedown", whyOut, true), 0);
+    }
+    window.addEventListener("scroll", () => closeWhy(), true);
 
     function openStats(view) {
         if (!window.state) return;
@@ -675,7 +719,10 @@
         const riskCell = x => {
             const rk = x.risk;
             const ic = rk.k === "late" ? RISK_IC.late : rk.k === "soon" ? RISK_IC.soon : RISK_IC.ok;
-            return `<span class="os-risk ${rk.k}" title="${esc(rk.why.join(" · ") || "Aucun commitment en retard ni proche")}">${ic}${rk.label}</span>${rk.why.length ? `<span class="os-risk-why">${esc(rk.why.slice(0, 2).join(" · "))}${rk.why.length > 2 ? " …" : ""}</span>` : ""}`;
+            // 1re raison en clair ; les autres derrière une puce « +N » (clic = liste complète)
+            const more = rk.why.length - 1;
+            return `<span class="os-risk ${rk.k}">${ic}${rk.label}</span>${rk.why.length ? `<span class="os-risk-why"><span class="os-risk-1">${esc(rk.why[0])}</span>${more > 0
+                ? `<button type="button" class="os-risk-more" data-os="riskwhy" data-k="${rk.k}" data-st="${esc(x.r["Cust Style Ref"] || x.r.Style || "")}" data-why="${esc(rk.why.join("\n"))}" aria-label="Voir les ${rk.why.length} raisons">+${more}</button>` : ""}</span>` : ""}`;
         };
 
         const prepRows = details.map(r => {
@@ -693,8 +740,10 @@
             return ap - bp;
         });
         const q = norm(_prepQ);
-        const prepShown = !q ? prepRows : prepRows.filter(x =>
+        const prepSearch = !q ? prepRows : prepRows.filter(x =>
             [x.r["Cust Style Ref"], x.r.Style, x.r.CTLStyleRef, x.r.Client, x.r.Coll].some(v => norm(v).includes(q)));
+        // Filtre d'état (puces « à risque / à surveiller / en bonne voie »)
+        const prepShown = !_riskF ? prepSearch : prepSearch.filter(x => x.risk.k === _riskF);
         const prepHTML = prepShown.length ? `
             <div class="os-tw os-scroll os-prep"><table class="os-t os-pc">
                 <thead>
@@ -714,7 +763,7 @@
                                 : lc(x.r[c.key], c.done)}</td>`).join("")}</tr>`;
                 }).join("")}</tbody></table></div>
             <div class="os-help"><span><span class="pc ok">✓</span>In House / All OK / PPS envoyé / SRS lancé</span><span><span class="pc late">date</span>Dépassé</span><span><span class="pc soon">date</span>≤ 7 j</span><span><span class="pc">date</span>Plus tard</span><span>${TRUCK} lu depuis Dispatch</span><span><span class="os-j j7">J-5</span>PSD ≤ 7 j</span><span><span class="os-j j14">J-12</span>≤ 14 j</span><span>Survoler une date pour le détail</span></div>`
-            : `<div class="os-empty">${q ? "Aucun style ne correspond à la recherche." : "Tous les styles ont déjà eu leur PSD."}</div>`;
+            : `<div class="os-empty">${_riskF ? `Aucun style « ${({ late: "à risque", soon: "à surveiller", ok: "en bonne voie" })[_riskF]} »${q ? " pour cette recherche" : ""}. <button type="button" class="os-rk-reset" data-os="riskf" data-v="">Voir tous les styles</button>` : q ? "Aucun style ne correspond à la recherche." : "Tous les styles ont déjà eu leur PSD."}</div>`;
 
         // ── Suivi PSS : PSD passée → réception, envoi, puis approval du PSS ──
         // Règles :
@@ -938,12 +987,13 @@
             <div class="os-box" style="margin-bottom:12px">
                 <div class="os-prep-h">
                     <div style="min-width:0"><div class="os-bt">PSD Commitment</div>
-                <div class="os-bs">${prepShown.length}${q ? ` sur ${prepRows.length}` : ""} style${prepShown.length > 1 ? "s" : ""} sans PSD passée · commitments dans l'ordre de l'Excel (PPS Approval → Comments → Leadtime Prod.) · trié par PSD la plus proche</div>
-                <div class="os-rk-sum">${["late", "soon", "ok"].map(k => {
-                    const n = prepShown.filter(x => x.risk.k === k).length;
+                <div class="os-bs">${prepShown.length}${(q || _riskF) ? ` sur ${prepRows.length}` : ""} style${prepShown.length > 1 ? "s" : ""} sans PSD passée · commitments dans l'ordre de l'Excel (PPS Approval → Comments → Leadtime Prod.) · trié par PSD la plus proche</div>
+                <div class="os-rk-sum" role="group" aria-label="Filtrer par état">${["late", "soon", "ok"].map(k => {
+                    const n = prepSearch.filter(x => x.risk.k === k).length;
                     const lab = { late: "à risque", soon: "à surveiller", ok: "en bonne voie" }[k];
-                    return `<span class="os-rk-chip ${k}"><i></i>${n} ${lab}</span>`;
-                }).join("")}</div></div>
+                    const on = _riskF === k;
+                    return `<button type="button" class="os-rk-chip ${k}${on ? " on" : ""}${_riskF && !on ? " dim" : ""}" data-os="riskf" data-v="${on ? "" : k}" aria-pressed="${on}">${on ? RISK_IC.ok.replace('width="13" height="13"', 'width="14" height="14"') : "<i></i>"}${n} ${lab}</button>`;
+                }).join("")}${_riskF ? `<button type="button" class="os-rk-all" data-os="riskf" data-v="">Tous (${prepSearch.length})</button>` : ""}</div></div>
                     <button type="button" id="os-psd-import" class="os-psd-btn" aria-label="Importer PSD" data-tip="Importer PSD" onclick="window.orcPsdImport && window.orcPsdImport()">
                         <svg viewBox="0 0 26 26" aria-hidden="true"><rect x="3" y="5" width="16" height="16" rx="2.5" fill="#fff"/><path d="M3 10h16" stroke="#1A73E8" stroke-width="1.5"/>
                         <path d="M7.5 3.5v3M14.5 3.5v3" stroke="#fff" stroke-width="1.8" stroke-linecap="round"/>
