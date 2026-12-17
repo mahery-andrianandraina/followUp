@@ -97,46 +97,62 @@
         .btn-primary:hover { background: #aecbfa; }
         .back-link { text-align: center; color: var(--muted); font-size: 13px; cursor: pointer; } .back-link:hover { color: var(--ink); }
 
-        /* ── Scène des outils ── */
-        .stage { position: relative; height: min(78vh, 640px); min-height: 460px; perspective: 1200px; }
-        .orbit { position: absolute; inset: 0; transform-style: preserve-3d; transition: transform .25s ease-out; }
-        .core { position: absolute; left: 50%; top: 50%; width: 92px; height: 92px; margin: -46px 0 0 -46px; border-radius: 26px;
-            background: rgba(255,255,255,.06); border: 1px solid var(--line); backdrop-filter: blur(6px); display: flex; align-items: center; justify-content: center;
-            box-shadow: 0 0 60px rgba(66,133,244,.35); animation: corePulse 4s ease-in-out infinite; }
-        .core svg { width: 56px; height: 56px; animation: spin 14s linear infinite; }
-        @keyframes corePulse { 0%,100% { box-shadow: 0 0 40px rgba(66,133,244,.30); } 50% { box-shadow: 0 0 80px rgba(147,52,230,.45); } }
-        @keyframes spin { to { transform: rotate(360deg); } }
+        /* ── Scène 3D des outils ── */
+        .stage { position: relative; height: min(80vh, 660px); min-height: 500px; perspective: 1400px; perspective-origin: 50% 40%;
+            display: flex; flex-direction: column; align-items: center; justify-content: center; user-select: none; touch-action: pan-y; cursor: grab; }
+        .stage.drag { cursor: grabbing; }
+        .scene { position: relative; width: 100%; height: 64%; transform-style: preserve-3d; }
+        .ring { position: absolute; left: 50%; top: 46%; width: 0; height: 0; transform-style: preserve-3d; }
+        .floor { position: absolute; left: 50%; top: 52%; width: 560px; height: 560px; margin: -280px 0 0 -280px; border-radius: 50%;
+            transform: scaleY(.2); background: radial-gradient(circle, rgba(138,180,248,.20) 0%, rgba(138,180,248,.06) 40%, transparent 68%);
+            box-shadow: inset 0 0 0 1px rgba(255,255,255,.05); pointer-events: none; }
+        .floor::after { content: ""; position: absolute; inset: 70px; border-radius: 50%; border: 1px dashed rgba(255,255,255,.12); }
 
-        .tool { position: absolute; left: var(--x); top: var(--y); width: 184px; padding: 14px 14px 13px; border-radius: 22px; color: #fff; cursor: default; outline: none;
-            transform: translate(-50%, -50%) rotate(var(--r, 0deg)); animation: float var(--d, 7s) ease-in-out infinite; animation-delay: var(--delay, 0s);
-            box-shadow: 0 18px 40px rgba(0,0,0,.35), inset 0 1px 0 rgba(255,255,255,.25); transition: box-shadow .25s, filter .25s; will-change: transform; }
-        .tool::after { content: ""; position: absolute; inset: 0; border-radius: inherit; background: linear-gradient(160deg, rgba(255,255,255,.28), transparent 45%); pointer-events: none; }
-        .tool .ic { width: 38px; height: 38px; border-radius: 12px; background: rgba(255,255,255,.95); display: flex; align-items: center; justify-content: center; margin-bottom: 10px;
-            box-shadow: 0 4px 10px rgba(0,0,0,.2); }
-        .tool .ic svg { width: 22px; height: 22px; }
-        .tool b { display: block; font-size: 15px; font-weight: 700; letter-spacing: .1px; }
-        .tool p { font-size: 12.5px; line-height: 1.4; margin-top: 4px; color: rgba(255,255,255,.92); max-height: 0; opacity: 0; overflow: hidden; transition: max-height .35s, opacity .3s; }
-        .tool:hover, .tool:focus-visible, .tool.show { animation-play-state: paused; z-index: 5; filter: saturate(1.15); box-shadow: 0 24px 60px rgba(0,0,0,.5), 0 0 0 2px rgba(255,255,255,.5); }
-        .tool:hover p, .tool:focus-visible p, .tool.show p { max-height: 90px; opacity: 1; }
-        @keyframes float {
-            0%   { transform: translate(-50%, -50%) rotate(var(--r, 0deg)) translateY(0); }
-            25%  { transform: translate(-50%, -50%) rotate(calc(var(--r, 0deg) + 2deg)) translate(6px, -12px); }
-            50%  { transform: translate(-50%, -50%) rotate(var(--r, 0deg)) translate(0, -20px); }
-            75%  { transform: translate(-50%, -50%) rotate(calc(var(--r, 0deg) - 2deg)) translate(-6px, -10px); }
-            100% { transform: translate(-50%, -50%) rotate(var(--r, 0deg)) translateY(0); }
-        }
-        .chip { position: absolute; padding: 6px 10px; border-radius: 10px; background: rgba(255,255,255,.08); border: 1px solid var(--line); color: var(--muted);
-            font-size: 11.5px; white-space: nowrap; transform: translate(-50%, -50%); animation: float 9s ease-in-out infinite; }
+        /* Cœur : logo ORCHESTRA en 3D */
+        .core { position: absolute; left: 50%; top: 46%; width: 0; height: 0; transform-style: preserve-3d; }
+        .core .spin { position: absolute; transform-style: preserve-3d; animation: coreSpin 9s linear infinite; }
+        .core .disc { position: absolute; width: 104px; height: 104px; margin: -52px 0 0 -52px; border-radius: 50%; }
+        .core .disc.edge { background: #2b2d33; }
+        .core .disc.face { background: radial-gradient(circle at 35% 30%, #3a3d45, #1f2025); display: flex; align-items: center; justify-content: center;
+            box-shadow: inset 0 1px 0 rgba(255,255,255,.18), 0 0 70px rgba(66,133,244,.35); }
+        .core .disc.face svg { width: 66px; height: 66px; }
+        @keyframes coreSpin { 0% { transform: rotateY(0) rotateX(8deg); } 100% { transform: rotateY(360deg) rotateX(8deg); } }
+
+        /* Une icône 3D = plusieurs couches empilées (épaisseur) */
+        .item { position: absolute; transform-style: preserve-3d; }
+        .tile { position: absolute; width: var(--s); height: var(--s); margin: calc(var(--s) / -2) 0 0 calc(var(--s) / -2); transform-style: preserve-3d;
+            animation: bob 5s ease-in-out infinite; animation-delay: var(--delay); }
+        @keyframes bob { 0%,100% { transform: translateY(0) rotateX(0); } 50% { transform: translateY(-14px) rotateX(6deg); } }
+        .tile > i { position: absolute; inset: 0; border-radius: 26%; background: var(--edge); }
+        .tile > .face { position: absolute; inset: 0; border-radius: 26%; overflow: hidden; display: flex; align-items: center; justify-content: center;
+            background: var(--bg); box-shadow: inset 0 2px 0 rgba(255,255,255,.35), inset 0 -3px 0 rgba(0,0,0,.18); }
+        .tile > .face::before { content: ""; position: absolute; inset: 0; background: linear-gradient(155deg, rgba(255,255,255,.38) 0%, rgba(255,255,255,0) 42%); }
+        .tile > .face svg { position: relative; width: 66%; height: 66%; filter: drop-shadow(0 3px 4px rgba(0,0,0,.25)); }
+        .tile > .face.back { transform: rotateY(180deg) translateZ(var(--h)); }
+        .tile > .face.front { transform: translateZ(var(--h)); }
+        .item.on .tile > .face.front { box-shadow: inset 0 2px 0 rgba(255,255,255,.35), 0 0 0 3px rgba(255,255,255,.85), 0 0 40px var(--glow); }
+
+        /* Légende de l'outil devant */
+        .caption { position: relative; z-index: 4; margin-top: -6px; text-align: center; min-height: 92px; max-width: 420px; padding: 0 16px; pointer-events: none; }
+        .caption .tag { display: inline-flex; align-items: center; gap: 8px; padding: 6px 14px 6px 8px; border-radius: 18px; background: rgba(255,255,255,.08); border: 1px solid var(--line); }
+        .caption .tag span { width: 18px; height: 18px; border-radius: 6px; background: var(--c, #8ab4f8); }
+        .caption b { font-size: 17px; font-weight: 500; }
+        .caption p { margin-top: 10px; color: var(--muted); font-size: 14.5px; line-height: 1.5; }
+        .caption.swap { animation: capIn .45s ease; }
+        @keyframes capIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+        .dots { display: flex; gap: 7px; justify-content: center; margin-top: 12px; }
+        .dots button { width: 8px; height: 8px; border-radius: 4px; border: none; background: rgba(255,255,255,.25); cursor: pointer; transition: width .3s, background .3s; pointer-events: auto; }
+        .dots button.on { width: 22px; background: #8ab4f8; }
 
         .login-footer { position: relative; z-index: 2; text-align: center; padding: 0 20px 22px; font-size: 12px; color: rgba(255,255,255,.45); }
 
         @media (max-width: 980px) {
             .hero { grid-template-columns: 1fr; padding-top: 10px; }
-            .stage { height: 520px; min-height: 0; order: 2; }
-            .tool { width: 160px; }
+            .stage { height: 560px; min-height: 0; order: 2; }
         }
-        @media (max-width: 560px) { .stage { height: 560px; } .tool { width: 150px; padding: 11px; left: var(--mx); top: var(--my); } .tool.small, .chip, .core, .top .sub, .top .sep, .top a { display: none; } .tool b { font-size: 13.5px; } .tool p { font-size: 11.5px; } }
-        @media (prefers-reduced-motion: reduce) { .tool, .chip, .core, .core svg { animation: none !important; } }
+        @media (max-width: 560px) { .stage { height: 470px; overflow: hidden; } .floor { width: 380px; height: 380px; margin: -190px 0 0 -190px; } .core .disc { width: 78px; height: 78px; margin: -39px 0 0 -39px; }
+            .core .disc.face svg { width: 48px; height: 48px; } .top .sub, .top .sep, .top a { display: none; } }
+        @media (prefers-reduced-motion: reduce) { .tile, .core .spin { animation: none !important; } }
     </style>
 </head>
 
@@ -198,64 +214,131 @@
             </div>
         </section>
 
-        <!-- ═══ Les outils de l'app : cartes qui flottent (survol = description) ═══ -->
-        <section class="stage" aria-label="Les outils d'ORCHESTRA">
-            <div class="orbit" id="orbit">
-                <div class="core" aria-hidden="true"><svg viewBox="0 0 48 48"><g fill="none" stroke-width="6" stroke-linecap="round"><path d="M24 6 A18 18 0 0 1 42 24" stroke="#4285F4"/><path d="M42 24 A18 18 0 0 1 24 42" stroke="#EA4335"/><path d="M24 42 A18 18 0 0 1 6 24" stroke="#FBBC05"/><path d="M6 24 A18 18 0 0 1 24 6" stroke="#34A853"/></g></svg></div>
-                <div id="tools"></div>
+        <!-- ═══ Les outils de l'app : anneau 3D qui tourne (glisser pour tourner, survol = description) ═══ -->
+        <section class="stage" id="stage" aria-label="Les outils d'ORCHESTRA">
+            <div class="floor"></div>
+            <div class="scene">
+                <div class="core" aria-hidden="true"><div class="spin" id="coreSpin"></div></div>
+                <div class="ring" id="ring"></div>
             </div>
+            <div class="caption" id="caption" aria-live="polite"></div>
+            <div class="dots" id="dots"></div>
         </section>
     </main>
 
     <div class="login-footer">© 2025 Mahery Andrianandraina · Équipe ORCHESTRA · Données sécurisées Firebase</div>
 
     <script>
-        // Les outils de l'app (titre, description, couleurs, position en % de la scène)
+        // ═══ Logos originaux des outils ORCHESTRA (SVG) ═══
         (function () {
-            const P = d => `<svg viewBox="0 0 24 24" fill="COLOR">${d}</svg>`;
+            const W = "#fff";
             const TOOLS = [
-                { t: "PSD Commitment", d: "Commitments, risques et compte à rebours J- pour chaque style.", c: ["#4285F4", "#8AB4F8"], x: 24, y: 15, r: -6, mx: 26, my: 13,
-                  i: P('<path d="M19 4h-1V2h-2v2H8V2H6v2H5a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2V6a2 2 0 00-2-2zm0 16H5V10h14v10zM7 12h5v5H7z"/>') },
-                { t: "Scan DHL", d: "Statut des AWB lu dans vos mails et mis à jour tout seul.", c: ["#F9AB00", "#FDD663"], x: 84, y: 22, r: 5, mx: 75, my: 25,
-                  i: P('<path d="M2 5h2v14H2zm3 0h1v14H5zm2 0h3v14H7zm4 0h1v14h-1zm3 0h2v14h-2zm3 0h1v14h-1zm2 0h3v14h-3z"/>') },
-                { t: "Dispatch", d: "Envois, approvals client, PDF joints et relances automatiques.", c: ["#9334E6", "#C58AF9"], x: 13, y: 50, r: 4, mx: 24, my: 50,
-                  i: P('<path d="M20 8h-3V4H3a2 2 0 00-2 2v11h2a3 3 0 006 0h6a3 3 0 006 0h2v-5l-3-4zM6 18.5A1.5 1.5 0 116 15.5a1.5 1.5 0 010 3zm13.5-9 1.96 2.5H17V9.5h2.5zM18 18.5a1.5 1.5 0 110-3 1.5 1.5 0 010 3z"/>') },
-                { t: "Ordering", d: "Commandes d'accessoires, PI, Ready Date et livraisons.", c: ["#188038", "#81C995"], x: 88, y: 56, r: -5, mx: 77, my: 56,
-                  i: P('<path d="M7 18a2 2 0 100 4 2 2 0 000-4zM1 2v2h2l3.6 7.59-1.35 2.45A2 2 0 007 17h12v-2H7.42l1.1-2h7.45a2 2 0 001.75-1.03L21.7 4H5.21l-.94-2H1zm16 16a2 2 0 100 4 2 2 0 000-4z"/>') },
-                { t: "Sample & PSS", d: "Envois des samples et pre-shipments, reliés au Dispatch.", c: ["#D93025", "#F28B82"], x: 22, y: 84, r: 6, mx: 26, my: 85,
-                  i: P('<path d="M21 16.5c0 .38-.21.71-.53.88l-7.9 4.44a1 1 0 01-1.14 0l-7.9-4.44A1 1 0 013 16.5v-9c0-.38.21-.71.53-.88l7.9-4.44a1 1 0 011.14 0l7.9 4.44c.32.17.53.5.53.88v9zM12 4.15L6.04 7.5 12 10.85l5.96-3.35L12 4.15z"/>') },
-                { t: "Style Components", d: "Composants par style et rapport PDF prêt à envoyer.", c: ["#1A73E8", "#174EA6"], x: 82, y: 86, r: -4, mx: 75, my: 88,
-                  i: P('<path d="M4 4h7v7H4zm9 0h7v7h-7zM4 13h7v7H4zm9 0h7v7h-7z"/>') },
-                { t: "Alertes", d: "La cloche regroupe retards, relances et approvals à suivre.", c: ["#E8710A", "#FCAD70"], x: 56, y: 6, r: 3, small: 1,
-                  i: P('<path d="M12 22a2 2 0 002-2h-4a2 2 0 002 2zm6-6V11c0-3.07-1.64-5.64-4.5-6.32V4a1.5 1.5 0 00-3 0v.68C7.63 5.36 6 7.92 6 11v5l-2 2v1h16v-1l-2-2z"/>') },
-                { t: "Import Excel", d: "Styles, Dispatch et PSD importés depuis vos fichiers.", c: ["#107C41", "#34A853"], x: 52, y: 95, r: -3, small: 1,
-                  i: P('<path d="M19 3H5a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2V5a2 2 0 00-2-2zM10 17H6v-2h4v2zm0-4H6v-2h4v2zm0-4H6V7h4v2zm8 8h-6v-2h6v2zm0-4h-6v-2h6v2zm0-4h-6V7h6v2z"/>') }
+                { t: "PSD Commitment", d: "Commitments, risques et compte à rebours J- pour chaque style.", bg: "linear-gradient(145deg,#5b9bff,#1a5fd6)", edge: "#123f91", c: "#4285F4",
+                  svg: `<svg viewBox="0 0 64 64"><rect x="8" y="12" width="48" height="44" rx="9" fill="${W}"/><rect x="8" y="12" width="48" height="14" rx="7" fill="#d2e3fc"/><rect x="8" y="20" width="48" height="6" fill="#d2e3fc"/>
+                        <rect x="18" y="6" width="6" height="12" rx="3" fill="#0b3d91"/><rect x="40" y="6" width="6" height="12" rx="3" fill="#0b3d91"/>
+                        <text x="32" y="44" text-anchor="middle" font-family="Google Sans,Arial" font-weight="700" font-size="15" fill="#1a5fd6">J-7</text>
+                        <circle cx="49" cy="49" r="10" fill="#34A853" stroke="${W}" stroke-width="3"/><path d="M44.5 49l3 3 6-6" stroke="${W}" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>` },
+                { t: "Scan AWB · DHL", d: "Statut des AWB DHL lu dans vos mails et mis à jour tout seul.", bg: "linear-gradient(145deg,#ffd54a,#f2a900)", edge: "#a86f00", c: "#F9AB00",
+                  svg: `<svg viewBox="0 0 64 64"><path d="M32 6l22 11v26L32 56 10 43V17z" fill="#c98a12"/><path d="M32 6l22 11-22 11-22-11z" fill="#f6d28a"/><path d="M32 28v28L10 43V17z" fill="#e3a73a"/>
+                        <rect x="35" y="31" width="15" height="17" rx="2" fill="${W}" transform="skewY(-26) translate(0 18)"/>
+                        <g transform="skewY(-26) translate(0 18)" fill="#202124"><rect x="37" y="33" width="1.6" height="11"/><rect x="39.6" y="33" width="1" height="11"/><rect x="41.6" y="33" width="2.2" height="11"/><rect x="44.8" y="33" width="1" height="11"/><rect x="46.6" y="33" width="1.8" height="11"/></g>
+                        <rect x="4" y="34" width="56" height="3" rx="1.5" fill="#ea4335" opacity=".9"/></svg>` },
+                { t: "Dispatch", d: "Envois, approvals client, PDF joints et relances automatiques.", bg: "linear-gradient(145deg,#b06bff,#7b2fe0)", edge: "#4d1b96", c: "#9334E6",
+                  svg: `<svg viewBox="0 0 64 64"><path d="M6 30L58 8 46 56 32 40z" fill="${W}"/><path d="M32 40l26-32-36 28z" fill="#e1c8ff"/><path d="M32 40l-4 14 8-9z" fill="#c9a6ff"/>
+                        <circle cx="50" cy="48" r="9" fill="#34A853" stroke="${W}" stroke-width="3"/><path d="M46 48l3 3 5-5" stroke="${W}" stroke-width="2.6" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>` },
+                { t: "Ordering", d: "Commandes d'accessoires, PI, Ready Date et livraisons.", bg: "linear-gradient(145deg,#3ccf6e,#138a3e)", edge: "#0b5b28", c: "#34A853",
+                  svg: `<svg viewBox="0 0 64 64"><path d="M6 12h8l6 28h30l6-20H17" stroke="${W}" stroke-width="5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+                        <rect x="24" y="22" width="11" height="12" rx="2.5" fill="#fdd663"/><rect x="37" y="18" width="12" height="16" rx="2.5" fill="#f28b82"/>
+                        <circle cx="25" cy="50" r="5" fill="${W}"/><circle cx="45" cy="50" r="5" fill="${W}"/></svg>` },
+                { t: "Sample & PSS", d: "Envois des samples et pre-shipments, reliés au Dispatch.", bg: "linear-gradient(145deg,#ff7a6b,#d93025)", edge: "#8f1d16", c: "#EA4335",
+                  svg: `<svg viewBox="0 0 64 64"><path d="M22 8l-14 8 5 12 6-3v31h26V25l6 3 5-12-14-8c-1 5-5 8-10 8s-9-3-10-8z" fill="${W}"/>
+                        <path d="M22 8c1 5 5 8 10 8s9-3 10-8" stroke="#f6aea9" stroke-width="2.5" fill="none"/>
+                        <path d="M40 36h12l4 4-4 4H40z" fill="#fdd663"/><circle cx="43.5" cy="40" r="1.6" fill="#b06000"/></svg>` },
+                { t: "Style Components", d: "Trims de chaque style (boutons, zips, étiquettes) et rapport PDF.", bg: "linear-gradient(145deg,#4b8dff,#1b3fa8)", edge: "#0f2665", c: "#1A73E8",
+                  svg: `<svg viewBox="0 0 64 64"><circle cx="21" cy="21" r="13" fill="${W}"/><g fill="#1b3fa8"><circle cx="17" cy="17" r="2.4"/><circle cx="25" cy="17" r="2.4"/><circle cx="17" cy="25" r="2.4"/><circle cx="25" cy="25" r="2.4"/></g>
+                        <rect x="38" y="8" width="16" height="22" rx="3" fill="#fdd663"/><rect x="38" y="13" width="16" height="3" fill="#e8a400"/><rect x="38" y="22" width="16" height="3" fill="#e8a400"/>
+                        <path d="M10 42l22 0" stroke="${W}" stroke-width="0"/><rect x="10" y="38" width="44" height="18" rx="4" fill="#d2e3fc"/>
+                        <path d="M14 47h36" stroke="#1b3fa8" stroke-width="3" stroke-dasharray="3 3"/><rect x="44" y="42" width="8" height="10" rx="2" fill="#1b3fa8"/></svg>` },
+                { t: "Alertes", d: "La cloche regroupe retards, relances et approvals à suivre.", bg: "linear-gradient(145deg,#ffa24a,#e8640a)", edge: "#9a3f00", c: "#E8710A",
+                  svg: `<svg viewBox="0 0 64 64"><path d="M32 8c-10 0-16 8-16 17v12l-6 7v3h44v-3l-6-7V25c0-9-6-17-16-17z" fill="${W}"/><path d="M25 50a7 7 0 0014 0z" fill="${W}"/>
+                        <circle cx="47" cy="14" r="9" fill="#d93025" stroke="${W}" stroke-width="3"/><text x="47" y="18.5" text-anchor="middle" font-family="Google Sans,Arial" font-weight="700" font-size="12" fill="${W}">3</text></svg>` },
+                { t: "Import Excel", d: "Styles, Dispatch et PSD importés depuis vos fichiers .xlsx.", bg: "linear-gradient(145deg,#27b36a,#0b6b3a)", edge: "#06401f", c: "#188038",
+                  svg: `<svg viewBox="0 0 64 64"><rect x="10" y="8" width="38" height="48" rx="6" fill="${W}"/><g fill="#b7e1c6"><rect x="15" y="16" width="12" height="7" rx="1.5"/><rect x="30" y="16" width="13" height="7" rx="1.5"/><rect x="15" y="26" width="12" height="7" rx="1.5"/><rect x="30" y="26" width="13" height="7" rx="1.5"/><rect x="15" y="36" width="12" height="7" rx="1.5"/></g>
+                        <circle cx="46" cy="46" r="12" fill="#1e8e3e" stroke="${W}" stroke-width="3"/><path d="M46 39v13M40.5 46.5L46 52l5.5-5.5" stroke="${W}" stroke-width="3.2" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>` }
             ];
-            const CHIPS = [{ t: "J-12 · PSD", x: 50, y: 28 }, { t: "AWB livré ✓", x: 64, y: 70 }, { t: "Approved", x: 37, y: 70 }];
-            const host = document.getElementById("tools");
-            host.innerHTML = TOOLS.map((o, k) => `
-                <div class="tool${o.small ? " small" : ""}" tabindex="0" style="--x:${o.x}%;--y:${o.y}%;--mx:${o.mx || o.x}%;--my:${o.my || o.y}%;--r:${o.r}deg;--d:${6 + (k % 4)}s;--delay:-${k * 0.9}s;
-                    background:linear-gradient(145deg, ${o.c[0]}, ${o.c[1]});${o.small ? "width:165px;" : ""}">
-                    <div class="ic">${o.i.replace("COLOR", o.c[0])}</div>
-                    <b>${o.t}</b><p>${o.d}</p>
-                </div>`).join("") + CHIPS.map((c, k) => `<span class="chip" style="left:${c.x}%;top:${c.y}%;animation-delay:-${k * 2}s">${c.t}</span>`).join("");
+            const N = TOOLS.length, STEP = 360 / N;
+            const ring = document.getElementById("ring"), stage = document.getElementById("stage");
+            const cap = document.getElementById("caption"), dots = document.getElementById("dots");
+            const small = () => innerWidth < 560;
+            const geo = () => small() ? { s: 74, h: 7, R: 150 } : { s: 104, h: 9, R: 250 };
 
-            // Chaque carte montre sa description à tour de rôle (sans souris aussi)
-            const cards = [...host.querySelectorAll(".tool")];
-            let n = 0;
-            setInterval(() => {
-                if (host.matches(":hover")) return;
-                cards.forEach(c => c.classList.remove("show"));
-                cards[n % cards.length].classList.add("show"); n++;
-            }, 2600);
+            // Construire une icône 3D : couches d'épaisseur + face avant + face arrière
+            function tileHTML(o, g, k) {
+                let layers = "";
+                for (let z = -g.h + 1; z < g.h; z += 1.5) layers += `<i style="transform:translateZ(${z}px)"></i>`;
+                return `<div class="tile" style="--s:${g.s}px;--h:${g.h}px;--bg:${o.bg};--edge:${o.edge};--glow:${o.c}88;--delay:-${k * .6}s">
+                    ${layers}<div class="face back">${o.svg}</div><div class="face front">${o.svg}</div></div>`;
+            }
+            let items = [];
+            function build() {
+                const g = geo();
+                ring.innerHTML = TOOLS.map((o, k) => `<div class="item" data-k="${k}">${tileHTML(o, g, k)}</div>`).join("");
+                items = [...ring.children];
+                items.forEach(el => {
+                    el.addEventListener("mouseenter", () => { hoverK = +el.dataset.k; });
+                    el.addEventListener("mouseleave", () => { hoverK = -1; });
+                    el.addEventListener("click", () => goTo(+el.dataset.k));
+                });
+                document.getElementById("coreSpin").innerHTML =
+                    [...Array(7)].map((_, i) => `<div class="disc edge" style="transform:translateZ(${i * 2 - 6}px)"></div>`).join("") +
+                    `<div class="disc face" style="transform:translateZ(7px)"><svg viewBox="0 0 48 48"><g fill="none" stroke-width="6" stroke-linecap="round"><path d="M24 6 A18 18 0 0 1 42 24" stroke="#4285F4"/><path d="M42 24 A18 18 0 0 1 24 42" stroke="#EA4335"/><path d="M24 42 A18 18 0 0 1 6 24" stroke="#FBBC05"/><path d="M6 24 A18 18 0 0 1 24 6" stroke="#34A853"/></g><path d="M17 31 L31 17" stroke="#fff" stroke-width="3" stroke-linecap="round"/><circle cx="31.5" cy="16.5" r="2.6" fill="#fff"/></svg></div>` +
+                    `<div class="disc face" style="transform:rotateY(180deg) translateZ(7px)"><svg viewBox="0 0 48 48"><g fill="none" stroke-width="6" stroke-linecap="round"><path d="M24 6 A18 18 0 0 1 42 24" stroke="#4285F4"/><path d="M42 24 A18 18 0 0 1 24 42" stroke="#EA4335"/><path d="M24 42 A18 18 0 0 1 6 24" stroke="#FBBC05"/><path d="M6 24 A18 18 0 0 1 24 6" stroke="#34A853"/></g></svg></div>`;
+                dots.innerHTML = TOOLS.map((o, k) => `<button aria-label="${o.t}" data-k="${k}"></button>`).join("");
+                [...dots.children].forEach(b => b.onclick = () => goTo(+b.dataset.k));
+            }
 
-            // Léger effet de profondeur qui suit la souris
-            const orbit = document.getElementById("orbit");
-            const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-            if (!reduce) window.addEventListener("mousemove", e => {
-                const rx = (e.clientY / innerHeight - .5) * -6, ry = (e.clientX / innerWidth - .5) * 8;
-                orbit.style.transform = `rotateX(${rx}deg) rotateY(${ry}deg)`;
-            });
+            // Animation de l'anneau
+            let angle = 0, vel = 0, target = null, hoverK = -1, shown = -1, dragging = false, lastX = 0, lastT = 0, pauseUntil = 0;
+            const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+            const AUTO = reduce ? 0 : -9; // degrés par seconde
+            function goTo(k) { const want = -k * STEP; let d = ((want - angle) % 360 + 540) % 360 - 180; target = angle + d; pauseUntil = performance.now() + 4000; }
+            function frontIndex() { return ((Math.round(-angle / STEP) % N) + N) % N; }
+            function showCaption(k) {
+                if (k === shown) return; shown = k; const o = TOOLS[k];
+                cap.innerHTML = `<div class="tag" style="--c:${o.c}"><span></span><b>${o.t}</b></div><p>${o.d}</p>`;
+                cap.classList.remove("swap"); void cap.offsetWidth; cap.classList.add("swap");
+                [...dots.children].forEach((b, i) => b.classList.toggle("on", i === k));
+            }
+            function frame(t) {
+                const dt = Math.min(.05, (t - (frame.p || t)) / 1000); frame.p = t;
+                if (!dragging) {
+                    if (target !== null) { angle += (target - angle) * Math.min(1, dt * 6); if (Math.abs(target - angle) < .05) { angle = target; target = null; } }
+                    else if (Math.abs(vel) > .5) { angle += vel * dt; vel *= Math.pow(.05, dt); }
+                    else if (hoverK < 0 && t > pauseUntil) angle += AUTO * dt;
+                }
+                const g = geo();
+                ring.style.transform = `rotateX(-14deg) rotateY(${angle}deg)`;
+                const fk = hoverK >= 0 ? hoverK : frontIndex();
+                items.forEach((el, k) => {
+                    const a = k * STEP;
+                    const rel = ((a + angle) % 360 + 360) % 360;            // 0 = devant
+                    const z = Math.cos(rel * Math.PI / 180);                // 1 devant, -1 derrière
+                    el.style.transform = `rotateY(${a}deg) translateZ(${g.R}px) rotateY(${-a - angle * .0}deg)`;
+                    el.style.opacity = (.45 + .55 * (z + 1) / 2).toFixed(2);
+                    el.style.filter = z < 0 ? `blur(${(-z * 1.2).toFixed(1)}px) brightness(.75)` : "none";
+                    el.classList.toggle("on", k === fk);
+                });
+                showCaption(fk);
+                requestAnimationFrame(frame);
+            }
+            // Glisser pour faire tourner
+            stage.addEventListener("pointerdown", e => { dragging = true; target = null; lastX = e.clientX; lastT = performance.now(); stage.classList.add("drag"); });
+            addEventListener("pointermove", e => { if (!dragging) return; const now = performance.now(), dx = e.clientX - lastX;
+                angle += dx * .35; vel = dx * .35 / Math.max(.016, (now - lastT) / 1000); lastX = e.clientX; lastT = now; });
+            addEventListener("pointerup", () => { if (!dragging) return; dragging = false; stage.classList.remove("drag"); pauseUntil = performance.now() + 2500;
+                if (Math.abs(vel) < 40) goTo(frontIndex()); });
+            let wasSmall = small(); addEventListener("resize", () => { if (small() !== wasSmall) { wasSmall = small(); build(); } });
+            build(); requestAnimationFrame(frame);
         })();
     </script>
 
