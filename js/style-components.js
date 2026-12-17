@@ -519,7 +519,9 @@
 
     // ── Ouvrir la modale avant génération ────────────────────
     function openPDFModal() {
-        const rows = window.state?.data?.[SHEET_KEY] || [];
+        // + composants venant d'Ordering (sc-links.js)
+        const _base = window.state?.data?.[SHEET_KEY] || [];
+        const rows = typeof window.orcScWithOrdering === "function" ? window.orcScWithOrdering(_base) : _base;
         if (!rows.length) {
             typeof showToast === "function" &&
                 showToast("Aucun composant enregistré.", "info");
@@ -631,7 +633,11 @@
 
             return `<tr style="background:${bg};">
                 <td style="padding:10px 14px;font-size:12px;font-weight:600;color:#0f172a;
-                    border-bottom:1px solid #f0f0f0;">${key}</td>
+                    border-bottom:1px solid #f0f0f0;">${key}${(() => {
+                        const S = typeof window.orcScSummary === "function" ? window.orcScSummary(key, ctlRef) : {};
+                        const parts = [S.sample && "Sample : " + S.sample.text, S.pss && "PSS : " + S.pss.text, S.dispatch && "Dispatch : " + S.dispatch.text].filter(Boolean);
+                        return parts.length ? `<div style="font-size:10px;font-weight:400;color:#64748b;margin-top:3px;line-height:1.5;">${parts.map(x => String(x).replace(/[<>&]/g, "")).join("<br>")}</div>` : "";
+                    })()}</td>
                 <td style="padding:10px 14px;font-size:11px;color:#475569;
                     border-bottom:1px solid #f0f0f0;">${ctlRef}</td>
                 <td style="padding:10px 14px;border-bottom:1px solid #f0f0f0;">
@@ -1069,7 +1075,7 @@
                 const det = String(r.Details || "").trim().split(String.fromCharCode(10)).join("<br>");
                 return `
                 <tr>
-                    <td><span class="comp-name">${r.Composant || "—"}</span></td>
+                    <td><span class="comp-name">${r.Composant || "—"}</span>${r._virtual ? `<span style="display:inline-block;margin-left:5px;padding:0 5px;border-radius:4px;background:#e8f0fe;color:#0b57d0;font-size:7.5px;font-weight:600;vertical-align:1px;">ORDERING</span>` : ""}</td>
                     <td>
                         ${r.Status
                             ? `<span class="status-badge"
@@ -1101,6 +1107,15 @@
                     <div class="card-info">
                         <div class="card-name">${group.custRef || "—"}</div>
                         <div class="card-ctl">CTL Ref : <span>${group.ctlRef || "—"}</span></div>
+                        ${(() => {   // Suivi venant des autres menus (Sample, Pre Shipment, Dispatch)
+                            const S = typeof window.orcScSummary === "function" ? window.orcScSummary(group.custRef, group.ctlRef) : {};
+                            const C = { ok: ["#e6f4ea", "#0d652d"], po: ["#e8f0fe", "#0b57d0"], wa: ["#fef7e0", "#7a4f01"], rj: ["#fce8e6", "#a50e0e"], gr: ["#f1f3f4", "#444746"] };
+                            const chip = (lab, x) => x ? `<div style="flex:1;min-width:0;background:${C[x.cls][0]};border-radius:6px;padding:4px 7px;">
+                                <div style="font-size:7px;text-transform:uppercase;letter-spacing:.05em;color:${C[x.cls][1]};opacity:.8;font-weight:600;">${lab}</div>
+                                <div style="font-size:9.5px;font-weight:600;color:${C[x.cls][1]};white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${String(x.text || x.label).replace(/[<>&]/g, "")}</div></div>` : "";
+                            const h = chip("Sample", S.sample) + chip("Pre Shipment", S.pss) + chip("Dernier Dispatch", S.dispatch);
+                            return h ? `<div style="display:flex;gap:5px;margin:0 0 7px;">${h}</div>` : "";
+                        })()}
 
                         <!-- Métriques : 2 blocs côte à côte -->
                         ${(appPrice || confTotal || vslDate || psdDate || srsDate || sewingDate || packingDate) ? `
@@ -1624,6 +1639,29 @@ ${sectionsHTML}
             });
             y += 14;
 
+            // Suivi venant des autres menus : Sample · Pre Shipment · Dernier Dispatch (sc-links.js)
+            {
+                const S = typeof window.orcScSummary === "function" ? window.orcScSummary(key, ctlRef) : {};
+                const items = [["SAMPLE", S.sample], ["PRE SHIPMENT", S.pss], ["DERNIER DISPATCH", S.dispatch]];
+                if (items.some(x => x[1])) {
+                    const C = { ok: ["#e6f4ea", "#0d652d"], po: ["#e8f0fe", "#0b57d0"], wa: ["#fef7e0", "#7a4f01"], rj: ["#fce8e6", "#a50e0e"], gr: ["#f1f3f4", "#444746"] };
+                    const bw = (CW - 4) / 3;
+                    items.forEach(([lab, x], i) => {
+                        const bx = MARGIN + i * (bw + 2);
+                        const col = x ? C[x.cls] || C.gr : C.gr;
+                        setFill(col[0]); doc.rect(bx, y, bw, 10, "F");
+                        setTxt(col[1]);
+                        doc.setFontSize(5.8); doc.setFont("helvetica", "bold");
+                        doc.text(lab, bx + 2, y + 3.6);
+                        doc.setFontSize(7.2); doc.setFont("helvetica", x ? "bold" : "normal");
+                        const t = x ? String(x.text || x.label).replace(/[✓✕]/g, "").trim() : "—";
+                        doc.text(t.length > 34 ? t.slice(0, 33) + "…" : t, bx + 2, y + 8);
+                    });
+                    doc.setFont("helvetica", "normal");
+                    y += 12;
+                }
+            }
+
             // Components table header
             setFill("#f1f5f9");
             doc.rect(MARGIN, y, CW, 7, "F");
@@ -1652,7 +1690,12 @@ ${sectionsHTML}
 
                 setTxt("#0f172a");
                 doc.setFontSize(7.5); doc.setFont("helvetica","bold");
-                doc.text(comp.slice(0,28), MARGIN + 2, y + 4.8);
+                doc.text(comp.slice(0, r._virtual ? 22 : 28), MARGIN + 2, y + 4.8);
+                if (r._virtual) {                      // composant venant d'Ordering
+                    const tw = doc.getTextWidth(comp.slice(0, 22));
+                    doc.setFontSize(5.5); setTxt("#0b57d0");
+                    doc.text("ORDERING", MARGIN + 3 + tw, y + 4.8);
+                }
 
                 // Status badge (text only)
                 const statusColors = {
@@ -1715,7 +1758,8 @@ ${sectionsHTML}
             sendBtn.innerHTML = `<span class="od-spin"></span>Envoi…`; }
 
         try {
-            const allRows = window.state?.data?.[SHEET_KEY] || [];
+            const _base = window.state?.data?.[SHEET_KEY] || [];
+            const allRows = typeof window.orcScWithOrdering === "function" ? window.orcScWithOrdering(_base) : _base;
 
             // Filtre styles cochés
             const styleBoxes     = document.querySelectorAll(".sc-style-check:checked");
