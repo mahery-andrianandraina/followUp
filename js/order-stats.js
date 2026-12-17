@@ -668,7 +668,13 @@
         const dspFor = r => {
             const keys = [r["Cust Style Ref"], r.Style, r.CTLStyleRef, r["CTL Style Ref"]].map(norm).filter(k => k.length >= 4);
             if (!keys.length || !ppsRows.length) return null;
-            const hits = ppsRows.filter(d => { const ref = norm(d[D_REF]); return ref && keys.some(k => ref.startsWith(k) || k.startsWith(ref)); });
+            // Sets (même nom, numéros différents) : la colonne CTL de Dispatch décide quand elle est remplie
+            const ctl = norm(r.CTLStyleRef || r["CTL Style Ref"]);
+            const hits = ppsRows.filter(d => {
+                const list = String(d.CTL || "").split(/[,;\s]+/).map(norm).filter(Boolean);
+                if (ctl && list.length) return list.includes(ctl) || list.includes(ctl.replace(/[tp]$/, "s"));
+                const ref = norm(d[D_REF]); return ref && keys.some(k => ref.startsWith(k) || k.startsWith(ref));
+            });
             if (!hits.length) return null;
             const dOf = d => parseD(d[D_DATE]);
             hits.sort((a, b) => (dOf(b) || 0) - (dOf(a) || 0));                 // envoi le plus récent d'abord
@@ -779,7 +785,10 @@
         //     • Envoyé · attente approval : PSS Sending rempli, Approval vide (ou Pending)
         //     • Rejeté                : Approval = Rejected → reste dans la liste
         //     • Approved sur toutes les lignes → le style sort de la liste
+        // Pièce d'un set : même numéro CTL dans « Style » ; le nom ne sert que si un numéro manque
         const pssOf = r => {
+            if (typeof window.orcPieceMatch === "function")
+                return preShip.filter(x => window.orcPieceMatch(x, r.CTLStyleRef || r["CTL Style Ref"], r["Cust Style Ref"]));
             const keys = [r.CTLStyleRef, r["CTL Style Ref"], r["Cust Style Ref"]].filter(Boolean).map(norm);
             return preShip.filter(x => keys.includes(norm(x.Style)) || keys.includes(norm(x.Description)));
         };
