@@ -805,6 +805,8 @@
 
         await P.finish(success, failed);
         modal.remove();
+        // Date du dernier import (rappel dans PSD Commitment)
+        if (success && typeof window.orcPsdImported === "function") { try { window.orcPsdImported(); } catch (_) {} }
 
         // Rafraîchir la table
         if (typeof window.renderAll === "function") setTimeout(window.renderAll, 100);
