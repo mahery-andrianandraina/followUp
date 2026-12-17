@@ -33,6 +33,54 @@
         if (typeof window._psdTriggerUpload === "function") window._psdTriggerUpload();
         else if (typeof window.showToast === "function") window.showToast("Import PSD pas encore prêt, réessayez dans un instant.", "info");
     };
+    // ── Rappel d'import PSD (bandeau en haut de PSD Commitment) ──
+    //  Date du dernier import : enregistrée à chaque application PSD (journal d'activité + ce navigateur)
+    const PSD_REMIND_DAYS = 2;
+    const TRUCK = '<svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor" style="vertical-align:-2px;margin-right:2px"><path d="M20 8h-3V4H3c-1.1 0-2 .9-2 2v11h2c0 1.66 1.34 3 3 3s3-1.34 3-3h6c0 1.66 1.34 3 3 3s3-1.34 3-3h2v-5l-3-4zM6 18.5c-.83 0-1.5-.67-1.5-1.5s.67-1.5 1.5-1.5 1.5.67 1.5 1.5-.67 1.5-1.5 1.5zm13.5-9 1.96 2.5H17V9.5h2.5zM18 18.5c-.83 0-1.5-.67-1.5-1.5s.67-1.5 1.5-1.5 1.5.67 1.5 1.5-.67 1.5-1.5 1.5z"/></svg>';
+    const RISK_IC = {
+        late: '<svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor"><path d="M1 21h22L12 2 1 21zm12-3h-2v-2h2v2zm0-4h-2v-4h2v4z"/></svg>',
+        soon: '<svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor"><path d="M12 4.5C7 4.5 2.73 7.61 1 12c1.73 4.39 6 7.5 11 7.5s9.27-3.11 11-7.5c-1.73-4.39-6-7.5-11-7.5zM12 17a5 5 0 110-10 5 5 0 010 10zm0-8a3 3 0 100 6 3 3 0 000-6z"/></svg>',
+        ok: '<svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor"><path d="M9 16.17L4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z"/></svg>'
+    };
+    const psdLsKey = () => "orc_psd_last_import_" + (window.ORC_DB_ID || (window.currentUser && window.currentUser.email) || "base");
+    let _psdLastLog = null, _psdLogAsked = false;
+    function psdLastImport() {
+        let t = 0;
+        try { t = +new Date(localStorage.getItem(psdLsKey()) || 0) || 0; } catch (_) {}
+        if (_psdLastLog && +_psdLastLog > t) t = +_psdLastLog;
+        return t ? new Date(t) : null;
+    }
+    // Lit une seule fois le journal d'activité du serveur (dernier « PSD_IMPORT »), sans bloquer l'affichage
+    function askPsdLog() {
+        if (_psdLogAsked) return; _psdLogAsked = true;
+        const url = window.GOOGLE_APPS_SCRIPT_URL; if (!url) return;
+        fetch(url, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, redirect: "follow",
+            body: JSON.stringify({ action: "GET_LOGS", sheet: "_activity_log" }) })
+            .then(r => r.json()).then(j => {
+                const hit = (j && Array.isArray(j.logs) ? j.logs : []).filter(l => l && l.action === "PSD_IMPORT")
+                    .map(l => new Date(l.timestamp)).filter(d => !isNaN(d)).sort((a, b) => b - a)[0];
+                if (hit) { _psdLastLog = hit; if (_view === "prep") render(); }
+            }).catch(() => {});
+    }
+    window.orcPsdImported = function () {           // appelé par psd-updater.js après une application réussie
+        try { localStorage.setItem(psdLsKey(), new Date().toISOString()); } catch (_) {}
+        _psdLastLog = new Date();
+        try { if (typeof window.logActivity === "function") window.logActivity("PSD_IMPORT", "details", "Import du fichier PSD"); } catch (_) {}
+        if (_view === "prep") render();
+    };
+    function psdReminderHTML() {
+        askPsdLog();
+        const last = psdLastImport();
+        const days = last ? Math.floor((today0() - new Date(last.getFullYear(), last.getMonth(), last.getDate())) / 86400000) : null;
+        if (days != null && days < PSD_REMIND_DAYS) return "";
+        const txt = days == null
+            ? `<b>Aucun import PSD enregistré</b> pour l'instant. Importez le fichier PSD de la semaine.`
+            : `<b>Dernier import PSD il y a ${days} jour${days > 1 ? "s" : ""}</b> (${fmtShort(last)}). Pensez à importer le fichier de la semaine.`;
+        return `<div class="os-psd-remind" role="status">
+            <span class="ic"><svg width="18" height="18" viewBox="0 0 24 24" fill="#fff"><path d="M19 4h-1V2h-2v2H8V2H6v2H5a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2V6a2 2 0 00-2-2zm0 16H5V10h14v10zm-7-1l4-4h-3v-3h-2v3H8l4 4z"/></svg></span>
+            <span class="tx">${txt}</span>
+            <button type="button" class="bt" onclick="window.orcPsdImport && window.orcPsdImport()">Importer PSD</button></div>`;
+    }
     let _view = "stats";     // "stats" = Statistiques · "prep" = menu fixe « PSD Commitment »
     let _prepQ = "";         // recherche dans Préparation des styles
     let _updatedAt = null;
@@ -144,6 +192,28 @@
         .os-box { background: #fff; border: 1px solid #e3e3e3; border-radius: 16px; padding: 16px 18px; min-width: 0; }
         .os-bt { font-size: 15px; font-weight: 500; margin-bottom: 2px; }
         .os-prep-h { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; }
+        .os-psd-remind { display: flex; align-items: center; gap: 12px; background: #FEF7E0; border-radius: 12px; padding: 10px 14px; margin: 0 0 12px; font-size: 13px; color: #7A4F01; animation: osRemIn .3s ease-out; }
+        .os-psd-remind b { font-weight: 500; }
+        .os-psd-remind .ic { width: 32px; height: 32px; border-radius: 10px; background: #1A73E8; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; }
+        .os-psd-remind .tx { flex: 1; min-width: 0; }
+        .os-psd-remind .bt { height: 32px; padding: 0 16px; border: none; border-radius: 16px; background: #0B57D0; color: #fff; font: 500 13px 'Google Sans', Roboto, Arial, sans-serif; cursor: pointer; white-space: nowrap; }
+        .os-psd-remind .bt:hover { background: #0A4DB8; box-shadow: 0 1px 3px rgba(60,64,67,.3); }
+        @keyframes osRemIn { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
+        .os-rk-sum { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
+        .os-rk-chip { display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 10px; border-radius: 13px; font-size: 12px; font-weight: 500; }
+        .os-rk-chip i { width: 8px; height: 8px; border-radius: 50%; }
+        .os-rk-chip.late { background: #FCE8E6; color: #A50E0E; } .os-rk-chip.late i { background: #D93025; }
+        .os-rk-chip.soon { background: #FEEFE3; color: #8A3C00; } .os-rk-chip.soon i { background: #E8710A; }
+        .os-rk-chip.ok { background: #E6F4EA; color: #0D652D; } .os-rk-chip.ok i { background: #188038; }
+        .os-risk { display: inline-flex; align-items: center; gap: 5px; height: 22px; padding: 0 9px; border-radius: 11px; font-size: 11.5px; font-weight: 500; white-space: nowrap; }
+        .os-risk.late { background: #FCE8E6; color: #A50E0E; } .os-risk.soon { background: #FEEFE3; color: #8A3C00; } .os-risk.ok { background: #E6F4EA; color: #0D652D; }
+        .os-risk-why { display: block; font-size: 10.5px; color: #5F6368; margin-top: 3px; max-width: 170px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .os-pc tr.os-rk-late td.stk { box-shadow: inset 3px 0 #D93025; } .os-pc tr.os-rk-soon td.stk { box-shadow: inset 3px 0 #E8710A; }
+        .os-j { display: block; width: fit-content; margin-top: 3px; height: 18px; line-height: 18px; padding: 0 7px; border-radius: 9px; font-size: 10.5px; font-weight: 500; background: #F1F3F4; color: #444746; }
+        .os-help .os-j { display: inline-block; margin: 0; }
+        .os-j.j7 { background: #FCE8E6; color: #A50E0E; } .os-j.j14 { background: #FEEFE3; color: #8A3C00; }
+        .pc-tag { font-size: 9.5px; background: #E8F0FE; color: #0B57D0; border-radius: 5px; padding: 0 4px; }
+        .pc-dsp { color: #137333; }
         .os-psd-btn { position: relative; flex-shrink: 0; display: inline-flex; align-items: center; justify-content: center; width: 40px; height: 40px; padding: 0;
             border: none; border-radius: 12px; background: #1A73E8; cursor: pointer; transition: box-shadow .15s, transform .1s; }
         .os-psd-btn:hover { box-shadow: 0 1px 3px rgba(60,64,67,.3), 0 4px 8px 3px rgba(60,64,67,.15); }
@@ -532,14 +602,90 @@
             if (!x.psd) return String(x.r.PSD || "").trim() ? `<span class="pc tx">${esc(x.r.PSD)}</span>` : `<span class="pc na">—</span>`;
             const n = x.psdN;
             const when = n === 0 ? "aujourd'hui" : n === 1 ? "demain" : `dans ${n} j`;
-            return `<span class="pc-psd ${n <= 7 ? "soon" : ""}">${fmtShort(x.psd)}<span class="sub">${when}</span></span>`;
+            // Compte à rebours : rouge ≤ 7 j · orange ≤ 14 j · gris au-delà
+            const jc = n <= 7 ? "j7" : n <= 14 ? "j14" : "";
+            return `<span class="pc-psd" title="PSD ${when}">${fmtShort(x.psd)}<span class="os-j ${jc}">${n === 0 ? "Jour J" : "J-" + n}</span></span>`;
         };
+        // ── Dispatch → PPS (affichage seulement, Details n'est jamais modifié) ──
+        //  Ligne Dispatch dont ITEM = PPS (ou PP sample / pre-production) et REF CO = le style
+        //  → PPS Sending : « ✓ Envoyé » + date d'envoi · PPS Approval : statut APPROVAL du client
+        const dspKey = Object.keys(window.state.data || {}).find(k => {
+            const c = (window.SHEET_CONFIG || {})[k] || {};
+            return Array.isArray(window.state.data[k]) && (/dispatch/i.test(k) || /dispatch/i.test(c.label || "") || /dispatch/i.test(c.sheetName || ""));
+        });
+        const dspRows = dspKey ? window.state.data[dspKey] : [];
+        const dCols = dspRows.length ? Object.keys(dspRows[0]) : [];
+        const dcol = rx => dCols.find(k => rx.test(k));
+        const D_REF = dcol(/^\s*ref\s*co\s*$/i) || dcol(/style/i), D_ITEM = dcol(/^\s*item\s*$/i), D_DATE = dcol(/^\s*date\s*$/i);
+        const D_AP = dCols.find(k => /approv/i.test(k) && !/date|file|pdf|attach|comment/i.test(k)), D_APD = dCols.find(k => /approv/i.test(k) && /date/i.test(k));
+        const D_AWB = dcol(/tracking|awb|dhl/i);
+        const PPS_RX = /\bpps\b|\bpp\s*samples?\b|pre[\s-]?prod/i;
+        const ppsRows = (D_REF && D_ITEM) ? dspRows.filter(d => PPS_RX.test(String(d[D_ITEM] || ""))) : [];
+        const dspFor = r => {
+            const keys = [r["Cust Style Ref"], r.Style, r.CTLStyleRef, r["CTL Style Ref"]].map(norm).filter(k => k.length >= 4);
+            if (!keys.length || !ppsRows.length) return null;
+            const hits = ppsRows.filter(d => { const ref = norm(d[D_REF]); return ref && keys.some(k => ref.startsWith(k) || k.startsWith(ref)); });
+            if (!hits.length) return null;
+            const dOf = d => parseD(d[D_DATE]);
+            hits.sort((a, b) => (dOf(b) || 0) - (dOf(a) || 0));                 // envoi le plus récent d'abord
+            const last = hits[0];
+            const apHit = D_AP ? hits.find(d => String(d[D_AP] || "").trim() && !/pending|attente/i.test(d[D_AP])) : null;
+            return {
+                sent: dOf(last), awb: D_AWB ? String(last[D_AWB] || "").trim() : "", n: hits.length,
+                ap: apHit ? String(apHit[D_AP]).trim() : "", apDate: apHit && D_APD ? parseD(apHit[D_APD]) : null
+            };
+        };
+        // Cellules PPS remplacées par Dispatch quand une info existe
+        const ppsSendCell = (x, fallback) => {
+            const d = x.dsp; if (!d || !d.sent) return fallback;
+            return `<span class="pc ok pc-2l pc-dsp" title="PPS envoyée le ${fmtShort(d.sent)}${d.awb ? " · " + esc(d.awb) : ""} (menu Dispatch)">${TRUCK} Envoyé<small>${fmtShort(d.sent)} · Dispatch</small></span>`;
+        };
+        const ppsApCell = (x, fallback) => {
+            const d = x.dsp; if (!d || !d.ap) return fallback;
+            const a = d.ap.toLowerCase();
+            const cls = a.startsWith("approv") ? "ok" : a.startsWith("reject") ? "late" : "soon";
+            const ic = cls === "ok" ? "✓" : cls === "late" ? "✕" : "•";
+            return `<span class="pc ${cls} pc-2l" title="Approval du client dans Dispatch${d.apDate ? " le " + fmtShort(d.apDate) : ""}">${ic} ${esc(d.ap)}<small><span class="pc-tag">Dispatch</span>${d.apDate ? " " + fmtShort(d.apDate) : ""}</small></span>`;
+        };
+
+        // ── Risque de chaque style ──
+        //  Rouge « À risque »     : un commitment dont la date est passée et qui n'est pas fait, ou PPS rejetée dans Dispatch
+        //  Orange « À surveiller » : un commitment pas fait dans les 7 prochains jours
+        //  Vert « En bonne voie » : le reste
+        //  Fait = In House / All OK, PPS Sending ou SRS dont la date est passée, info Dispatch (envoyée / approuvée)
+        const RISK_COMMITS = PREP_COMMITS.filter(c => !c.text);
+        const riskOf = x => {
+            const late = [], soon = [];
+            if (x.dsp && /^reject/i.test(x.dsp.ap)) late.push("PPS rejetée (Dispatch)");
+            RISK_COMMITS.forEach(c => {
+                if (c.key === "PPS_Sending" && x.dsp && x.dsp.sent) return;
+                if (c.key === "PPS_Approval" && x.dsp && x.dsp.ap) return;
+                const raw = String(x.r[c.key] == null ? "" : x.r[c.key]).trim();
+                if (!raw || /^(in\s*house|all\s*ok)/i.test(raw)) return;
+                const d = parseD(raw); if (!d) return;
+                const n = dayDiff(d);
+                if (c.done && n < 0) return;                          // PPS envoyée / SRS lancé
+                if (n < 0) late.push(`${c.label} en retard de ${-n} j`);
+                else if (n <= 7) soon.push(`${c.label} ${n === 0 ? "aujourd'hui" : "dans " + n + " j"}`);
+            });
+            if (late.length) return { k: "late", label: "À risque", why: late };
+            if (soon.length) return { k: "soon", label: "À surveiller", why: soon };
+            return { k: "ok", label: "En bonne voie", why: [] };
+        };
+        const riskCell = x => {
+            const rk = x.risk;
+            const ic = rk.k === "late" ? RISK_IC.late : rk.k === "soon" ? RISK_IC.soon : RISK_IC.ok;
+            return `<span class="os-risk ${rk.k}" title="${esc(rk.why.join(" · ") || "Aucun commitment en retard ni proche")}">${ic}${rk.label}</span>${rk.why.length ? `<span class="os-risk-why">${esc(rk.why.slice(0, 2).join(" · "))}${rk.why.length > 2 ? " …" : ""}</span>` : ""}`;
+        };
+
         const prepRows = details.map(r => {
             if (isDoneText(r.PSD) && !isAllOk(r.PSD)) return null;
             const psd = parseD(r.PSD);
             const psdN = psd ? dayDiff(psd) : null;
             if (psdN != null && psdN < 0) return null;
-            return { r, psd, psdN };
+            const x = { r, psd, psdN, dsp: dspFor(r) };
+            x.risk = riskOf(x);
+            return x;
         }).filter(Boolean).sort((a, b) => {
             // PSD la plus proche d'abord, puis « All OK », puis styles sans date
             const rank = x => x.psdN != null ? x.psdN : isAllOk(x.r.PSD) ? 9000 : 9999;
@@ -552,19 +698,22 @@
         const prepHTML = prepShown.length ? `
             <div class="os-tw os-scroll os-prep"><table class="os-t os-pc">
                 <thead>
-                    <tr class="fam"><th class="stk" rowspan="2">Style</th><th rowspan="2">PSD</th>${FAMS.map(f => `<th colspan="${f.n}" class="c"><span>${esc(f.name)}</span></th>`).join("")}</tr>
+                    <tr class="fam"><th class="stk" rowspan="2">Style</th><th rowspan="2">PSD</th><th rowspan="2">Risque</th>${FAMS.map(f => `<th colspan="${f.n}" class="c"><span>${esc(f.name)}</span></th>`).join("")}</tr>
                     <tr>${PREP_COMMITS.map(c => `<th class="${c.text ? "" : "c"}" title="Colonne ${c.xl} de l'Excel commitment">${c.label}</th>`).join("")}</tr>
                 </thead>
                 <tbody>${prepShown.map(x => {
                     const st = x.r["Cust Style Ref"] || x.r.Style || "—";
-                    return `<tr data-os="row" data-row="${x.r._rowIndex}">
+                    return `<tr data-os="row" data-row="${x.r._rowIndex}" class="os-rk-${x.risk.k}">
                         <td class="stk"><b style="font-weight:500">${esc(st)}</b><span class="sub">${esc([x.r.CTLStyleRef, x.r.Client || x.r.Coll].filter(Boolean).join(" · "))}</span></td>
                         <td>${psdCell(x)}</td>
+                        <td>${riskCell(x)}</td>
                         ${PREP_COMMITS.map(c => c.text
                             ? `<td class="os-cmt" title="${esc(x.r[c.key] || "")}">${esc(x.r[c.key] || "") || `<span class="pc na">—</span>`}</td>`
-                            : `<td class="c">${lc(x.r[c.key], c.done)}</td>`).join("")}</tr>`;
+                            : `<td class="c">${c.key === "PPS_Sending" ? ppsSendCell(x, lc(x.r[c.key], c.done))
+                                : c.key === "PPS_Approval" ? ppsApCell(x, lc(x.r[c.key], c.done))
+                                : lc(x.r[c.key], c.done)}</td>`).join("")}</tr>`;
                 }).join("")}</tbody></table></div>
-            <div class="os-help"><span><span class="pc ok">✓</span>In House / All OK / PPS envoyé / SRS lancé</span><span><span class="pc late">date</span>Dépassé</span><span><span class="pc soon">date</span>≤ 7 j</span><span><span class="pc">date</span>Plus tard</span><span>Survoler une date pour le détail</span></div>`
+            <div class="os-help"><span><span class="pc ok">✓</span>In House / All OK / PPS envoyé / SRS lancé</span><span><span class="pc late">date</span>Dépassé</span><span><span class="pc soon">date</span>≤ 7 j</span><span><span class="pc">date</span>Plus tard</span><span>${TRUCK} lu depuis Dispatch</span><span><span class="os-j j7">J-5</span>PSD ≤ 7 j</span><span><span class="os-j j14">J-12</span>≤ 14 j</span><span>Survoler une date pour le détail</span></div>`
             : `<div class="os-empty">${q ? "Aucun style ne correspond à la recherche." : "Tous les styles ont déjà eu leur PSD."}</div>`;
 
         // ── Suivi PSS : PSD passée → réception, envoi, puis approval du PSS ──
@@ -785,11 +934,16 @@
                 const b = document.getElementById("os-psd-import");
                 if (b && !b._tip && typeof window.orcIconTip === "function") { window.orcIconTip(b); b._tip = 1; }
             }, 0);
-            sc.innerHTML = topHTML + `
+            sc.innerHTML = topHTML + psdReminderHTML() + `
             <div class="os-box" style="margin-bottom:12px">
                 <div class="os-prep-h">
                     <div style="min-width:0"><div class="os-bt">PSD Commitment</div>
-                <div class="os-bs">${prepShown.length}${q ? ` sur ${prepRows.length}` : ""} style${prepShown.length > 1 ? "s" : ""} sans PSD passée · commitments dans l'ordre de l'Excel (PPS Approval → Comments → Leadtime Prod.) · trié par PSD la plus proche</div></div>
+                <div class="os-bs">${prepShown.length}${q ? ` sur ${prepRows.length}` : ""} style${prepShown.length > 1 ? "s" : ""} sans PSD passée · commitments dans l'ordre de l'Excel (PPS Approval → Comments → Leadtime Prod.) · trié par PSD la plus proche</div>
+                <div class="os-rk-sum">${["late", "soon", "ok"].map(k => {
+                    const n = prepShown.filter(x => x.risk.k === k).length;
+                    const lab = { late: "à risque", soon: "à surveiller", ok: "en bonne voie" }[k];
+                    return `<span class="os-rk-chip ${k}"><i></i>${n} ${lab}</span>`;
+                }).join("")}</div></div>
                     <button type="button" id="os-psd-import" class="os-psd-btn" aria-label="Importer PSD" data-tip="Importer PSD" onclick="window.orcPsdImport && window.orcPsdImport()">
                         <svg viewBox="0 0 26 26" aria-hidden="true"><rect x="3" y="5" width="16" height="16" rx="2.5" fill="#fff"/><path d="M3 10h16" stroke="#1A73E8" stroke-width="1.5"/>
                         <path d="M7.5 3.5v3M14.5 3.5v3" stroke="#fff" stroke-width="1.8" stroke-linecap="round"/>
