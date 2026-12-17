@@ -11,6 +11,9 @@
 //       • APPROVAL du client recopié dans la colonne Approval de la ligne liée (même AWB + même style)
 //       • Ligne ajoutée dans Dispatch (import Excel ou à la main) : l'AWB et la date remplissent
 //         la ligne Sample / Pre Shipment correspondante si son AWB est encore vide.
+//  3. Sets (même nom, numéros CTL différents, ex. ORB14261T / ORB14261P) :
+//     colonne CTL dans Dispatch, remplie par l'app (« ORB14261T, ORB14261P » si même colis).
+//     Les liens se font par numéro CTL ; le nom (REF CO) ne sert que si le CTL manque.
 //  Les écritures faites ici ne relancent pas la synchronisation (pas de boucle).
 // ══════════════════════════════════════════════════════════════
 (function () {
@@ -66,8 +69,32 @@
             theme: find(K, /^theme$/i), ref: find(K, /^ref\s*co$/i), pcs: find(K, /^nr\.?\s*of\s*pcs/i), size: find(K, /^size$/i),
             awb: find(K, /tracking|awb/i), sentFor: find(K, /^item\s*sent\s*for$/i), item: find(K, /^item$/i),
             ap: K.find(x => /approv/i.test(x) && !/date|file|pdf|attach|comment/i.test(x)) || null,
-            apDate: K.find(x => /approv/i.test(x) && /date/i.test(x)) || null
+            apDate: K.find(x => /approv/i.test(x) && /date/i.test(x)) || null,
+            ctl: find(K, /^ctl$/i)
         };
+    }
+    const ctlList = v => String(v == null ? "" : v).split(/[,;\s]+/).map(compact).filter(Boolean);
+
+    // Colonne CTL : ajoutée au menu Dispatch (affichage) et créée dans la feuille au besoin
+    function ensureCtlCol(dk) {
+        const cfg = cfgAll()[dk];
+        if (cfg && Array.isArray(cfg.cols) && !cfg.cols.some(c => /^ctl$/i.test(c.key))) {
+            const i = cfg.cols.findIndex(c => /^ref\s*co$/i.test(c.key));
+            cfg.cols.splice(i >= 0 ? i + 1 : cfg.cols.length, 0, { key: "CTL", label: "CTL", type: "text" });
+        }
+    }
+    let _hdrDone = false;
+    async function ensureCtlHeader(dk) {
+        if (_hdrDone) return true;
+        const rs = rowsOf(dk);
+        if (rs.some(r => Object.prototype.hasOwnProperty.call(r, "CTL"))) { _hdrDone = true; return true; }
+        const first = rs.find(r => r._rowIndex >= 2);
+        if (!first) return false;
+        try {
+            await raw("CREATE_OR_UPDATE_FIELD", { colKey: "CTL", rowIndex: first._rowIndex, value: "" }, dk);
+            rs.forEach(r => { if (!("CTL" in r)) r.CTL = ""; });
+            _hdrDone = true; return true;
+        } catch (e) { console.warn("[Dispatch sync] colonne CTL", e); return false; }
     }
 
     function dayOf(v) {
@@ -128,15 +155,20 @@
         put(D.awb, String(r[c.awb] || "").trim());
         put(D.sentFor, /test/i.test(item) ? "FOR TESTING" : "FOR APPROVAL");
         put(D.item, item);
+        o.CTL = String(r[c.style] || "").trim();
         return o;
     }
     // Ligne Dispatch liée : même AWB (chiffres) + REF CO qui commence par le style (+ même ITEM pour PSS)
-    function findDispatch(dk, D, awbDigits, name, kind) {
+    function findDispatch(dk, D, awbDigits, name, kind, ctl) {
         if (!awbDigits) return null;
-        const n = compact(name);
+        const n = compact(name), c = compact(ctl);
         return rowsOf(dk).find(x => {
             if (!digits(x[D.awb]).split(",").some(a => a && awbDigits.split(",").includes(a))) return false;
-            if (n && !compact(x[D.ref]).startsWith(n)) return false;
+            const list = ctlList(x.CTL);
+            if (c && list.length && !list.includes(c)) {
+                // même colis, autre pièce du même set : on rattache (la CTL sera complétée)
+                if (!(n && compact(x[D.ref]).startsWith(n))) return false;
+            } else if (n && !compact(x[D.ref]).startsWith(n)) return false;
             if (kind === "preship" && D.item && !/PSS/i.test(String(x[D.item] || ""))) return false;
             return true;
         }) || null;
@@ -151,13 +183,19 @@
         if (!awb) return;                                                   // déclencheur : AWB rempli
         if (prev && prev.awb === awb && prev.date === date) return;         // rien de changé pour Dispatch
         const name = String(r[c.name] || r[c.style] || "").trim();
-        const target = findDispatch(dk, D, digits(prev && prev.awb) || digits(awb), name, kind) ||
-                       findDispatch(dk, D, digits(awb), name, kind);
+        const ctl = String(r[c.style] || "").trim();
+        ensureCtlCol(dk);
+        const hasHdr = await ensureCtlHeader(dk);
+        const target = findDispatch(dk, D, digits(prev && prev.awb) || digits(awb), name, kind, ctl) ||
+                       findDispatch(dk, D, digits(awb), name, kind, ctl);
         const data = dispatchData(kind, r, c, D);
+        if (!hasHdr) delete data.CTL;
         try {
             if (target) {
                 const upd = {};
                 [D.awb, D.date].forEach(col => { if (col && String(target[col] || "") !== String(data[col] || "")) upd[col] = data[col]; });
+                if (hasHdr && ctl && !ctlList(target.CTL).includes(compact(ctl)))
+                    upd.CTL = [String(target.CTL || "").trim(), ctl].filter(Boolean).join(", ");
                 if (!Object.keys(upd).length) return;
                 await raw("UPDATE", { data: upd, rowIndex: target._rowIndex }, dk);
                 Object.assign(target, upd);
@@ -179,13 +217,15 @@
         const out = [];
         const a = digits(d[D.awb]); if (!a) return out;
         const ref = compact(d[D.ref]);
+        const list = ctlList(d.CTL);
         SRC.forEach(k => {
             const c = srcCols(k); if (!c.awb) return;
             rowsOf(k).forEach(r => {
                 const ra = digits(r[c.awb]);
                 if (!ra || !ra.split(",").some(x => a.split(",").includes(x))) return;
-                const n = compact(r[c.name] || r[c.style]);
-                if (n && ref && !ref.startsWith(n)) return;
+                const st = compact(r[c.style]);
+                if (list.length && st) { if (!list.includes(st) && !list.includes(st.replace(/[TP]$/, "S"))) return; }
+                else { const n = compact(r[c.name] || r[c.style]); if (n && ref && !ref.startsWith(n)) return; }
                 out.push({ k, r, c });
             });
         });
@@ -212,8 +252,9 @@
         const c = srcCols(kind); if (!c.awb) return;
         let cand = rowsOf(kind).filter(r => {
             if (String(r[c.awb] || "").trim()) return false;
-            const n = compact(r[c.name] || r[c.style]);
-            if (!n || !ref.startsWith(n)) return false;
+            const lst = ctlList(d.CTL);
+            if (lst.length && compact(r[c.style])) { if (!lst.includes(compact(r[c.style]))) return false; }
+            else { const n = compact(r[c.name] || r[c.style]); if (!n || !ref.startsWith(n)) return false; }
             if (kind === "sample" && c.type && item && compact(r[c.type]) !== item) return false;
             return true;
         });
@@ -230,6 +271,41 @@
             } catch (e) { console.warn("[Dispatch sync] fill", e); }
         }
         toast(`AWB recopié dans ${kind === "sample" ? "Sample" : "Pre Shipment"} : ${d[D.ref]} (${cand.length})`, "success");
+    }
+
+    // ── Colonne CTL des lignes Dispatch déjà là (import Excel, historique) ──
+    //  Même AWB qu'une ligne Sample / Pre Shipment du même style → on écrit son numéro CTL.
+    let _recDone = null;
+    async function reconcileCtl() {
+        const dk = dispatchKey(); if (!dk) return;
+        const rs = rowsOf(dk);
+        if (_recDone === rs) return; _recDone = rs;
+        ensureCtlCol(dk);
+        const D = dspCols(dk); if (!D.awb || !D.ref) return;
+        const todo = [];
+        rs.forEach(d => {
+            if (ctlList(d.CTL).length) return;
+            const a = digits(d[D.awb]); if (!a) return;
+            const ref = compact(d[D.ref]), found = new Set();
+            SRC.forEach(k => {
+                const c = srcCols(k); if (!c.awb || !c.style) return;
+                rowsOf(k).forEach(r => {
+                    const ra = digits(r[c.awb]);
+                    if (!ra || !ra.split(",").some(x => a.split(",").includes(x))) return;
+                    const n = compact(r[c.name]);
+                    if (n && !ref.startsWith(n)) return;
+                    const st = String(r[c.style] || "").trim(); if (st) found.add(st);
+                });
+            });
+            if (found.size) todo.push({ d, v: [...found].join(", ") });
+        });
+        if (!todo.length) return;
+        if (!(await ensureCtlHeader(dk))) return;
+        for (const t of todo.slice(0, 40)) {                   // par lots, sans message
+            try { await raw("UPDATE", { data: { CTL: t.v }, rowIndex: t.d._rowIndex }, dk); t.d.CTL = t.v; }
+            catch (e) { console.warn("[Dispatch sync] CTL", e); break; }
+        }
+        if (st().activeSheet === dk && typeof window.applyFilters === "function") window.applyFilters();
     }
 
     // ── Branchement sur les enregistrements de l'app ─────────
@@ -278,7 +354,10 @@
     }
     function init() {
         hook();
-        setInterval(() => { if (!window.__orcDspSyncHooked) hook(); try { if (st()._loadedOnce) snapAll(); } catch (_) {} }, 1500);
+        setInterval(() => {
+            if (!window.__orcDspSyncHooked) hook();
+            try { if (st()._loadedOnce) { snapAll(); const dk = dispatchKey(); if (dk) ensureCtlCol(dk); reconcileCtl(); } } catch (_) {}
+        }, 1500);
     }
     if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init); else init();
 })();
