@@ -1,0 +1,53 @@
+/* ═══ ORCHESTRA — fond de l'app (halos de couleur, comme l'accueil et la connexion) ═══
+   Règle : les halos restent dans les coins, derrière l'en-tête et le menu.
+   Les tableaux, filtres et fenêtres gardent leur fond uni : la lecture des données ne change pas. */
+
+/* Mode clair (par défaut)
+   Sélecteurs « html:root body » : plus forts que ceux de google-theme.js (« html body »). */
+html:root, html:root body {
+    background-color: #f6f8fc !important;
+}
+html:root body .header, html:root body aside.sidebar {
+    background: transparent !important;
+}
+html:root body {
+    background-image:
+        radial-gradient(720px 420px at 0% 0%, rgba(66, 133, 244, .19), transparent 65%),
+        radial-gradient(620px 380px at 100% 0%, rgba(147, 52, 230, .13), transparent 65%),
+        radial-gradient(620px 420px at 0% 100%, rgba(52, 168, 83, .11), transparent 65%),
+        radial-gradient(620px 420px at 100% 100%, rgba(234, 67, 53, .09), transparent 65%) !important;
+    background-attachment: fixed !important;
+    background-repeat: no-repeat !important;
+}
+
+/* Mode sombre (en construction : activé seulement depuis Paramètres) */
+html[data-theme="dark"] {
+    color-scheme: dark;
+    --bg-primary: #1c1d21;
+    --bg-secondary: #232429;
+    --bg-card: #232429;
+    --bg-card-hover: #2a2b31;
+    --glass-border: rgba(255, 255, 255, .10);
+    --text-primary: #e3e3e3;
+    --text-secondary: #c4c7c5;
+    --text-muted: #9aa0a6;
+    --accent: #8ab4f8;
+    --accent-dim: rgba(138, 180, 248, .14);
+}
+html[data-theme="dark"] {
+    --gt-bg: #1c1d21; --gt-surface: #232429; --gt-surface-2: #2a2b31; --gt-surface-3: #34363c;
+    --gt-on: #e3e3e3; --gt-on-var: #c4c7c5; --gt-muted: #9aa0a6;
+    --gt-outline: #8e918f; --gt-outline-v: #3c4043;
+    --gt-primary: #8ab4f8; --gt-primary-c: #004a77; --gt-on-primary-c: #c2e7ff;
+}
+html:root[data-theme="dark"], html:root[data-theme="dark"] body {
+    background-color: #1c1d21 !important;
+}
+html:root[data-theme="dark"] body {
+    color: #e3e3e3;
+    background-image:
+        radial-gradient(720px 420px at 0% 0%, rgba(66, 133, 244, .22), transparent 65%),
+        radial-gradient(620px 380px at 100% 0%, rgba(147, 52, 230, .16), transparent 65%),
+        radial-gradient(620px 420px at 0% 100%, rgba(52, 168, 83, .12), transparent 65%),
+        radial-gradient(620px 420px at 100% 100%, rgba(234, 67, 53, .12), transparent 65%) !important;
+}
