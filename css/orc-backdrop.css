@@ -41,13 +41,20 @@ html[data-theme="dark"] {
     --gt-primary: #8ab4f8; --gt-primary-c: #004a77; --gt-on-primary-c: #c2e7ff;
 }
 html:root[data-theme="dark"], html:root[data-theme="dark"] body {
-    background-color: #1c1d21 !important;
+    background-color: #18191d !important;
 }
 html:root[data-theme="dark"] body {
     color: #e3e3e3;
+    /* Cercles fins (comme l'accueil) + grands dégradés de couleur. Fond fixe : ne bouge pas au défilement. */
     background-image:
-        radial-gradient(720px 420px at 0% 0%, rgba(66, 133, 244, .22), transparent 65%),
-        radial-gradient(620px 380px at 100% 0%, rgba(147, 52, 230, .16), transparent 65%),
-        radial-gradient(620px 420px at 0% 100%, rgba(52, 168, 83, .12), transparent 65%),
-        radial-gradient(620px 420px at 100% 100%, rgba(234, 67, 53, .12), transparent 65%) !important;
+        radial-gradient(circle at 88% 12%, transparent 0 179px, rgba(255,255,255,.07) 180px 181px, transparent 182px),
+        radial-gradient(circle at 88% 12%, transparent 0 289px, rgba(255,255,255,.05) 290px 291px, transparent 292px),
+        radial-gradient(circle at 88% 12%, transparent 0 419px, rgba(255,255,255,.035) 420px 421px, transparent 422px),
+        radial-gradient(circle at 6% 96%, transparent 0 219px, rgba(255,255,255,.06) 220px 221px, transparent 222px),
+        radial-gradient(circle at 6% 96%, transparent 0 359px, rgba(255,255,255,.04) 360px 361px, transparent 362px),
+        radial-gradient(900px 600px at 0% 0%, rgba(66, 133, 244, .34), transparent 62%),
+        radial-gradient(760px 520px at 100% 0%, rgba(147, 52, 230, .30), transparent 62%),
+        radial-gradient(700px 520px at 0% 100%, rgba(26, 188, 156, .20), transparent 62%),
+        radial-gradient(760px 560px at 100% 100%, rgba(234, 67, 53, .24), transparent 62%),
+        radial-gradient(600px 420px at 55% 110%, rgba(251, 188, 5, .10), transparent 65%) !important;
 }
