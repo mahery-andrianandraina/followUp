@@ -23,7 +23,7 @@
     // La description (Cust Style Ref) ne sert que si le CTL est vide.
     const ctlOf = d => (d && (d.CTLStyleRef || d["CTL Style Ref"] || d["CTL Style"])) || "";
     const pk = d => compact(ctlOf(d)) || compact(d && d["Cust Style Ref"]);
-    const label = d => String(d["Cust Style Ref"] || "") + (ctlOf(d) ? " · " + ctlOf(d) : "");
+    const styleLabel = d => String(d["Cust Style Ref"] || "") + (ctlOf(d) ? " · " + ctlOf(d) : "");
     // Set : numéro en S dans le fichier (ex. ORB14261S) → 2 pièces T (haut) et P (bas), mêmes données (tissu compris)
     const SET_RX = /^(.*\d)\s*S$/i;
     const ctlKey = d => ["CTLStyleRef", "CTL Style Ref", "CTL Style"].find(k => d && String(d[k] || "").trim()) || "CTLStyleRef";
@@ -203,7 +203,7 @@
 
             const label = r => [r.data.CTLStyleRef, r.data.Theme].filter(Boolean).join(" · ");
             const drawChips = () => {
-                chips.innerHTML = [...picked.values()].map(r => `<span class="si-chip">${esc(label(r.data))}<button type="button" aria-label="Retirer" data-k="${esc(pk(r.data))}">×</button></span>`).join("");
+                chips.innerHTML = [...picked.values()].map(r => `<span class="si-chip">${esc(styleLabel(r.data))}<button type="button" aria-label="Retirer" data-k="${esc(pk(r.data))}">×</button></span>`).join("");
                 chips.querySelectorAll("button").forEach(b => b.onclick = () => { picked.delete(b.dataset.k); drawChips(); drawSugg(); });
                 $('[data-a="next"]').textContent = picked.size ? `Continuer (${picked.size})` : "Continuer";
             };
@@ -275,7 +275,7 @@
             if (!st) { errors.push({ line, why: "Cust Style Ref vide" }); return; }
             if (!cl) { errors.push({ line, why: `Client vide pour ${st}` }); return; }
             const k = keyOf(pk(data), cl);
-            if (seen.has(k)) errors.push({ line: seen.get(k), why: `${label(data)} (${cl}) est en double dans le fichier : la ligne ${line} est gardée` });
+            if (seen.has(k)) errors.push({ line: seen.get(k), why: `${styleLabel(data)} (${cl}) est en double dans le fichier : la ligne ${line} est gardée` });
             seen.set(k, line);
             // Ancienne ligne du set en S dans Details : la pièce T la reprend (son numéro devient …T)
             const oldSet = setOf && /T$/i.test(ctlOf(data)) ? existing.get(keyOf(compact(setOf), cl)) : null;
