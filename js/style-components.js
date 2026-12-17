@@ -1060,117 +1060,86 @@
         const todayFR = new Date().toLocaleDateString("fr-FR", { day: "2-digit", month: "long", year: "numeric" });
         const nTodo = list.reduce((s, x) => s + x.todo.length, 0), nDone = list.reduce((s, x) => s + x.done.length, 0);
 
-        // 1. Vue d'ensemble
-        const overview = `
-        <h2 class="h2">Vue d'ensemble</h2>
-        <table class="ov">
-            <thead><tr><th>Style</th><th>PSD</th><th>Sample</th><th>Pre Shipment</th><th>Dernier Dispatch</th><th class="c">À suivre</th></tr></thead>
-            <tbody>${list.map(x => `<tr>
-                <td><b>${E(x.cust || x.ctl)}</b><span class="sb">${E(x.ctl)}</span></td>
-                <td>${psdTxt(x)}</td><td>${pill(x.sum.sample)}</td><td>${pill(x.sum.pss)}</td><td>${pill(x.sum.dispatch)}</td>
-                <td class="c">${x.todo.length ? `<b class="todo">${x.todo.length}</b>` : `<span class="okk">✓</span>`}</td></tr>`).join("")}</tbody>
-        </table>`;
-
-        // 2. Fiches style
-        const cards = list.map(x => {
+        // ── Un seul tableau : une ligne par style ──
+        //  Commitments : seulement ceux en retard (rouge) ou dans les 7 jours (orange) ; sinon « ✓ À jour »
+        const commitList = d => {
+            const late = [], soon = []; let any = false;
+            COMMITS.forEach(c => {
+                const t = String(d[c[1]] || "").trim(); if (!t || /invalid/i.test(t)) return;
+                any = true;
+                if (/^(in\s*house|all\s*ok)/i.test(t)) return;
+                const dt = parseD(t); if (!dt) return;
+                const n = Math.round((dt - t0) / 86400000);
+                if (c[2] && n < 0) return;                       // PPS envoyé / SRS lancé
+                if (n < 0) late.push(`${c[0]} ${fmt(dt)} <small>(-${-n} j)</small>`);
+                else if (n <= 7) soon.push(`${c[0]} ${fmt(dt)}`);
+            });
+            if (!any) return `<span class="na">—</span>`;
+            if (!late.length && !soon.length) return `<span class="g">✓ À jour</span>`;
+            return late.map(x => `<div class="r">${x}</div>`).join("") + soon.map(x => `<div class="s">${x}</div>`).join("");
+        };
+        const suivi = x => [["Sample", x.sum.sample], ["PSS", x.sum.pss], ["Dispatch", x.sum.dispatch]].map(([l, v]) =>
+            `<div class="sv"><span class="lb">${l}</span>${v ? `<span class="pl" style="background:${tone[v.cls][0]};color:${tone[v.cls][1]}">${E(String(v.label).replace(/^[✓✕] /, ""))}</span>${v.sub ? ` <small>${E(v.sub)}</small>` : ""}` : `<span class="na">—</span>`}</div>`).join("");
+        const todoCell = x => x.todo.length ? x.todo.map(r => `<div class="cp">${badge(r.Status)} <b>${E(r.Composant || "—")}</b>${r._virtual ? `<span class="src">Ordering</span>` : ""}${parseD(r["Due Date"]) ? ` <small>· ${fmt(parseD(r["Due Date"]))}</small>` : ""}</div>`).join("") : `<span class="g">✓ Rien à suivre</span>`;
+        const rowsHTML = list.map(x => {
             const d = x.det || {};
             const img = d._imageUrl;
-            const price = d["Approved Price $"] ? "$" + d["Approved Price $"] : "";
-            const qty = d["Conf Total"] ? d["Conf Total"] + " u." : "";
-            const vsl = parseD(d["Initial Vsl Date"]);
-            const cmd = [price && `Prix appr. <b>${E(price)}</b>`, qty && `Conf Total <b>${E(qty)}</b>`, vsl && `Initial VSL <b>${fmt(vsl)}</b>`].filter(Boolean).join("<i>·</i>");
-            const comments = String(d.PSD_Comments || "").trim();
-            const src = r => r._virtual ? `<span class="src">Ordering</span>` : "";
-            const todoRows = x.todo.map(r => `<tr>
-                <td><b>${E(r.Composant || "—")}</b>${src(r)}</td><td>${badge(r.Status)}</td>
-                <td>${E(commit(r["Due Date"]))}</td>
-                <td class="dt">${E(String(r.Details || "").replace(/\n/g, " · ")) || `<span class="na">—</span>`}</td></tr>`).join("");
-            return `
-            <section class="card no-break">
-                <div class="ch">
-                    <div class="ph">${img ? `<img src="${E(img)}" alt="">` : `<span>Pas de photo</span>`}</div>
-                    <div class="cht">
-                        <div class="cn">${E(x.cust || x.ctl)}</div>
-                        <div class="cs">CTL ${E(x.ctl || "—")}${d.Theme ? " · " + E(d.Theme) : ""}</div>
-                        ${cmd ? `<div class="cmd">${cmd}</div>` : ""}
-                    </div>
-                    <div class="cpsd"><span>PSD</span>${psdTxt(x)}</div>
-                </div>
-                <div class="blk"><div class="bt">Commitments</div>
-                    <div class="grid g7">${COMMITS.map(c => `<div><span class="lb">${c[0]}</span>${commitCell(d[c[1]], c[2])}</div>`).join("")}</div>
-                    ${comments ? `<div class="cmt"><b>Comments</b> ${E(comments)}</div>` : ""}
-                </div>
-                <div class="blk"><div class="bt">Suivi des envois</div>
-                    <div class="grid g3">
-                        <div><span class="lb">Sample</span>${pill(x.sum.sample)}</div>
-                        <div><span class="lb">Pre Shipment</span>${pill(x.sum.pss)}</div>
-                        <div><span class="lb">Dernier Dispatch</span>${pill(x.sum.dispatch)}</div>
-                    </div>
-                </div>
-                ${x.todo.length ? `
-                <div class="sec">À suivre <span>${x.todo.length}</span></div>
-                <table class="ct"><thead><tr><th style="width:28%">Composant</th><th style="width:16%">Statut</th><th style="width:12%">Due Date</th><th>Détails</th></tr></thead>
-                <tbody>${todoRows}</tbody></table>` : `<div class="alldone">✓ Tous les composants sont In House</div>`}
-                ${x.done.length ? `<div class="recv"><b>Reçus (In House) · ${x.done.length}</b> ${x.done.map(r => E(r.Composant || "—")).join(" · ")}</div>` : ""}
-            </section>`;
+            const price = d["Approved Price $"] ? "$" + d["Approved Price $"] : "", qty = d["Conf Total"] ? d["Conf Total"] + " u." : "";
+            return `<tr class="no-break">
+                <td class="phc"><div class="ph">${img ? `<img src="${E(img)}" alt="">` : ""}</div></td>
+                <td><b class="nm">${E(x.cust || x.ctl)}</b><small>${E(x.ctl || "")}${d.Theme ? " · " + E(d.Theme) : ""}</small>${price || qty ? `<small>${[price, qty].filter(Boolean).map(E).join(" · ")}</small>` : ""}</td>
+                <td class="nw">${psdTxt(x)}</td>
+                <td>${commitList(d)}${String(d.PSD_Comments || "").trim() ? `<small class="cm2">${E(d.PSD_Comments)}</small>` : ""}</td>
+                <td>${suivi(x)}</td>
+                <td>${todoCell(x)}</td>
+                <td class="c">${x.done.length ? `<b class="g">${x.done.length}</b>` : `<span class="na">0</span>`}</td>
+            </tr>`;
         }).join("");
 
         return `<!DOCTYPE html>
 <html lang="fr"><head><meta charset="UTF-8"/><title>Order Status Report — Style Components</title>
 <style>
   * { box-sizing: border-box; margin: 0; padding: 0; }
-  body { font-family: -apple-system, "Segoe UI", Roboto, Arial, sans-serif; color: #1f1f1f; font-size: 11px; line-height: 1.45; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-  @media print { @page { size: A4; margin: 10mm 9mm; } .no-break { page-break-inside: avoid; } .pb { page-break-before: always; } }
-  .hd { display: flex; align-items: flex-end; justify-content: space-between; padding: 0 0 10px; border-bottom: 2px solid #1f1f1f; margin: 0 0 14px; }
-  .hd h1 { font-size: 18px; font-weight: 700; } .hd p { color: #5f6368; font-size: 11px; margin-top: 2px; }
-  .kpi { display: flex; gap: 16px; text-align: right; } .kpi b { display: block; font-size: 16px; } .kpi span { color: #5f6368; font-size: 10px; }
-  .h2 { font-size: 13px; font-weight: 700; margin: 0 0 6px; }
+  body { font-family: -apple-system, "Segoe UI", Roboto, Arial, sans-serif; color: #1f1f1f; font-size: 10.5px; line-height: 1.4; -webkit-print-color-adjust: exact; print-color-adjust: exact; padding: 0 2px; }
+  @media print { @page { size: A4 landscape; margin: 8mm; } tr.no-break { page-break-inside: avoid; } thead { display: table-header-group; } }
+  .hd { display: flex; align-items: flex-end; justify-content: space-between; padding: 0 0 8px; border-bottom: 2px solid #1f1f1f; margin: 0 0 10px; }
+  .hd h1 { font-size: 16px; font-weight: 700; } .hd p { color: #5f6368; font-size: 10.5px; margin-top: 2px; }
+  .kpi { display: flex; gap: 16px; text-align: right; } .kpi b { display: block; font-size: 15px; } .kpi span { color: #5f6368; font-size: 9.5px; }
   table { width: 100%; border-collapse: collapse; }
-  th { text-align: left; font-size: 9px; text-transform: uppercase; letter-spacing: .05em; color: #5f6368; font-weight: 600; padding: 5px 7px; border-bottom: 1.5px solid #dadce0; }
-  td { padding: 6px 7px; border-bottom: 1px solid #eceff1; vertical-align: top; }
-  .c { text-align: center; }
-  .ov { margin-bottom: 18px; } .ov td b { font-weight: 600; }
-  .sb { display: block; color: #5f6368; font-size: 9.5px; }
+  th { background: #f1f3f4; text-align: left; font-size: 9px; text-transform: uppercase; letter-spacing: .04em; color: #3c4043; font-weight: 700; padding: 6px 7px; border: 1px solid #dadce0; }
+  td { padding: 6px 7px; border: 1px solid #e3e3e3; vertical-align: top; }
+  tbody tr:nth-child(even) td { background: #fafbfc; }
+  .c { text-align: center; } .nw { white-space: nowrap; }
+  small { display: block; color: #5f6368; font-size: 9px; }
+  .sv small, .cp small { display: inline; }
+  .nm { font-size: 11.5px; }
+  .phc { width: 52px; } .ph { width: 44px; height: 44px; border-radius: 5px; overflow: hidden; background: #eceff1; }
+  .ph img { width: 100%; height: 100%; object-fit: cover; }
   .na { color: #b0b4b8; }
-  .pl, .st { display: inline-block; padding: 1px 7px; border-radius: 9px; font-size: 9.5px; font-weight: 600; white-space: nowrap; }
-  .j { display: inline-block; margin-left: 4px; padding: 0 5px; border-radius: 7px; font-size: 9px; font-weight: 600; background: #f1f3f4; color: #3c4043; }
+  .r { color: #c5221f; font-weight: 600; } .r small { display: inline; color: #c5221f; }
+  .s { color: #b06000; font-weight: 600; } .g { color: #0d652d; font-weight: 600; }
+  .cm2 { margin-top: 3px; font-style: italic; }
+  .pl, .st { display: inline-block; padding: 0 6px; border-radius: 8px; font-size: 9px; font-weight: 600; white-space: nowrap; }
+  .sv { margin: 0 0 2px; white-space: nowrap; } .sv .lb { display: inline-block; width: 46px; color: #80868b; font-size: 9px; font-weight: 600; }
+  .cp { margin: 0 0 3px; } .cp b { font-weight: 600; }
+  .j { display: inline-block; margin-left: 3px; padding: 0 5px; border-radius: 7px; font-size: 9px; font-weight: 600; background: #f1f3f4; color: #3c4043; }
   .j.j7 { background: #fce8e6; color: #a50e0e; } .j.j14 { background: #fff4e5; color: #8a3c00; }
-  .todo { display: inline-block; min-width: 18px; padding: 0 6px; border-radius: 9px; background: #fff4e5; color: #8a3c00; }
-  .okk { color: #0d652d; font-weight: 700; }
-  .card { border: 1px solid #dadce0; border-radius: 8px; margin: 0 0 12px; overflow: hidden; }
-  .ch { display: flex; align-items: center; gap: 10px; padding: 9px 12px; background: #f8f9fa; border-bottom: 1px solid #dadce0; }
-  .ph { width: 64px; height: 64px; flex-shrink: 0; border-radius: 6px; overflow: hidden; background: #eceff1; display: flex; align-items: center; justify-content: center; }
-  .ph img { width: 100%; height: 100%; object-fit: cover; } .ph span { font-size: 8px; color: #80868b; text-align: center; padding: 4px; }
-  .cmd { margin-top: 4px; font-size: 10px; color: #5f6368; } .cmd b { color: #1f1f1f; font-weight: 600; } .cmd i { font-style: normal; margin: 0 6px; color: #b0b4b8; }
-  .blk { border-bottom: 1px solid #eceff1; padding: 6px 12px 7px; }
-  .bt { font-size: 9px; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; color: #5f6368; margin-bottom: 4px; }
-  .grid { display: grid; gap: 0; } .g7 { grid-template-columns: repeat(7, 1fr); } .g3 { grid-template-columns: repeat(3, 1fr); }
-  .grid > div { padding: 2px 8px 2px 0; font-size: 10.5px; font-weight: 600; }
-  .grid .lb { display: block; font-size: 8.5px; color: #80868b; font-weight: 600; margin-bottom: 1px; }
-  .cm { font-weight: 600; } .cm.ok { color: #0d652d; } .cm.late { color: #c5221f; } .cm.soon { color: #b06000; }
-  .cmt { margin-top: 5px; font-size: 10px; color: #3c4043; } .cmt b { color: #5f6368; margin-right: 4px; }
-  .cht { flex: 1; } .cn { font-size: 13.5px; font-weight: 700; } .cs { font-size: 10px; color: #5f6368; }
-  .cpsd { text-align: right; font-size: 12px; font-weight: 700; } .cpsd span { display: block; font-size: 8.5px; color: #5f6368; text-transform: uppercase; letter-spacing: .05em; font-weight: 600; }
-  .steps { display: none; }
-  .steps > div { padding: 6px 9px; border-right: 1px solid #eceff1; font-size: 10.5px; font-weight: 600; } .steps > div:last-child { border-right: none; }
-  .steps .lb { display: block; font-size: 8.5px; text-transform: uppercase; letter-spacing: .05em; color: #5f6368; font-weight: 600; margin-bottom: 2px; }
-  .sec { font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; color: #8a3c00; padding: 7px 12px 2px; }
-  .sec span { display: inline-block; margin-left: 4px; padding: 0 6px; border-radius: 8px; background: #fff4e5; }
-  .ct th:first-child, .ct td:first-child { padding-left: 12px; } .ct td.dt { color: #3c4043; }
-  .ct tr:last-child td { border-bottom: none; }
-  .src { display: inline-block; margin-left: 5px; padding: 0 4px; border-radius: 4px; background: #e8f0fe; color: #0b57d0; font-size: 8px; font-weight: 700; text-transform: uppercase; vertical-align: 1px; }
-  .alldone { padding: 8px 12px; color: #0d652d; font-weight: 600; }
-  .recv { padding: 7px 12px; background: #f6fbf7; border-top: 1px solid #e6f4ea; color: #3c4043; font-size: 10px; }
-  .recv b { color: #0d652d; margin-right: 6px; }
-  .ft { margin-top: 14px; padding-top: 8px; border-top: 1px solid #dadce0; display: flex; justify-content: space-between; color: #80868b; font-size: 9.5px; }
+  .src { display: inline-block; margin-left: 4px; padding: 0 4px; border-radius: 4px; background: #e8f0fe; color: #0b57d0; font-size: 7.5px; font-weight: 700; text-transform: uppercase; vertical-align: 1px; }
+  .lg { display: flex; gap: 14px; flex-wrap: wrap; margin-top: 8px; color: #5f6368; font-size: 9.5px; }
+  .ft { margin-top: 10px; padding-top: 6px; border-top: 1px solid #dadce0; display: flex; justify-content: space-between; color: #80868b; font-size: 9px; }
 </style></head><body>
 <div class="hd">
-    <div><h1>Order Status Report — Style Components</h1><p>ORCHESTRA · ${todayFR} · styles triés par PSD la plus proche</p></div>
-    <div class="kpi"><div><b>${list.length}</b><span>styles</span></div><div><b style="color:#8a3c00">${nTodo}</b><span>à suivre</span></div><div><b style="color:#0d652d">${nDone}</b><span>reçus</span></div></div>
+    <div><h1>Order Status Report — Style Components</h1><p>ORCHESTRA · ${todayFR} · une ligne par style · triés par PSD la plus proche</p></div>
+    <div class="kpi"><div><b>${list.length}</b><span>styles</span></div><div><b style="color:#8a3c00">${nTodo}</b><span>composants à suivre</span></div><div><b style="color:#0d652d">${nDone}</b><span>reçus</span></div></div>
 </div>
-${overview}
-<h2 class="h2">Détail par style</h2>
-${cards}
+<table>
+    <thead><tr>
+        <th>Photo</th><th style="width:15%">Style</th><th>PSD</th><th style="width:17%">Commitments en retard / proches</th>
+        <th style="width:19%">Sample · PSS · Dispatch</th><th>Composants à suivre</th><th class="c">Reçus</th>
+    </tr></thead>
+    <tbody>${rowsHTML}</tbody>
+</table>
+<div class="lg"><span><b class="r">rouge</b> dépassé</span><span><b class="s">orange</b> dans 7 j ou moins</span><span><b class="g">✓</b> fait / à jour</span><span><span class="src">Ordering</span> composant commandé dans Ordering</span><span>Reçus = composants In House</span></div>
 <div class="ft"><span>ORCHESTRA — Order Follow Up</span><span>${todayFR}</span></div>
 </body></html>`;
     }
