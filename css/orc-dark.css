@@ -102,9 +102,9 @@ html:root[data-theme="dark"] body .ss-chip.on {
 }
 
 /* Champs de saisie (partout) */
-html:root[data-theme="dark"] body input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]):not(#stats-screen .os-box *, #stats-screen .os-psd-remind *, #aw-screen *),
-html:root[data-theme="dark"] body select:not(#stats-screen .os-box *, #stats-screen .os-psd-remind *, #aw-screen *),
-html:root[data-theme="dark"] body textarea:not(#stats-screen .os-box *, #stats-screen .os-psd-remind *, #aw-screen *) {
+html:root[data-theme="dark"] body input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]):not(#dashboard-screen *, #dbc-bar *, #dbc-list *, #stats-screen .os-box *, #stats-screen .os-psd-remind *, #aw-screen *),
+html:root[data-theme="dark"] body select:not(#dashboard-screen *, #dbc-bar *, #dbc-list *, #stats-screen .os-box *, #stats-screen .os-psd-remind *, #aw-screen *),
+html:root[data-theme="dark"] body textarea:not(#dashboard-screen *, #dbc-bar *, #dbc-list *, #stats-screen .os-box *, #stats-screen .os-psd-remind *, #aw-screen *) {
     background-color: var(--d-surface-2); color: var(--d-on); border-color: #4a4c52;
 }
 html:root[data-theme="dark"] body input::placeholder, html:root[data-theme="dark"] body textarea::placeholder { color: var(--d-muted); }
@@ -190,3 +190,32 @@ html:root[data-theme="dark"] body #aw-screen :is(img, video, canvas, picture) {
     filter: invert(1) hue-rotate(180deg) brightness(1.15);
 }
 html:root[data-theme="dark"] body #stats-screen .os-box { box-shadow: none !important; border-color: #d9d9d9 !important; }
+
+/* ═══ Étape 3 : Dashboard (bandeaux et cartes) ═══
+   1) À l'intérieur du Dashboard, on remet les couleurs du thème clair (pour que tout soit cohérent),
+   2) puis tout l'écran est converti en sombre d'un coup. Plus aucune couleur claire ne reste. */
+html:root[data-theme="dark"] body #dashboard-screen,
+html:root[data-theme="dark"] body #dbc-bar,
+html:root[data-theme="dark"] body #dbc-list {
+    --gt-bg: #f8fafd; --gt-surface: #ffffff; --gt-surface-2: #f0f4f9; --gt-surface-3: #e9eef6;
+    --gt-on: #1f1f1f; --gt-on-var: #444746; --gt-muted: #5f6368;
+    --gt-outline: #747775; --gt-outline-v: #e3e3e3;
+    --gt-primary: #0b57d0; --gt-primary-c: #d3e3fd; --gt-on-primary-c: #041e49;
+    --bg-primary: #f0f4f8; --bg-secondary: #e4ecf3; --bg-card: rgba(255,255,255,.9); --bg-card-hover: #fff;
+    --glass-border: rgba(99,120,150,.18); --accent: #0284c7;
+    --text-primary: #0f172a; --text-secondary: #334155; --text-muted: #94a3b8;
+    --g-grey-900: #202124; --g-grey-100: #F1F3F4;
+    color-scheme: light;
+    filter: invert(.88) hue-rotate(180deg);
+}
+html:root[data-theme="dark"] body #dashboard-screen :is(img, video, canvas, picture),
+html:root[data-theme="dark"] body #dashboard-screen [style*="background-image"],
+html:root[data-theme="dark"] body #dashboard-screen [style*="url("],
+html:root[data-theme="dark"] body #dbc-bar :is(img, video, canvas, picture),
+html:root[data-theme="dark"] body #dbc-bar [style*="background-image"],
+html:root[data-theme="dark"] body #dbc-bar [style*="url("],
+html:root[data-theme="dark"] body #dbc-list :is(img, video, canvas, picture),
+html:root[data-theme="dark"] body #dbc-list [style*="background-image"],
+html:root[data-theme="dark"] body #dbc-list [style*="url("] {
+    filter: invert(1) hue-rotate(180deg) brightness(1.12);
+}
