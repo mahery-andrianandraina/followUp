@@ -940,6 +940,11 @@
                         const ctlRef  = String(r["CTLStyleRef"] || r["CTL Style Ref"] || "").trim();
                         const normRef = normalizeRef(ctlRef);
                         let match = lookup[normRef];
+                        // Sets : pièce T ou P dans Details, numéro du set en S dans le fichier PSD → même PSD pour T et P
+                        if (!match) {
+                            const m = normRef.match(/^(.*\d)[tp]$/i);
+                            if (m) match = lookup[m[1] + "s"] || lookup[m[1] + "S"];
+                        }
                         // Fallback sans coloris (CALVAIRE-BF-VEM → calvaire-bf)
                         if (!match) {
                             const parts = normRef.split("-");
