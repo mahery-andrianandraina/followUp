@@ -26,500 +26,238 @@
     <meta name="theme-color" content="#0b57d0" />
     <link rel="icon" type="image/svg+xml" href="assets/orchestra-favicon.svg" />
     <link rel="alternate icon" type="image/png" href="assets/orchestra-favicon.png" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Google+Sans:wght@400;500;700&family=Instrument+Serif:ital@0;1&display=swap" rel="stylesheet" />
     <style>
-        *,
-        *::before,
-        *::after {
-            box-sizing: border-box;
-            margin: 0;
-            padding: 0;
-        }
-
+        *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
         :root {
-            --accent: #38bdf8;
-            --accent-dim: rgba(56, 189, 248, 0.15);
-            --bg: #0f172a;
-            --bg-card: rgba(255, 255, 255, 0.12);
-            --text-primary: #f1f5f9;
-            --text-muted: #cbd5e1;
-            --border: rgba(255, 255, 255, 0.2);
-            --danger: #f87171;
-            --danger-dim: rgba(248, 113, 113, 0.15);
-            --success: #4ade80;
-            --radius: 14px;
-            --shadow: 0 8px 32px rgba(0, 0, 0, 0.3);
+            --bg: #1c1d21; --bg2: #232429; --ink: #f1f3f4; --muted: #b6bac0; --line: rgba(255,255,255,.12);
+            --text-primary: #f1f3f4; --text-muted: #9aa0a6; --danger: #f28b82;
+            --sans: "Google Sans", Roboto, "Segoe UI", Arial, sans-serif; --serif: "Instrument Serif", Georgia, serif;
         }
+        html, body { height: 100%; }
+        body { background: var(--bg); color: var(--ink); font-family: var(--sans); overflow-x: hidden; }
+        body::before { content: ""; position: fixed; inset: 0; pointer-events: none;
+            background: radial-gradient(900px 600px at 78% 45%, rgba(66,133,244,.16), transparent 60%),
+                        radial-gradient(600px 500px at 62% 80%, rgba(234,67,53,.10), transparent 60%),
+                        radial-gradient(500px 400px at 90% 15%, rgba(147,52,230,.12), transparent 60%); }
 
-        body {
-            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-            background: linear-gradient(135deg, #0f172a 0%, #0284c7 50%, #6366f1 100%);
-            min-height: 100vh;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            padding: 1rem;
-        }
+        /* ── Barre du haut ── */
+        .top { position: relative; z-index: 3; display: flex; align-items: center; gap: 14px; padding: 18px clamp(20px, 5vw, 72px); }
+        .top .mark { width: 30px; height: 30px; }
+        .top .name { font-weight: 700; letter-spacing: 1.6px; font-size: 15px; }
+        .top .sep { width: 1px; height: 22px; background: var(--line); }
+        .top .sub { color: var(--muted); font-size: 14px; }
+        .top .sp { flex: 1; }
+        .top a { color: var(--muted); font-size: 13.5px; text-decoration: none; padding: 8px 12px; border-radius: 16px; }
+        .top a:hover { color: var(--ink); background: rgba(255,255,255,.06); }
 
-        /* ── Fond décoratif ── */
-        body::before {
-            content: "";
-            position: fixed;
-            inset: 0;
-            z-index: 0;
-            background:
-                radial-gradient(ellipse 80% 60% at 20% 0%, rgba(2, 132, 199, 0.10) 0%, transparent 60%),
-                radial-gradient(ellipse 60% 40% at 80% 100%, rgba(99, 102, 241, 0.08) 0%, transparent 60%);
-            pointer-events: none;
-        }
+        /* ── Mise en page ── */
+        .hero { position: relative; z-index: 2; min-height: calc(100vh - 66px); display: grid; grid-template-columns: minmax(340px, 1fr) minmax(420px, 1.15fr);
+            align-items: center; gap: 24px; padding: 0 clamp(20px, 5vw, 72px) 40px; }
+        .left { max-width: 560px; justify-self: center; text-align: center; }
+        h1 { font-family: var(--serif); font-weight: 400; font-size: clamp(44px, 6vw, 80px); line-height: 1.02; letter-spacing: -.5px; }
+        h1 em { font-style: italic; background: linear-gradient(90deg, #8ab4f8, #c58af9 45%, #f28b82 75%, #fdd663); -webkit-background-clip: text; background-clip: text; color: transparent; }
+        .lead { margin: 18px auto 0; color: var(--muted); font-size: clamp(15px, 1.4vw, 18px); line-height: 1.55; max-width: 470px; }
 
-        .login-wrap {
-            position: relative;
-            z-index: 1;
-            width: 100%;
-            max-width: 440px;
-        }
+        .step { display: none; flex-direction: column; gap: 16px; align-items: center; }
+        .step.active { display: flex; }
+        .actions { display: flex; gap: 12px; flex-wrap: wrap; justify-content: center; margin-top: 30px; }
+        .btn-google { display: inline-flex; align-items: center; justify-content: center; gap: 10px; height: 50px; padding: 0 26px; border-radius: 25px; border: none;
+            background: #fff; color: #1f1f1f; font: 500 15.5px var(--sans); cursor: pointer; transition: transform .12s, box-shadow .2s; }
+        .btn-google:hover { box-shadow: 0 6px 24px rgba(138,180,248,.35); transform: translateY(-1px); }
+        .btn-google:active { transform: scale(.98); }
+        .btn-google .google-logo { width: 20px; height: 20px; }
+        .btn-google.loading { opacity: .7; pointer-events: none; }
+        .btn-google.loading .google-logo { animation: spin 1s linear infinite; }
+        .btn-ghost { display: inline-flex; align-items: center; height: 50px; padding: 0 24px; border-radius: 25px; border: 1.5px solid rgba(255,255,255,.75);
+            background: transparent; color: #fff; font: 500 15px var(--sans); cursor: pointer; text-decoration: none; transition: background .2s; }
+        .btn-ghost:hover { background: rgba(255,255,255,.08); }
+        .note { color: var(--text-muted); font-size: 12.5px; line-height: 1.6; margin-top: 6px; }
+        .note b { color: var(--muted); font-weight: 500; }
+        .error-msg { display: none; max-width: 440px; margin: 4px auto 0; padding: 10px 14px; border-radius: 10px; background: rgba(242,139,130,.12);
+            color: var(--danger); font-size: 13px; text-align: left; }
 
-        /* ── Card ── */
-        .card {
-            background: rgba(255, 255, 255, 0.12);
-            border-radius: var(--radius);
-            border: 1px solid rgba(255, 255, 255, 0.25);
-            box-shadow: 0 8px 32px rgba(0, 0, 0, 0.25);
-            padding: 2.5rem 2rem;
-            backdrop-filter: blur(18px);
-            -webkit-backdrop-filter: blur(18px);
-        }
+        /* Étape 2 : configuration */
+        #step-gas { text-align: left; align-items: stretch; background: var(--bg2); border: 1px solid var(--line); border-radius: 20px; padding: 26px; margin-top: 26px; }
+        .step-title { font-size: 20px; font-weight: 500; } .step-desc { color: var(--muted); font-size: 13.5px; line-height: 1.55; }
+        .user-profile { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border-radius: 12px; background: rgba(255,255,255,.05); }
+        .user-photo { display: none; width: 40px; height: 40px; border-radius: 50%; object-fit: cover; }
+        .user-photo-placeholder { width: 40px; height: 40px; border-radius: 50%; background: #8ab4f8; color: #062e6f; display: flex; align-items: center; justify-content: center; font-weight: 700; }
+        .user-name { font-weight: 500; } .user-email { color: var(--muted); font-size: 12.5px; }
+        .field-label { font-size: 13px; font-weight: 500; margin-bottom: 4px; } .field-hint { color: var(--text-muted); font-size: 12px; margin-bottom: 8px; }
+        .field-hint strong, .gas-guide strong { color: var(--ink); font-weight: 500; }
+        .gas-input { width: 100%; height: 44px; border-radius: 10px; border: 1px solid var(--line); background: #17181b; color: var(--ink); padding: 0 14px; font: 400 14px var(--sans); }
+        .gas-input:focus { outline: none; border: 2px solid #8ab4f8; padding: 0 13px; }
+        .gas-guide { font-size: 12.5px; color: var(--muted); line-height: 1.6; padding: 12px 14px; border-radius: 12px; background: rgba(255,255,255,.04); }
+        .gas-guide ol { padding-left: 1.2rem; margin-top: 4px; }
+        .btn-primary { display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 46px; border-radius: 23px; border: none; background: #8ab4f8; color: #062e6f;
+            font: 500 15px var(--sans); cursor: pointer; }
+        .btn-primary:hover { background: #aecbfa; }
+        .back-link { text-align: center; color: var(--muted); font-size: 13px; cursor: pointer; } .back-link:hover { color: var(--ink); }
 
-        /* ── Logo / Brand ── */
-        .brand {
-            display: flex;
-            align-items: center;
-            gap: 0.75rem;
-            margin-bottom: 2rem;
-        }
+        /* ── Scène des outils ── */
+        .stage { position: relative; height: min(78vh, 640px); min-height: 460px; perspective: 1200px; }
+        .orbit { position: absolute; inset: 0; transform-style: preserve-3d; transition: transform .25s ease-out; }
+        .core { position: absolute; left: 50%; top: 50%; width: 92px; height: 92px; margin: -46px 0 0 -46px; border-radius: 26px;
+            background: rgba(255,255,255,.06); border: 1px solid var(--line); backdrop-filter: blur(6px); display: flex; align-items: center; justify-content: center;
+            box-shadow: 0 0 60px rgba(66,133,244,.35); animation: corePulse 4s ease-in-out infinite; }
+        .core svg { width: 56px; height: 56px; animation: spin 14s linear infinite; }
+        @keyframes corePulse { 0%,100% { box-shadow: 0 0 40px rgba(66,133,244,.30); } 50% { box-shadow: 0 0 80px rgba(147,52,230,.45); } }
+        @keyframes spin { to { transform: rotate(360deg); } }
 
-        .brand-logo {
-            width: 44px;
-            height: 44px;
-            background: transparent;
-            border-radius: 10px;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            color: var(--text-primary);
-            font-size: 1rem;
-            font-weight: 800;
-            letter-spacing: -0.5px;
-            flex-shrink: 0;
+        .tool { position: absolute; left: var(--x); top: var(--y); width: 184px; padding: 14px 14px 13px; border-radius: 22px; color: #fff; cursor: default; outline: none;
+            transform: translate(-50%, -50%) rotate(var(--r, 0deg)); animation: float var(--d, 7s) ease-in-out infinite; animation-delay: var(--delay, 0s);
+            box-shadow: 0 18px 40px rgba(0,0,0,.35), inset 0 1px 0 rgba(255,255,255,.25); transition: box-shadow .25s, filter .25s; will-change: transform; }
+        .tool::after { content: ""; position: absolute; inset: 0; border-radius: inherit; background: linear-gradient(160deg, rgba(255,255,255,.28), transparent 45%); pointer-events: none; }
+        .tool .ic { width: 38px; height: 38px; border-radius: 12px; background: rgba(255,255,255,.95); display: flex; align-items: center; justify-content: center; margin-bottom: 10px;
+            box-shadow: 0 4px 10px rgba(0,0,0,.2); }
+        .tool .ic svg { width: 22px; height: 22px; }
+        .tool b { display: block; font-size: 15px; font-weight: 700; letter-spacing: .1px; }
+        .tool p { font-size: 12.5px; line-height: 1.4; margin-top: 4px; color: rgba(255,255,255,.92); max-height: 0; opacity: 0; overflow: hidden; transition: max-height .35s, opacity .3s; }
+        .tool:hover, .tool:focus-visible, .tool.show { animation-play-state: paused; z-index: 5; filter: saturate(1.15); box-shadow: 0 24px 60px rgba(0,0,0,.5), 0 0 0 2px rgba(255,255,255,.5); }
+        .tool:hover p, .tool:focus-visible p, .tool.show p { max-height: 90px; opacity: 1; }
+        @keyframes float {
+            0%   { transform: translate(-50%, -50%) rotate(var(--r, 0deg)) translateY(0); }
+            25%  { transform: translate(-50%, -50%) rotate(calc(var(--r, 0deg) + 2deg)) translate(6px, -12px); }
+            50%  { transform: translate(-50%, -50%) rotate(var(--r, 0deg)) translate(0, -20px); }
+            75%  { transform: translate(-50%, -50%) rotate(calc(var(--r, 0deg) - 2deg)) translate(-6px, -10px); }
+            100% { transform: translate(-50%, -50%) rotate(var(--r, 0deg)) translateY(0); }
         }
+        .chip { position: absolute; padding: 6px 10px; border-radius: 10px; background: rgba(255,255,255,.08); border: 1px solid var(--line); color: var(--muted);
+            font-size: 11.5px; white-space: nowrap; transform: translate(-50%, -50%); animation: float 9s ease-in-out infinite; }
 
-        .brand-name {
-            font-size: 1.15rem;
-            font-weight: 800;
-            color: var(--text-primary);
-            letter-spacing: -0.3px;
-        }
+        .login-footer { position: relative; z-index: 2; text-align: center; padding: 0 20px 22px; font-size: 12px; color: rgba(255,255,255,.45); }
 
-        .brand-sub {
-            font-size: 0.7rem;
-            color: var(--text-muted);
-            font-weight: 500;
-            letter-spacing: 0.08em;
-            text-transform: uppercase;
+        @media (max-width: 980px) {
+            .hero { grid-template-columns: 1fr; padding-top: 10px; }
+            .stage { height: 520px; min-height: 0; order: 2; }
+            .tool { width: 160px; }
         }
-
-        /* ── Step ── */
-        .step {
-            display: none;
-            flex-direction: column;
-            gap: 1.2rem;
-        }
-
-        .step.active {
-            display: flex;
-        }
-
-        .step-title {
-            font-size: 1.25rem;
-            font-weight: 700;
-            color: var(--text-primary);
-            letter-spacing: -0.3px;
-            text-align: center;
-        }
-
-        .step-desc {
-            font-size: 0.84rem;
-            color: var(--text-muted);
-            line-height: 1.55;
-            text-align: center;
-        }
-
-        /* ── Bouton Google ── */
-        .btn-google {
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            gap: 0.65rem;
-            width: 100%;
-            padding: 0.8rem 1.2rem;
-            border-radius: 10px;
-            border: 1.5px solid rgba(255, 255, 255, 0.3);
-            background: rgba(255, 255, 255, 0.15);
-            color: #ffffff;
-            font-size: 0.9rem;
-            font-weight: 600;
-            cursor: pointer;
-            transition: all 0.18s ease;
-            box-shadow: 0 1px 3px rgba(0, 0, 0, 0.2);
-        }
-
-        .btn-google:hover:not(:disabled) {
-            border-color: var(--accent);
-            box-shadow: 0 4px 12px rgba(2, 132, 199, 0.15);
-            transform: translateY(-1px);
-        }
-
-        .btn-google:disabled,
-        .btn-google.loading {
-            opacity: 0.65;
-            cursor: not-allowed;
-            transform: none;
-        }
-
-        .btn-google.loading::after {
-            content: "";
-            display: inline-block;
-            width: 14px;
-            height: 14px;
-            border: 2px solid var(--border);
-            border-top-color: var(--accent);
-            border-radius: 50%;
-            animation: spin 0.7s linear infinite;
-            margin-left: 0.4rem;
-        }
-
-        @keyframes spin {
-            to {
-                transform: rotate(360deg);
-            }
-        }
-
-        /* Google logo SVG */
-        .google-logo {
-            width: 20px;
-            height: 20px;
-            flex-shrink: 0;
-        }
-
-        /* ── Séparateur ── */
-        .divider {
-            display: flex;
-            align-items: center;
-            gap: 0.75rem;
-            font-size: 0.75rem;
-            color: var(--text-muted);
-        }
-
-        .divider::before,
-        .divider::after {
-            content: "";
-            flex: 1;
-            height: 1px;
-            background: var(--border);
-        }
-
-        /* ── Profil user (step 2) ── */
-        .user-profile {
-            display: flex;
-            align-items: center;
-            gap: 0.75rem;
-            padding: 0.75rem 1rem;
-            border-radius: 10px;
-            background: var(--accent-dim);
-            border: 1px solid rgba(2, 132, 199, 0.2);
-        }
-
-        .user-photo {
-            width: 36px;
-            height: 36px;
-            border-radius: 50%;
-            border: 2px solid rgba(2, 132, 199, 0.3);
-            display: none;
-            object-fit: cover;
-        }
-
-        .user-photo-placeholder {
-            width: 36px;
-            height: 36px;
-            border-radius: 50%;
-            background: var(--accent);
-            color: #fff;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            font-size: 0.85rem;
-            font-weight: 700;
-            flex-shrink: 0;
-        }
-
-        .user-name {
-            font-size: 0.84rem;
-            font-weight: 600;
-            color: var(--text-primary);
-        }
-
-        .user-email {
-            font-size: 0.72rem;
-            color: var(--text-muted);
-        }
-
-        /* ── Input GAS URL ── */
-        .field-label {
-            font-size: 0.78rem;
-            font-weight: 600;
-            color: var(--text-primary);
-            margin-bottom: 0.35rem;
-        }
-
-        .field-hint {
-            font-size: 0.71rem;
-            color: var(--text-muted);
-            margin-bottom: 0.5rem;
-            line-height: 1.5;
-        }
-
-        .gas-input {
-            width: 100%;
-            padding: 0.65rem 0.85rem;
-            border-radius: 8px;
-            border: 1.5px solid var(--border);
-            font-size: 0.82rem;
-            color: #1e293b;
-            font-family: "SFMono-Regular", Consolas, monospace;
-            background: #f8fafc;
-            transition: border-color 0.18s;
-            outline: none;
-        }
-
-        .gas-input:focus {
-            border-color: var(--accent);
-            background: #fff;
-            box-shadow: 0 0 0 3px rgba(2, 132, 199, 0.1);
-        }
-
-        .gas-input::placeholder {
-            color: #b0bec5;
-            font-family: inherit;
-        }
-
-        /* ── Bouton primaire ── */
-        .btn-primary {
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            gap: 0.45rem;
-            width: 100%;
-            padding: 0.78rem;
-            border-radius: 10px;
-            border: none;
-            background: linear-gradient(135deg, #0284c7, #0369a1);
-            color: #fff;
-            font-size: 0.88rem;
-            font-weight: 600;
-            cursor: pointer;
-            transition: all 0.18s ease;
-            box-shadow: 0 2px 8px rgba(2, 132, 199, 0.35);
-        }
-
-        .btn-primary:hover:not(:disabled) {
-            transform: translateY(-1px);
-            box-shadow: 0 4px 16px rgba(2, 132, 199, 0.4);
-        }
-
-        .btn-primary:disabled {
-            opacity: 0.65;
-            cursor: not-allowed;
-            transform: none;
-        }
-
-        /* ── Lien retour ── */
-        .back-link {
-            font-size: 0.78rem;
-            color: var(--text-muted);
-            text-align: center;
-            cursor: pointer;
-            text-decoration: underline;
-            text-underline-offset: 3px;
-        }
-
-        .back-link:hover {
-            color: var(--accent);
-        }
-
-        /* ── Messages d'erreur ── */
-        .error-msg {
-            display: none;
-            padding: 0.65rem 0.85rem;
-            border-radius: 8px;
-            background: var(--danger-dim);
-            color: var(--danger);
-            font-size: 0.78rem;
-            font-weight: 500;
-            border: 1px solid #fecaca;
-        }
-
-        /* ── Guide copier GAS URL ── */
-        .gas-guide {
-            background: #f8fafc;
-            border: 1px solid var(--border);
-            border-radius: 8px;
-            padding: 0.85rem 1rem;
-            font-size: 0.75rem;
-            color: var(--text-muted);
-            line-height: 1.7;
-        }
-
-        .gas-guide strong {
-            color: var(--text-primary);
-        }
-
-        .gas-guide ol {
-            padding-left: 1.2rem;
-        }
-
-        .gas-guide li {
-            margin-bottom: 0.2rem;
-        }
-
-        /* ── Footer ── */
-        .login-footer {
-            text-align: center;
-            margin-top: 1.5rem;
-            font-size: 0.72rem;
-            color: rgba(255, 255, 255, 0.5);
-        }
+        @media (max-width: 560px) { .stage { height: 560px; } .tool { width: 150px; padding: 11px; left: var(--mx); top: var(--my); } .tool.small, .chip, .core, .top .sub, .top .sep, .top a { display: none; } .tool b { font-size: 13.5px; } .tool p { font-size: 11.5px; } }
+        @media (prefers-reduced-motion: reduce) { .tool, .chip, .core, .core svg { animation: none !important; } }
     </style>
 </head>
 
 <body>
+    <header class="top">
+        <svg class="mark" viewBox="0 0 48 48" aria-hidden="true"><g fill="none" stroke-width="6" stroke-linecap="round"><path d="M24 6 A18 18 0 0 1 42 24" stroke="#4285F4"/><path d="M42 24 A18 18 0 0 1 24 42" stroke="#EA4335"/><path d="M24 42 A18 18 0 0 1 6 24" stroke="#FBBC05"/><path d="M6 24 A18 18 0 0 1 24 6" stroke="#34A853"/></g><path d="M17 31 L31 17" stroke="#fff" stroke-width="3" stroke-linecap="round"/><circle cx="31.5" cy="16.5" r="2.6" fill="#fff"/></svg>
+        <span class="name">ORCHESTRA</span><span class="sep"></span><span class="sub">Order Follow Up</span>
+        <span class="sp"></span>
+        <a href="assets/guide-orchestra.pdf?v=20261214" target="_blank" rel="noopener">Guide d'utilisation</a>
+    </header>
 
-    <div class="login-wrap">
-        <div class="card">
-
-            <!-- Brand -->
-            <div class="brand">
-                <div class="brand-logo"><svg class="orc-mark" width="44" height="44" viewBox="0 0 48 48" aria-hidden="true"><g fill="none" stroke-width="6" stroke-linecap="round"><path d="M24 6 A18 18 0 0 1 42 24" stroke="#4285F4"/><path d="M42 24 A18 18 0 0 1 24 42" stroke="#EA4335"/><path d="M24 42 A18 18 0 0 1 6 24" stroke="#FBBC05"/><path d="M6 24 A18 18 0 0 1 24 6" stroke="#34A853"/></g><path d="M17 31 L31 17" stroke="currentColor" stroke-width="3" stroke-linecap="round"/><circle cx="31.5" cy="16.5" r="2.6" fill="currentColor"/></svg></div>
-                <div>
-                    <div class="brand-name" style="letter-spacing:1.5px">ORCHESTRA</div>
-                    <div class="brand-sub">Order Follow Up</div>
-                </div>
-            </div>
-
-            <!-- ═══ STEP 1 : Connexion Google ═══ -->
+    <main class="hero">
+        <section class="left">
+            <!-- ═══ ÉTAPE 1 : Connexion Google ═══ -->
             <div class="step active" id="step-login">
-                <div>
-                    <div class="step-title">Bienvenue</div>
-                    <div class="step-desc" style="margin-top:0.4rem">
-                        Cet outil a été développé pour assurer le suivi des commandes de l'équipe
-                        ORCHESTRA, en toute simplicité — il ne s'agit pas d'un projet informatique
-                        officiel, ni d'une solution destinée à des clients.<br><br>
-                        Son objectif : suivre et contrôler les commandes en toute autonomie.
-                        Sécurisées et accessibles uniquement par l'équipe ORCHESTRA.
-                    </div>
-                </div>
-
+                <h1>Connectez-vous à <em>Orchestra</em></h1>
+                <p class="lead">Suivez vos commandes au même tempo : PSD, samples, accessoires, envois DHL et approvals client, au même endroit.</p>
                 <div id="auth-error" class="error-msg"></div>
-
-                <button class="btn-google" id="btn-google-signin" onclick="signInWithGoogle()">
-                    <!-- Google Logo -->
-                    <svg class="google-logo" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
-                        <path
-                            d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"
-                            fill="#4285F4" />
-                        <path
-                            d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"
-                            fill="#34A853" />
-                        <path
-                            d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z"
-                            fill="#FBBC05" />
-                        <path
-                            d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z"
-                            fill="#EA4335" />
-                    </svg>
-                    Se connecter avec Google
-                </button>
-
-                <div class="divider">Connexion sécurisée via Google OAuth</div>
-
-                <div style="font-size:0.74rem; color:var(--text-muted); line-height:1.6; text-align:center;">
-                    Vos données restent dans votre propre base de données.<br>
-                    Aucun accès tiers à vos fichiers.
+                <div class="actions">
+                    <button class="btn-google" id="btn-google-signin" onclick="signInWithGoogle()">
+                        <svg class="google-logo" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+                            <path d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z" fill="#4285F4"/>
+                            <path d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z" fill="#34A853"/>
+                            <path d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z" fill="#FBBC05"/>
+                            <path d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z" fill="#EA4335"/>
+                        </svg>
+                        Se connecter avec Google
+                    </button>
+                    <a class="btn-ghost" href="assets/guide-orchestra.pdf?v=20261214" target="_blank" rel="noopener">Découvrir les outils</a>
                 </div>
+                <p class="note">Outil interne de l'équipe ORCHESTRA · connexion sécurisée Google<br><b>Vos données restent dans votre propre base.</b></p>
             </div>
 
-            <!-- ═══ STEP 2 : Configuration GAS URL ═══ -->
+            <!-- ═══ ÉTAPE 2 : Configuration GAS URL ═══ -->
             <div class="step" id="step-gas">
-
                 <div>
                     <div class="step-title">Configuration initiale</div>
-                    <div class="step-desc" style="margin-top:0.4rem">
-                        Première connexion détectée. Renseignez l'URL de votre connecteur pour lier votre base de
-                        données.
-                    </div>
+                    <div class="step-desc" style="margin-top:0.4rem">Première connexion détectée. Renseignez l'URL de votre connecteur pour lier votre base de données.</div>
                 </div>
-
-                <!-- Profil connecté -->
                 <div class="user-profile">
                     <img class="user-photo" id="setup-user-photo" src="" alt="Photo profil" />
                     <div class="user-photo-placeholder" id="setup-user-initials">?</div>
-                    <div>
-                        <div class="user-name" id="setup-user-name">—</div>
-                        <div class="user-email" id="setup-user-email">—</div>
-                    </div>
+                    <div><div class="user-name" id="setup-user-name">—</div><div class="user-email" id="setup-user-email">—</div></div>
                 </div>
-
                 <div id="gas-error" class="error-msg"></div>
-
-                <!-- Input URL -->
                 <div>
                     <div class="field-label">URL du connecteur <span style="color:var(--danger)">*</span></div>
-                    <div class="field-hint">
-                        L'URL de déploiement de votre Apps Script (Web App). Elle commence toujours par
-                        <strong>https://script.google.com/macros/s/…</strong>
-                    </div>
-                    <input class="gas-input" id="gas-url-input" type="url"
-                        placeholder="https://script.google.com/macros/s/…/exec"
-                        onkeydown="if(event.key==='Enter') submitGasUrl()" />
+                    <div class="field-hint">L'URL de déploiement de votre Apps Script (Web App). Elle commence toujours par <strong>https://script.google.com/macros/s/…</strong></div>
+                    <input class="gas-input" id="gas-url-input" type="url" placeholder="https://script.google.com/macros/s/…/exec" onkeydown="if(event.key==='Enter') submitGasUrl()" />
                 </div>
-
-                <!-- Guide -->
-                <div class="gas-guide">
-                    <strong>Comment obtenir votre URL ?</strong>
-                    <ol>
-                        <li>Ouvrez votre base de données</li>
-                        <li>Extensions → Apps Script</li>
-                        <li>Déployer → Gérer les déploiements</li>
-                        <li>Copiez l'<strong>URL de l'application Web</strong></li>
-                    </ol>
+                <div class="gas-guide"><strong>Comment obtenir votre URL ?</strong>
+                    <ol><li>Ouvrez votre base de données</li><li>Extensions → Apps Script</li><li>Déployer → Gérer les déploiements</li><li>Copiez l'<strong>URL de l'application Web</strong></li></ol>
                 </div>
-
                 <button class="btn-primary" id="btn-save-gas" onclick="submitGasUrl()">
-                    <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor"
-                        width="15" height="15">
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M5 13l4 4L19 7" />
-                    </svg>
+                    <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor" width="15" height="15"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M5 13l4 4L19 7"/></svg>
                     Accéder au Dashboard
                 </button>
-
                 <div class="back-link" onclick="backToLogin()">← Se connecter avec un autre compte</div>
             </div>
+        </section>
 
-        </div>
+        <!-- ═══ Les outils de l'app : cartes qui flottent (survol = description) ═══ -->
+        <section class="stage" aria-label="Les outils d'ORCHESTRA">
+            <div class="orbit" id="orbit">
+                <div class="core" aria-hidden="true"><svg viewBox="0 0 48 48"><g fill="none" stroke-width="6" stroke-linecap="round"><path d="M24 6 A18 18 0 0 1 42 24" stroke="#4285F4"/><path d="M42 24 A18 18 0 0 1 24 42" stroke="#EA4335"/><path d="M24 42 A18 18 0 0 1 6 24" stroke="#FBBC05"/><path d="M6 24 A18 18 0 0 1 24 6" stroke="#34A853"/></g></svg></div>
+                <div id="tools"></div>
+            </div>
+        </section>
+    </main>
 
-        <div class="login-footer">
-            © 2025 Mahery Andrianandraina · Équipe ORCHESTRA &nbsp;·&nbsp; Données sécurisées Firebase
-        </div>
-    </div>
+    <div class="login-footer">© 2025 Mahery Andrianandraina · Équipe ORCHESTRA · Données sécurisées Firebase</div>
+
+    <script>
+        // Les outils de l'app (titre, description, couleurs, position en % de la scène)
+        (function () {
+            const P = d => `<svg viewBox="0 0 24 24" fill="COLOR">${d}</svg>`;
+            const TOOLS = [
+                { t: "PSD Commitment", d: "Commitments, risques et compte à rebours J- pour chaque style.", c: ["#4285F4", "#8AB4F8"], x: 24, y: 15, r: -6, mx: 26, my: 13,
+                  i: P('<path d="M19 4h-1V2h-2v2H8V2H6v2H5a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2V6a2 2 0 00-2-2zm0 16H5V10h14v10zM7 12h5v5H7z"/>') },
+                { t: "Scan DHL", d: "Statut des AWB lu dans vos mails et mis à jour tout seul.", c: ["#F9AB00", "#FDD663"], x: 84, y: 22, r: 5, mx: 75, my: 25,
+                  i: P('<path d="M2 5h2v14H2zm3 0h1v14H5zm2 0h3v14H7zm4 0h1v14h-1zm3 0h2v14h-2zm3 0h1v14h-1zm2 0h3v14h-3z"/>') },
+                { t: "Dispatch", d: "Envois, approvals client, PDF joints et relances automatiques.", c: ["#9334E6", "#C58AF9"], x: 13, y: 50, r: 4, mx: 24, my: 50,
+                  i: P('<path d="M20 8h-3V4H3a2 2 0 00-2 2v11h2a3 3 0 006 0h6a3 3 0 006 0h2v-5l-3-4zM6 18.5A1.5 1.5 0 116 15.5a1.5 1.5 0 010 3zm13.5-9 1.96 2.5H17V9.5h2.5zM18 18.5a1.5 1.5 0 110-3 1.5 1.5 0 010 3z"/>') },
+                { t: "Ordering", d: "Commandes d'accessoires, PI, Ready Date et livraisons.", c: ["#188038", "#81C995"], x: 88, y: 56, r: -5, mx: 77, my: 56,
+                  i: P('<path d="M7 18a2 2 0 100 4 2 2 0 000-4zM1 2v2h2l3.6 7.59-1.35 2.45A2 2 0 007 17h12v-2H7.42l1.1-2h7.45a2 2 0 001.75-1.03L21.7 4H5.21l-.94-2H1zm16 16a2 2 0 100 4 2 2 0 000-4z"/>') },
+                { t: "Sample & PSS", d: "Envois des samples et pre-shipments, reliés au Dispatch.", c: ["#D93025", "#F28B82"], x: 22, y: 84, r: 6, mx: 26, my: 85,
+                  i: P('<path d="M21 16.5c0 .38-.21.71-.53.88l-7.9 4.44a1 1 0 01-1.14 0l-7.9-4.44A1 1 0 013 16.5v-9c0-.38.21-.71.53-.88l7.9-4.44a1 1 0 011.14 0l7.9 4.44c.32.17.53.5.53.88v9zM12 4.15L6.04 7.5 12 10.85l5.96-3.35L12 4.15z"/>') },
+                { t: "Style Components", d: "Composants par style et rapport PDF prêt à envoyer.", c: ["#1A73E8", "#174EA6"], x: 82, y: 86, r: -4, mx: 75, my: 88,
+                  i: P('<path d="M4 4h7v7H4zm9 0h7v7h-7zM4 13h7v7H4zm9 0h7v7h-7z"/>') },
+                { t: "Alertes", d: "La cloche regroupe retards, relances et approvals à suivre.", c: ["#E8710A", "#FCAD70"], x: 56, y: 6, r: 3, small: 1,
+                  i: P('<path d="M12 22a2 2 0 002-2h-4a2 2 0 002 2zm6-6V11c0-3.07-1.64-5.64-4.5-6.32V4a1.5 1.5 0 00-3 0v.68C7.63 5.36 6 7.92 6 11v5l-2 2v1h16v-1l-2-2z"/>') },
+                { t: "Import Excel", d: "Styles, Dispatch et PSD importés depuis vos fichiers.", c: ["#107C41", "#34A853"], x: 52, y: 95, r: -3, small: 1,
+                  i: P('<path d="M19 3H5a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2V5a2 2 0 00-2-2zM10 17H6v-2h4v2zm0-4H6v-2h4v2zm0-4H6V7h4v2zm8 8h-6v-2h6v2zm0-4h-6v-2h6v2zm0-4h-6V7h6v2z"/>') }
+            ];
+            const CHIPS = [{ t: "J-12 · PSD", x: 50, y: 28 }, { t: "AWB livré ✓", x: 64, y: 70 }, { t: "Approved", x: 37, y: 70 }];
+            const host = document.getElementById("tools");
+            host.innerHTML = TOOLS.map((o, k) => `
+                <div class="tool${o.small ? " small" : ""}" tabindex="0" style="--x:${o.x}%;--y:${o.y}%;--mx:${o.mx || o.x}%;--my:${o.my || o.y}%;--r:${o.r}deg;--d:${6 + (k % 4)}s;--delay:-${k * 0.9}s;
+                    background:linear-gradient(145deg, ${o.c[0]}, ${o.c[1]});${o.small ? "width:165px;" : ""}">
+                    <div class="ic">${o.i.replace("COLOR", o.c[0])}</div>
+                    <b>${o.t}</b><p>${o.d}</p>
+                </div>`).join("") + CHIPS.map((c, k) => `<span class="chip" style="left:${c.x}%;top:${c.y}%;animation-delay:-${k * 2}s">${c.t}</span>`).join("");
+
+            // Chaque carte montre sa description à tour de rôle (sans souris aussi)
+            const cards = [...host.querySelectorAll(".tool")];
+            let n = 0;
+            setInterval(() => {
+                if (host.matches(":hover")) return;
+                cards.forEach(c => c.classList.remove("show"));
+                cards[n % cards.length].classList.add("show"); n++;
+            }, 2600);
+
+            // Léger effet de profondeur qui suit la souris
+            const orbit = document.getElementById("orbit");
+            const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+            if (!reduce) window.addEventListener("mousemove", e => {
+                const rx = (e.clientY / innerHeight - .5) * -6, ry = (e.clientX / innerWidth - .5) * 8;
+                orbit.style.transform = `rotateX(${rx}deg) rotateY(${ry}deg)`;
+            });
+        })();
+    </script>
 
     <!-- Firebase SDK -->
     <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
