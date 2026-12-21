@@ -42,6 +42,8 @@
     const TOOLS = [
         { k: "psd",  n: "Importer PSD",        i: "ti-calendar-up",   c: "#1a73e8", b: "#e8f0fe",
           run: () => clickEl("#sc-am-psd") || (window._psdTriggerUpload && window._psdTriggerUpload()) },
+        { k: "rmct", n: "Importer RMCT",       i: "ti-file-plus",     c: "#188038", b: "#e6f4ea",
+          run: () => (typeof window.orcRmctOpen === "function" ? window.orcRmctOpen() : false) },
         { k: "rep",  n: "Order Status Report", i: "ti-file-report",   c: "#d93025", b: "#fce8e6",
           run: () => clickEl("#sc-am-pdf") },
         { k: "chat", n: "Messagerie",          i: "ti-message-circle", c: "#188038", b: "#e6f4ea",
