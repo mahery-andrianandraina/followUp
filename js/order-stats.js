@@ -718,6 +718,16 @@
                 if (n < 0) late.push(`${c.label} en retard de ${-n} j`);
                 else if (n <= 7) soon.push(`${c.label} ${n === 0 ? "aujourd'hui" : "dans " + n + " j"}`);
             });
+            // Composants de Style Components pas encore In House alors que la date Sewing / Packing approche (≤ 7 j)
+            try {
+                const gap = typeof window.orcScGap === "function" ? window.orcScGap(x.r) : null;
+                if (gap) [["sew", "Sewing_Trims", "sewing trim"], ["pack", "Packing_Trims", "packing trim"]].forEach(([g, key, lbl]) => {
+                    const n = gap[g]; if (!n) return;
+                    const d = parseD(String(x.r[key] == null ? "" : x.r[key]).trim()); if (!d) return;
+                    const dd = dayDiff(d);
+                    if (dd >= 0 && dd <= 7) soon.push(`${n} ${lbl}${n > 1 ? "s" : ""} pas encore In House`);
+                });
+            } catch (_) { }
             if (late.length) return { k: "late", label: "À risque", why: late };
             if (soon.length) return { k: "soon", label: "À surveiller", why: soon };
             return { k: "ok", label: "En bonne voie", why: [] };
