@@ -215,7 +215,16 @@
         .sct-chip.zero { opacity: .55; }
         .sct-clear { border: none; background: none; color: #0B57D0; font: 500 13px ${FONT}; cursor: pointer; padding: 0 8px; height: 32px; border-radius: 16px; }
         .sct-clear:hover { background: rgba(11,87,208,.08); }
-        #sct-bar .row2 { display: flex; gap: 10px; overflow-x: auto; padding-bottom: 2px; scrollbar-width: thin; }
+        #sct-bar .row2 { display: flex; gap: 10px; overflow: hidden; }
+        .sct-more { flex: none; width: 118px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; border: 1px dashed #747775;
+            border-radius: 14px; background: transparent; cursor: pointer; font-family: ${FONT}; color: #0B57D0; transition: background .15s; }
+        .sct-more:hover { background: rgba(11,87,208,.06); }
+        .sct-more b { font-size: 13px; font-weight: 500; } .sct-more span { font-size: 11.5px; color: #5F6368; }
+        .sct-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 10px; max-height: 56vh; overflow: auto; padding: 2px; }
+        .sct-grid .sct-sty { width: auto; }
+        .sct-find { width: 100%; height: 36px; margin: 0 0 12px; border: 1px solid #C4C7C5; border-radius: 18px; padding: 0 14px; font: 400 13px ${FONT}; }
+        .sct-find:focus { outline: none; border: 2px solid #0B57D0; padding: 0 13px; }
+        .sct-none { grid-column: 1 / -1; padding: 24px; text-align: center; color: #5F6368; font-size: 13px; }
         .sct-sty { flex: none; width: 210px; text-align: left; border: 1px solid #E3E3E3; border-radius: 14px; background: #fff; padding: 9px 12px 10px; cursor: pointer;
             font-family: ${FONT}; transition: box-shadow .2s, border-color .2s; }
         .sct-sty:hover { box-shadow: 0 1px 3px rgba(60,64,67,.3), 0 4px 8px 3px rgba(60,64,67,.12); }
@@ -246,6 +255,7 @@
                 if (c) { F.st = F.st === c.dataset.k ? "" : c.dataset.k; apply(); return; }
                 const s = e.target.closest(".sct-sty");
                 if (s) { F.style = F.style === s.dataset.k ? "" : s.dataset.k; apply(); return; }
+                if (e.target.closest(".sct-more")) { openAll(); return; }
                 if (e.target.closest(".sct-clear")) { F.st = ""; F.style = ""; apply(); }
             });
         }
@@ -270,7 +280,7 @@
         });
         const list = [...groups.values()].sort((a, b) => (b.late - a.late) || ((a.n.in / a.total) - (b.n.in / b.total)) || String(a.cust).localeCompare(b.cust));
         const seg = (n, t, color) => n ? `<i style="width:${n / t * 100}%;background:${color}" title=""></i>` : "";
-        const cards = list.map(g => {
+        const card = g => {
             const pct = Math.round(g.n.in / g.total * 100);
             const parts = [g.n.po ? `${g.n.po} PO Sent` : "", (g.n.pending + g.n.wait) ? `${g.n.pending + g.n.wait} en attente` : "", g.n.none ? `${g.n.none} sans statut` : ""].filter(Boolean);
             return `<button type="button" class="sct-sty${F.style === g.k ? " on" : ""}${pct === 100 ? " full" : ""}" data-k="${E(g.k)}" title="Voir les composants manquants">
@@ -279,10 +289,52 @@
                 <div class="bar">${seg(g.n.in, g.total, "#188038")}${seg(g.n.po, g.total, "#1A73E8")}${seg(g.n.wait, g.total, "#E8710A")}${seg(g.n.pending, g.total, "#F9AB00")}${seg(g.n.none, g.total, "#DADCE0")}</div>
                 <div class="tx">${g.n.in} / ${g.total} In House${parts.length ? " · " + parts.join(" · ") : ""}${g.late ? ` · <span class="lt">${g.late} en retard</span>` : ""}</div>
             </button>`;
-        }).join("");
+        };
+        _all = list; _card = card;
+        // Une seule ligne : les plus urgents (en retard, puis les moins avancés) + « Voir tout »
+        const room = Math.max(2, Math.floor(((b.clientWidth || wrap.clientWidth || 900) - 40 - 130) / 220));
+        let top = list.slice(0, list.length > room + 1 ? room : room + 1);
+        if (F.style && !top.some(g => g.k === F.style)) {
+            const sel = list.find(g => g.k === F.style);
+            if (sel) top = [sel].concat(top.slice(0, top.length - 1));
+        }
+        const more = list.length - top.length;
+        const cards = top.map(card).join("") + (more > 0
+            ? `<button type="button" class="sct-more" title="Voir tous les styles"><b>Voir tout</b><span>${list.length} styles</span></button>` : "");
 
         b.innerHTML = `<div class="row1"><span class="lbl">Statut</span>${chips}${F.st || F.style ? `<button type="button" class="sct-clear">Effacer les filtres</button>` : ""}</div>
             ${cards ? `<div class="row2">${cards}</div>` : ""}`;
+    }
+
+    // « Voir tout » : tous les styles en grille, avec recherche
+    let _all = [], _card = null;
+    function openAll() {
+        if (!_card || typeof window.orcDialog !== "function") return;
+        const late = _all.filter(g => g.late).length;
+        const ctx = window.orcDialog({
+            id: "sct-all", icon: "report", width: 920,
+            title: "Avancement des styles",
+            subtitle: `${_all.length} styles${late ? ` · ${late} avec des retards` : ""} · cliquez un style pour voir ses composants manquants`,
+            body: `<input class="sct-find" type="search" placeholder="Rechercher un style ou un CTL…" autocomplete="off"><div class="sct-grid"></div>`,
+            actions: [{ label: "Fermer", kind: "text", onClick: c => c.close() }]
+        });
+        const root = (ctx && ctx.root) || document.getElementById("sct-all");
+        if (!root) return;
+        const grid = root.querySelector(".sct-grid"), find = root.querySelector(".sct-find");
+        const draw = () => {
+            const q = C(find.value);
+            const l = _all.filter(g => !q || C(g.cust).includes(q) || C(g.ctl).includes(q));
+            grid.innerHTML = l.length ? l.map(_card).join("") : `<div class="sct-none">Aucun style trouvé.</div>`;
+        };
+        find.addEventListener("input", draw);
+        grid.addEventListener("click", e => {
+            const s = e.target.closest(".sct-sty"); if (!s) return;
+            F.style = F.style === s.dataset.k ? "" : s.dataset.k;
+            if (ctx && ctx.close) ctx.close(); else root.remove();
+            apply();
+        });
+        draw();
+        setTimeout(() => find.focus(), 350);
     }
 
     function apply() {
