@@ -353,8 +353,13 @@
             </div>
             <div><div class="sc-am-lbl">Importer RMCT</div>
                  <div class="sc-am-sub">Composants d'un style depuis Excel</div></div>`;
-        b.onclick = () => {
-            drop.classList.remove("open");
+        b.onclick = () => { drop.classList.remove("open"); intro(); };
+        if (ref && ref.nextSibling) ref.parentNode.insertBefore(b, ref.nextSibling);
+        else (ref ? ref.parentNode : drop.firstElementChild || drop).appendChild(b);
+    }
+
+    // Fenêtre d'explication avant le choix du fichier
+    function intro() {
             window.orcDialog({
                 icon: "addCircle", title: "Importer un RMCT",
                 subtitle: "Composants d'un style depuis le fichier Excel",
@@ -368,10 +373,54 @@
                     { label: "Choisir le fichier", kind: "fill", icon: "arrow", onClick: ctx => { ctx.close(); start(); } }
                 ]
             });
-        };
-        if (ref && ref.nextSibling) ref.parentNode.insertBefore(b, ref.nextSibling);
-        else (ref ? ref.parentNode : drop.firstElementChild || drop).appendChild(b);
     }
-    setInterval(addMenuItem, 1500);
-    if (document.readyState !== "loading") addMenuItem(); else document.addEventListener("DOMContentLoaded", addMenuItem);
+    window.orcRmctOpen = intro;
+
+    // ── Bouton visible dans la barre du menu Style Components (à côté des filtres) ──
+    function barCss() {
+        if (document.getElementById("rmct-btn-css")) return;
+        const st = document.createElement("style");
+        st.id = "rmct-btn-css";
+        st.textContent = `
+        #rmct-import-btn { position: relative; display: inline-flex; align-items: center; justify-content: center; width: 40px; height: 40px; padding: 0; border: none;
+            border-radius: 12px; background: #188038; cursor: pointer; box-shadow: 0 1px 2px rgba(60,64,67,.3), 0 1px 3px 1px rgba(60,64,67,.15); transition: box-shadow .2s, transform .1s; flex: none; }
+        #rmct-import-btn:hover { box-shadow: 0 1px 3px rgba(60,64,67,.3), 0 4px 8px 3px rgba(60,64,67,.15); }
+        #rmct-import-btn:active { transform: scale(.95); }
+        #rmct-import-btn:focus-visible { outline: 2px solid #0B57D0; outline-offset: 2px; }
+        #rmct-import-btn svg { width: 26px; height: 26px; display: block; }
+        #rmct-import-btn .tg { transition: transform .25s; transform-origin: 19px 19px; }
+        #rmct-import-btn:hover .tg { transform: scale(1.12); }`;
+        document.head.appendChild(st);
+    }
+    function barButton() {
+        const st = window.state;
+        const show = !!(st && st.activeView === "sheet" && st.activeSheet === DATA_KEY);
+        let b = document.getElementById("rmct-import-btn");
+        if (!show) { if (b) b.style.display = "none"; return; }
+        if (!b) {
+            const bar = document.querySelector(".table-controls");
+            if (!bar) return;
+            barCss();
+            b = document.createElement("button");
+            b.id = "rmct-import-btn"; b.type = "button";
+            b.setAttribute("aria-label", "Importer RMCT");
+            b.dataset.tip = "Importer RMCT";
+            // Liste de composants (fiche RMCT) + pastille « + »
+            b.innerHTML = `<svg viewBox="0 0 26 26" aria-hidden="true">
+                <rect x="3" y="4" width="15" height="18" rx="2" fill="#fff"/>
+                <g fill="#188038"><circle cx="6.5" cy="9" r="1.2"/><circle cx="6.5" cy="13" r="1.2"/><circle cx="6.5" cy="17" r="1.2"/></g>
+                <g stroke="#188038" stroke-width="1.4" stroke-linecap="round"><path d="M9.5 9h5.5M9.5 13h5.5M9.5 17h3.5"/></g>
+                <g class="tg"><circle cx="19" cy="19" r="5.5" fill="#fff"/><path d="M19 16.2v5.6M16.2 19h5.6" stroke="#188038" stroke-width="1.7" stroke-linecap="round"/></g>
+            </svg>`;
+            b.onclick = intro;
+            if (typeof window.orcIconTip === "function") window.orcIconTip(b);
+            const act = document.getElementById("sc-actions-menu-wrapper");
+            if (act && act.parentNode === bar) bar.insertBefore(b, act); else bar.insertBefore(b, bar.firstChild);
+        }
+        b.style.display = "";
+    }
+
+    setInterval(() => { addMenuItem(); barButton(); }, 1200);
+    if (document.readyState !== "loading") { addMenuItem(); barButton(); }
+    else document.addEventListener("DOMContentLoaded", () => { addMenuItem(); barButton(); });
 })();
