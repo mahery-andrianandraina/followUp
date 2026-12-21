@@ -992,7 +992,7 @@
     //       • en-tête : style, CTL, PSD (J-x)
     //       • étapes : Sample · Pre Shipment · Dernier Dispatch · SRS · Sewing · Packing
     //       • « À suivre » : composants pas encore In House, du plus urgent au moins urgent
-    //       • « Reçus » : composants In House, sur une ligne
+    //       • « Details » : le texte « Details » de chaque composant (Style Components)
     function buildPDFHTML(rows) {
         const E = v => String(v == null ? "" : v).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
         const K = v => String(v || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
@@ -1081,6 +1081,10 @@
         const suivi = x => [["Sample", x.sum.sample], ["PSS", x.sum.pss], ["Dispatch", x.sum.dispatch]].map(([l, v]) =>
             `<div class="sv"><span class="lb">${l}</span>${v ? `<span class="pl" style="background:${tone[v.cls][0]};color:${tone[v.cls][1]}">${E(String(v.label).replace(/^[✓✕] /, ""))}</span>${v.sub ? ` <small>${E(v.sub)}</small>` : ""}` : `<span class="na">—</span>`}</div>`).join("");
         const todoCell = x => x.todo.length ? x.todo.map(r => `<div class="cp">${badge(r.Status)} <b>${E(r.Composant || "—")}</b>${r._virtual ? `<span class="src">Ordering</span>` : ""}${parseD(r["Due Date"]) ? ` <small>· ${fmt(parseD(r["Due Date"]))}</small>` : ""}</div>`).join("") : `<span class="g">✓ Rien à suivre</span>`;
+        const detailsCell = x => {
+            const it = x.rows.filter(r => String(r.Details || "").trim());
+            return it.length ? it.map(r => `<div class="dt"><b>${E(r.Composant || "—")}</b> : ${E(String(r.Details).trim()).replace(/\n/g, "<br>")}</div>`).join("") : `<span class="na">—</span>`;
+        };
         const rowsHTML = list.map(x => {
             const d = x.det || {};
             const img = d._imageUrl;
@@ -1092,7 +1096,7 @@
                 <td>${commitList(d)}${String(d.PSD_Comments || "").trim() ? `<small class="cm2">${E(d.PSD_Comments)}</small>` : ""}</td>
                 <td>${suivi(x)}</td>
                 <td>${todoCell(x)}</td>
-                <td class="c">${x.done.length ? `<b class="g">${x.done.length}</b>` : `<span class="na">0</span>`}</td>
+                <td>${detailsCell(x)}</td>
             </tr>`;
         }).join("");
 
@@ -1122,6 +1126,7 @@
   .pl, .st { display: inline-block; padding: 0 6px; border-radius: 8px; font-size: 9px; font-weight: 600; white-space: nowrap; }
   .sv { margin: 0 0 2px; white-space: nowrap; } .sv .lb { display: inline-block; width: 46px; color: #80868b; font-size: 9px; font-weight: 600; }
   .cp { margin: 0 0 3px; } .cp b { font-weight: 600; }
+  .dt { margin: 0 0 3px; } .dt b { font-weight: 600; }
   .j { display: inline-block; margin-left: 3px; padding: 0 5px; border-radius: 7px; font-size: 9px; font-weight: 600; background: #f1f3f4; color: #3c4043; }
   .j.j7 { background: #fce8e6; color: #a50e0e; } .j.j14 { background: #fff4e5; color: #8a3c00; }
   .src { display: inline-block; margin-left: 4px; padding: 0 4px; border-radius: 4px; background: #e8f0fe; color: #0b57d0; font-size: 7.5px; font-weight: 700; text-transform: uppercase; vertical-align: 1px; }
@@ -1135,11 +1140,11 @@
 <table>
     <thead><tr>
         <th>Photo</th><th style="width:15%">Style</th><th>PSD</th><th style="width:17%">Commitments en retard / proches</th>
-        <th style="width:19%">Sample · PSS · Dispatch</th><th>Composants à suivre</th><th class="c">Reçus</th>
+        <th style="width:17%">Sample · PSS · Dispatch</th><th style="width:19%">Composants à suivre</th><th style="width:20%">Details</th>
     </tr></thead>
     <tbody>${rowsHTML}</tbody>
 </table>
-<div class="lg"><span><b class="r">rouge</b> dépassé</span><span><b class="s">orange</b> dans 7 j ou moins</span><span><b class="g">✓</b> fait / à jour</span><span><span class="src">Ordering</span> composant commandé dans Ordering</span><span>Reçus = composants In House</span></div>
+<div class="lg"><span><b class="r">rouge</b> dépassé</span><span><b class="s">orange</b> dans 7 j ou moins</span><span><b class="g">✓</b> fait / à jour</span><span><span class="src">Ordering</span> composant commandé dans Ordering</span><span>Details = détails saisis dans Style Components</span></div>
 <div class="ft"><span>ORCHESTRA — Order Follow Up</span><span>${todayFR}</span></div>
 </body></html>`;
     }
@@ -1287,12 +1292,14 @@
                 const due = parseD(r["Due Date"]);
                 return { t: `${st} — ${r.Composant || "—"}${r._virtual ? " [Ordering]" : ""}${due ? " · " + fmt(due) : ""}`, c: STC[st.toLowerCase()] || COL.ink, b: 0 };
             }) : [{ t: "Rien à suivre", c: COL.green, b: 1 }];
-            const recv = [{ t: String(x.done.length), c: x.done.length ? COL.green : COL.light, b: 1 }];
-            return [null, style, psd, com, sv, todo, recv];
+            const withDet = x.rows.filter(r => String(r.Details || "").trim());
+            const dets = withDet.length ? withDet.map(r => ({ t: `${r.Composant || "—"} : ${String(r.Details).trim().replace(/\s*\n\s*/g, " · ")}`, c: COL.ink, b: 0 }))
+                : [{ t: "—", c: COL.light }];
+            return [null, style, psd, com, sv, todo, dets];
         };
 
         // Colonnes (mm)
-        const COLS = [["Photo", 14], ["Style", 42], ["PSD", 18], ["Commitments en retard / proches", 50], ["Sample · PSS · Dispatch", 58], ["Composants à suivre", 86], ["Reçus", 13]];
+        const COLS = [["Photo", 14], ["Style", 40], ["PSD", 18], ["Commitments à surveiller", 46], ["Sample · PSS · Dispatch", 52], ["Composants à suivre", 56], ["Details", 55]];
         const LH = 3.4, PAD = 1.8;
         const hex = h => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)];
         const fill = h => doc.setFillColor(...hex(h)), ink = h => doc.setTextColor(...hex(h)), line = h => doc.setDrawColor(...hex(h));
@@ -1339,7 +1346,7 @@
                     let ly = y + PAD + 2.6;
                     wrapped[i].forEach(l => {
                         doc.setFont("helvetica", l.i ? "italic" : l.b ? "bold" : "normal"); doc.setFontSize(l.s || 7.4); ink(l.c || COL.ink);
-                        doc.text(l.t, i === 6 ? cx + w / 2 : cx + PAD, ly, i === 6 ? { align: "center" } : undefined);
+                        doc.text(l.t, cx + PAD, ly);
                         ly += LH;
                     });
                 }
@@ -1352,7 +1359,7 @@
         if (y + 8 > H - 8) { doc.addPage(); page++; y = 15; }
         doc.setFontSize(6.8); doc.setFont("helvetica", "bold");
         let lx = M; y += 5;
-        [["rouge = dépassé", COL.red], ["orange = dans 7 j ou moins", COL.orange], ["vert = fait / à jour", COL.green], ["[Ordering] = commandé dans Ordering", COL.blue], ["Reçus = composants In House", COL.grey]]
+        [["rouge = dépassé", COL.red], ["orange = dans 7 j ou moins", COL.orange], ["vert = fait / à jour", COL.green], ["[Ordering] = commandé dans Ordering", COL.blue], ["Details = détails saisis dans Style Components", COL.grey]]
             .forEach(([t, c]) => { ink(c); doc.text(t, lx, y); lx += doc.getTextWidth(t) + 8; });
         const pages = doc.internal.getNumberOfPages();
         for (let p = 1; p <= pages; p++) {
