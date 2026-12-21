@@ -248,10 +248,12 @@ html:root[data-theme="dark"] body .sct-chip { background: transparent !important
 html:root[data-theme="dark"] body .sct-chip em { background: rgba(255,255,255,.10) !important; }
 html:root[data-theme="dark"] body .sct-chip.on { background: var(--d-primary-c) !important; color: var(--d-on-primary-c) !important; border-color: transparent !important; }
 html:root[data-theme="dark"] body .sct-clear { color: var(--d-primary) !important; }
-html:root[data-theme="dark"] body .sct-sty { background: var(--d-surface-2) !important; border-color: var(--d-line) !important; }
-html:root[data-theme="dark"] body .sct-sty.on { border-color: var(--d-primary) !important; }
-html:root[data-theme="dark"] body .sct-sty .nm { color: var(--d-on) !important; }
-html:root[data-theme="dark"] body .sct-sty .nm b { color: var(--d-green) !important; }
-html:root[data-theme="dark"] body .sct-sty .ctl, html:root[data-theme="dark"] body .sct-sty .tx { color: var(--d-muted) !important; }
-html:root[data-theme="dark"] body .sct-sty .tx .lt { color: var(--d-red) !important; }
-html:root[data-theme="dark"] body .sct-sty .bar { background: #3c4043 !important; }
+html:root[data-theme="dark"] body #sct-bar .sct-sty { background: var(--d-surface-2) !important; border-color: var(--d-line) !important; }
+html:root[data-theme="dark"] body #sct-bar .sct-sty.on { border-color: var(--d-primary) !important; }
+html:root[data-theme="dark"] body #sct-bar .sct-sty .nm { color: var(--d-on) !important; }
+html:root[data-theme="dark"] body #sct-bar .sct-sty .nm b { color: var(--d-green) !important; }
+html:root[data-theme="dark"] body #sct-bar .sct-sty .ctl, html:root[data-theme="dark"] body #sct-bar .sct-sty .tx { color: var(--d-muted) !important; }
+html:root[data-theme="dark"] body #sct-bar .sct-sty .tx .lt { color: var(--d-red) !important; }
+html:root[data-theme="dark"] body #sct-bar .sct-sty .bar { background: #3c4043 !important; }
+html:root[data-theme="dark"] body #sct-bar .sct-more { border-color: #5f6368 !important; color: var(--d-primary) !important; }
+html:root[data-theme="dark"] body #sct-bar .sct-more span { color: var(--d-muted) !important; }
