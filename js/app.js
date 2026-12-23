@@ -1747,6 +1747,7 @@ function sampleStage(r) {
 function orderingStage(r) {
     const ds = String(r["Delivery Status"] || "").toLowerCase();
     if (/cancel|annul/.test(ds + " " + String(r.Status || "").toLowerCase())) return "cancelled";
+    if (_isNegativeStatus(ds)) return "pending"; // « Not Shipped » = à livrer, pas « en transit »
     if (/transit|en route|shipped|exp[ée]di/.test(ds)) return "transit";
     if (/deliver|livr|received|re[çc]u/.test(ds)) return "delivered";
     return "pending";
@@ -1925,6 +1926,13 @@ function renderTable() {
     const cfg = (SHEET_CONFIG && SHEET_CONFIG[state.activeSheet]) || { label: state.activeSheet, cols: [] };
     const rows = state.filteredData || [];
     const isOrdering = state.activeSheet === "ordering";
+
+    // Titre de la carte du tableau : suit le menu ouvert (avant : toujours « Détails des Styles »)
+    const tableTitleEl = document.getElementById("table-title");
+    if (tableTitleEl) {
+        const tableTitles = { details: "Détails des Styles", sample: "Suivi des Samples", preship: "Pre Shipment (PSS)", ordering: "Gestion des Commandes" };
+        tableTitleEl.textContent = tableTitles[state.activeSheet] || cfg.label || state.activeSheet;
+    }
 
     const isDetails = state.activeSheet === "details";
     // Inject compact-row styles once for details view
@@ -3768,6 +3776,14 @@ function _daysDiff(dateVal) {
     return Math.round((d - t) / 86400000);
 }
 
+// Statut négatif : « Not Shipped », « Not Delivered », « Non livré », « Pas encore expédié »…
+// Ces textes CONTIENNENT « shipped » / « delivered » / « livré » : à tester AVANT les mots-clés positifs,
+// sinon une commande non expédiée est prise pour une commande terminée (et son alerte disparaît).
+const _NEGATIVE_STATUS_RE = /\b(?:not|non|pas|no|never|jamais)\b|\b(?:unshipped|undelivered|incomplete|incomplet)/;
+function _isNegativeStatus(val) {
+    return _NEGATIVE_STATUS_RE.test(String(val || "").trim().toLowerCase());
+}
+
 /**
  * Détermine de manière robuste si une ligne est "terminée" (livrée, approuvée, close).
  * Vérifie plusieurs colonnes (Status, Delivery Status, Approval) et gère le FR/EN.
@@ -3785,6 +3801,7 @@ function _isRowCompleted(row) {
 
     for (const key of statusKeys) {
         const val = String(row[key] || "").trim().toLowerCase();
+        if (_isNegativeStatus(val)) continue; // « Not Shipped » n'est pas « shipped »
         if (completeKeywords.some(kw => val.includes(kw))) return true;
     }
 
