@@ -1,6 +1,8 @@
 // ================================================================
-//  AW27 — Ordering Ready Date Alerts (v3)
-//  Détection par la COLONNE "Ready Date" du tableau (pas par state).
+//  AW27 — Ordering Ready Date Alerts (v4)
+//  Détection par la COLONNE "Ready Date" du tableau.
+//  v4 : la date vient de la donnée d'origine (avec l'année). Le texte affiché
+//  (« 15 janv. ») n'a pas d'année : en décembre, janvier passait en retard.
 //  Coloration douce + bouton "Trier par urgence" à côté du champ
 //  Rechercher. Charger après app.js.
 // ================================================================
@@ -51,11 +53,25 @@
         if (m) {
             const key = Object.keys(months).find(k => m[2].startsWith(k));
             if (key) {
-                const year = m[3] ? +m[3] : new Date().getFullYear();
-                return new Date(year, months[key], +m[1]);
+                if (m[3]) return new Date(+m[3], months[key], +m[1]);
+                // Sans année : on prend l'année qui donne la date la plus proche d'aujourd'hui
+                const now = new Date(), y = now.getFullYear();
+                return [y - 1, y, y + 1].map(yy => new Date(yy, months[key], +m[1]))
+                    .reduce((a, b) => Math.abs(b - now) < Math.abs(a - now) ? b : a);
             }
         }
         const d = new Date(s);
+        return isNaN(d) ? null : d;
+    }
+
+    // ── Ready Date d'origine (avec l'année), même lecture que l'affichage d'app.js ──
+    function rawReadyDate(td) {
+        const idx = td?.dataset?.rowIndex, st = window.state;
+        if (!idx || !td.dataset.key || !st?.data) return null;
+        const row = (st.data[st.activeSheet] || []).find(r => String(r._rowIndex) === idx);
+        const v = row ? row[td.dataset.key] : null;
+        if (!v) return null;
+        const d = new Date(v);
         return isNaN(d) ? null : d;
     }
 
@@ -79,7 +95,7 @@
 
         if (delivery.includes("delivered")) return { key: "delivered", priority: 90 };
 
-        const d = parseDate(readyTxt);
+        const d = rawReadyDate(tds[iReady]) || parseDate(readyTxt);
         if (!d) return { key: null, priority: 100 };
 
         const today = new Date(); today.setHours(0,0,0,0);
@@ -198,5 +214,5 @@
         }
     }, 1000);
 
-    console.log("[AW27] Ordering Ready Alerts v3 ✓");
+    console.log("[AW27] Ordering Ready Alerts v4 ✓");
 })();
